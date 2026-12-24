@@ -83,3 +83,31 @@ test('the offline file list matches the source folder', () => {
   const listed = [...readFileSync(new URL('sw.js', root), 'utf8').matchAll(/'(src\/[^']+)'/g)].map(m => m[1]).sort();
   assert.deepEqual(listed, walk('src/').filter(f => f.endsWith('.js')).sort());
 });
+test('the land has plates, rock, soil and landmarks', () => {
+  const w = makeWorld(7, 10, 'medium');
+  assert.ok(new Set(w.plate).size > 4 && new Set(w.rock).size >= 5);
+  const k = new Set(w.marks.map(m => m.k));
+  for (const q of ['river', 'peak', 'lake', 'stones']) assert.ok(k.has(q), `no ${q}`);
+  assert.equal(new Set(w.marks.map(m => m.n)).size, w.marks.length, 'two landmarks share a name');
+  for (const m of w.marks) if (m.into !== null && m.into !== undefined) assert.equal(w.marks[m.into].k, 'river');
+  for (let i = 0; i < w.soil.length; i++) assert.ok(w.soil[i] >= 0 && w.soil[i] <= 1);
+});
+test('history has battles, sieges, plagues, discoveries, laws, wounds and vengeance', () => {
+  const w = makeWorld(3, 250, 'medium'), kinds = new Set(w.events.map(e => e.k));
+  for (const k of ['war', 'learn', 'travel', 'oath', 'trade', 'faith', 'rule', 'woe']) assert.ok(kinds.has(k), k);
+  assert.deepEqual([...new Set(w.battles.map(x => x.k))].sort(), ['field', 'siege', 'storm']);
+  assert.ok(w.plagues.length > 0 && w.lore.filter(l => l.y !== null).length > 15);
+  assert.ok(w.figs.some(f => f.hurts && f.hurts.some(h => h.gone)) && w.figs.some(f => f.called) && w.figs.some(f => f.ties));
+  assert.ok(w.civs.some(c => c.laws.length));
+  for (const x of w.battles) for (const n of x.notes) assert.ok(!/undefined|NaN|\?\?\?/.test(plain(w, n)), n);
+  for (const c of w.civs) if (c.alive) assert.ok(w.sites.some(s => s.civ === c.id && s.pop > 0), `${c.n} lives nowhere`);
+});
+test('a world from an older version still moves forward', () => {
+  const w = makeWorld(4, 60);
+  for (const k of ['battles', 'plagues', 'captives', 'lore', 'marks', 'riverId', 'rock', 'soil', 'plate', 'push']) delete w[k];
+  for (const c of w.civs) for (const k of ['calm', 'laws', 'knows', 'truce']) delete c[k];
+  for (const v of w.wars) delete v.siege;
+  for (let k = 0; k < 60; k++) stepYear(w);
+  assert.equal(w.year, 120);
+  assert.ok(siteInfo(w, 20, 20).biome);
+});

@@ -1,5 +1,7 @@
 // Legends: read, search, chart and replay the simulated history of the world.
-import { getRef, plain, liveSites, ageName } from '../world/history.js';
+import { getRef, plain, liveSites, ageName, an } from '../world/history.js';
+import { FIELD } from '../world/realms.js';
+import { MARK } from '../world/lands.js';
 import { PEOPLES } from '../world/peoples.js';
 import { useWorld } from '../world/dims.js';
 import { $, esc, cap, btn, chips, sheet, redraw, on } from './dom.js';
@@ -14,8 +16,8 @@ export function rich(w, t) {
   }
   return s + esc(t.slice(p));
 }
-const TABS = [['events', 'Timeline'], ['replay', 'Replay'], ['c', 'Peoples'], ['s', 'Places'], ['f', 'Folk'], ['a', 'Relics'], ['b', 'Beasts'], ['w', 'Wars'], ['h', 'Hordes'], ['g', 'Gods'], ['o', 'Orders'], ['k', 'Books'], ['t', 'Songs'], ['m', 'Outlaws'], ['r', 'Regions']];
-const KINDS = [['', 'All'], ['war', 'Wars'], ['beast', 'Beasts'], ['rule', 'Rulers'], ['found', 'Building'], ['relic', 'Relics'], ['faith', 'Faith'], ['curse', 'Curses'], ['crime', 'Crime'], ['culture', 'Culture'], ['woe', 'Woes'], ['family', 'Families'], ['trade', 'Trade'], ['death', 'Deaths'], ['fort', 'Your burrows']];
+const TABS = [['events', 'Timeline'], ['replay', 'Replay'], ['c', 'Peoples'], ['s', 'Places'], ['f', 'Folk'], ['a', 'Relics'], ['b', 'Beasts'], ['w', 'Wars'], ['x', 'Battles'], ['h', 'Hordes'], ['g', 'Gods'], ['o', 'Orders'], ['d', 'Discoveries'], ['k', 'Books'], ['t', 'Songs'], ['p', 'Plagues'], ['m', 'Outlaws'], ['l', 'Landmarks'], ['r', 'Regions']];
+const KINDS = [['', 'All'], ['war', 'Wars'], ['beast', 'Beasts'], ['rule', 'Rulers'], ['found', 'Building'], ['relic', 'Relics'], ['faith', 'Faith'], ['curse', 'Curses'], ['crime', 'Crime'], ['culture', 'Culture'], ['learn', 'Discoveries'], ['travel', 'Journeys'], ['oath', 'Vengeance'], ['woe', 'Woes'], ['family', 'Families'], ['trade', 'Trade'], ['death', 'Deaths'], ['fort', 'Your burrows']];
 const PER = 50;
 const st = { tab: 'events', page: 0, all: false, kind: '', q: '' };
 let W0 = null, BACK = null, trail = [];
@@ -41,10 +43,11 @@ function relicLine(a) {
   if (a.state === 'hidden') return `Hidden. Only a riddle remains: “${esc(a.riddle)}.”`;
   return 'Its whereabouts are unknown.';
 }
+const mood = n => { if (n < 25) return 'close to revolt'; if (n < 50) return 'restless'; return n < 80 ? 'content' : 'loyal'; };
 const LISTS = {
   c: w => [w.civs, c => link('c', c, `${PEOPLES[c.p].n}, ${c.alive ? `${liveSites(w, c).length} settlements` : 'fallen'}`)],
   s: w => [w.sites.slice().sort((a, b) => b.pop - a.pop), s => link('s', s, siteLine(s))],
-  f: w => [w.figs.filter(f => f.role !== 'commoner' || f.kills).sort((a, b) => b.kills - a.kills || a.born - b.born), f => link('f', f, `${f.curse ? `${CURSE[f.curse]} ` : ''}${f.role}, ${years(f)}${f.kills ? `, ${f.kills} kills` : ''}`)],
+  f: w => [w.figs.filter(f => f.role !== 'commoner' || f.kills).sort((a, b) => b.kills - a.kills || a.born - b.born), f => link('f', f, `${f.called ? `${f.called}, ` : ''}${f.curse ? `${CURSE[f.curse]} ` : ''}${f.role}, ${years(f)}${f.kills ? `, ${f.kills} kills` : ''}`)],
   a: w => [w.relics, a => link('a', a, `${a.type}, made ${a.made}`)],
   b: w => [w.beasts.slice().sort((a, b) => b.kills - a.kills), b => link('b', b, `${b.body}, ${b.alive ? 'still abroad' : `dead ${b.died}`}, ${b.kills} victims`)],
   w: w => [w.wars, v => link('w', v, `${v.start} to ${v.end ?? 'now'}, ${v.dead} dead`)],
@@ -54,6 +57,10 @@ const LISTS = {
   k: w => [w.books, b => link('k', b, `${b.kind} about ${b.topic}, ${b.y}`)],
   t: w => [w.arts, a => link('t', a, `${a.mood} ${a.kind}, ${a.y}`)],
   m: w => [w.bands, b => link('m', b, `${b.alive ? `${b.size} strong` : 'broken'}, since ${b.y}`)],
+  x: w => [(w.battles || []).slice().sort((a, b) => b.la + b.lb - a.la - a.lb), x => link('x', x, `${x.end === null ? `since ${x.y}` : x.y}, ${x.la + x.lb} dead`)],
+  p: w => [w.plagues || [], p => link('p', p, `${p.start} to ${p.end ?? 'now'}, ${p.dead} dead`)],
+  d: w => [(w.lore || []).filter(l => l.y !== null || l.lost), l => link('d', l, l.y === null ? `forgotten in ${l.lost}` : `${FIELD[l.f]}, first known ${l.y}`)],
+  l: w => [w.marks || [], l => link('l', l, `${MARK[l.k]}${l.k === 'river' ? `, ${l.len} leagues` : ''}`)],
   r: w => [w.regions.slice().sort((a, b) => b.size - a.size), r => link('r', r, `${r.b}, ${r.size} leagues`)],
 };
 
@@ -93,8 +100,17 @@ const PAGES = {
     if (o.site !== null && o.site !== undefined) h += `<p>Lived in ${ref('s', o.site)}.</p>`;
     const words = [[o.brave, 'brave', 'timid'], [o.clever, 'clever', 'slow'], [o.pious, 'devout', 'faithless'], [o.cruel, 'cruel', 'gentle'], [o.greed, 'greedy', 'generous']];
     const said = words.map(([v, a, b]) => (v > .75 && a) || (v < .25 && b)).filter(Boolean);
+    if (o.called) h += `<p>Known as ${esc(o.called)}.</p>`;
+    if (o.saint) h += `<p class="good">Called a saint since ${o.saint}.</p>`;
+    if (o.job) h += `<p>By trade ${an(o.job)}.</p>`;
     if (said.length) h += `<p>Remembered as ${said.join(', ')}.</p>`;
+    if (o.captive) h += `<p class="ill">A prisoner of ${ref('c', o.captive.by)} since ${o.captive.y}.</p>`;
+    if (o.oath) h += `<p class="ill">Sworn to avenge ${ref('f', o.oath.for)} upon ${ref('f', o.oath.on)}.</p>`;
     h += kin('Child of', o.parents) + (o.spouse === null ? '' : `<p>Married to ${ref('f', o.spouse)}.</p>`) + kin('Children', o.kids);
+    for (const [k, t] of [['friend', 'Friends'], ['mentor', 'Taught by'], ['pupil', 'Pupils'], ['rival', 'Rivals'], ['foe', 'Crossed blades with']]) h += kin(t, (o.ties || []).filter(q => q.k === k).map(q => q.f));
+    if (o.hurts && o.hurts.length) h += `<h3>Old wounds</h3>${o.hurts.map(q => `<div class="ev"><b>${q.y}</b>${q.gone ? 'Lost the' : 'Wounded in the'} ${esc(q.p)}${q.by === null ? '' : `, by ${ref('f', q.by)}`}.</div>`).join('')}`;
+    const fought = (w.battles || []).filter(x => x.ga === o.id || x.gb === o.id || (x.who || []).includes(o.id));
+    if (fought.length) h += `<p>Fought at ${refs('x', fought.slice(0, 20).map(x => x.id))}.</p>`;
     const made = w.relics.filter(a => a.maker === o.id), wrote = w.books.filter(b => b.by === o.id);
     if (made.length) h += `<p>Made ${refs('a', made.map(a => a.id))}.</p>`;
     if (wrote.length) h += `<p>Wrote ${refs('k', wrote.map(a => a.id))}.</p>`;
@@ -106,6 +122,10 @@ const PAGES = {
     if (o.kind === 'spire') h += o.ruin === null ? `Home of ${ref('f', o.master)} and ${o.husks} husks.` : `Fell in ${o.ruin}: ${esc(o.how)}.`;
     else h += o.pop > 0 ? `Home to ${o.pop} of ${ref('c', o.civ)}.` : `In ruins since ${o.ruin}: ${esc(o.how || '')}. ${o.peak} lived here at its height.`;
     h += '</p>';
+    if (o.city) h += `<p>A city since ${o.city}.</p>`;
+    if (o.goods && o.goods.length) h += `<p>Sells ${esc(o.goods.join(', '))}.${o.buys && o.buys.length ? ` Buys ${esc(o.buys.slice(-6).join(', '))}.` : ''}</p>`;
+    const links = w.roads.filter(r => r.a === o.id || r.b === o.id).map(r => (r.a === o.id ? r.b : r.a)).filter(i => w.sites[i].pop > 0);
+    if (links.length && o.pop > 0) h += `<p>Roads lead to ${refs('s', [...new Set(links)])}.</p>`;
     if (o.feats.length) h += `<p>Known for its ${o.feats.join(', ')}.</p>`;
     if (here.length) h += `<p>Keeps ${refs('a', here.map(a => a.id))}.</p>`;
     return `${h}${btn('Show on map', 'lmap', { k: o.at })}`;
@@ -116,10 +136,14 @@ const PAGES = {
     if (friends.length) h += `<p>Friends: ${refs('c', friends)}.</p>`;
     if (foes.length) h += `<p class="ill">At war: ${refs('w', foes.map(v => v.id))}.</p>`;
     if (o.tribute !== null) h += `<p>Pays tribute to ${ref('c', o.tribute)}.</p>`;
+    const lore = (W0.lore || []).filter(l => o.knows && o.knows[l.k] !== undefined);
+    if (o.alive && o.calm !== undefined) h += `<p>The people are ${mood(o.calm)}.</p>`;
+    if (o.laws && o.laws.length) h += `<h3>Laws</h3>${o.laws.map(l => `<div class="ev"><b>${l.y}</b>${esc(cap(l.t))}.</div>`).join('')}`;
+    if (lore.length) h += `<p>They know ${refs('d', lore.map(l => l.id))}.</p>`;
     if (S.length) h += `<p>Settlements: ${refs('s', S.map(s => s.id))}.</p>`;
     return h;
   },
-  a: o => `<p>A ${o.type} made ${o.maker === null || o.maker === undefined ? '' : `by ${ref('f', o.maker)} `}in ${o.made}. ${relicLine(o)}</p>${o.desc ? `<p>${esc(o.desc)}</p>` : ''}`,
+  a: o => `<p>${cap(an(o.type))} made ${o.maker === null || o.maker === undefined ? '' : `by ${ref('f', o.maker)} `}in ${o.made}. ${relicLine(o)}</p>${o.desc ? `<p>${esc(o.desc)}</p>` : ''}`,
   b(o) {
     const hoard = W0.relics.filter(a => a.beast === o.id && a.state === 'hoarded by');
     const power = { fire: 'It breathes fire.', dust: 'Its dust rots the lungs.', web: 'It throws webs.', frost: 'Its breath freezes.' }[o.power] || '';
@@ -127,12 +151,29 @@ const PAGES = {
     if (hoard.length) h += `<p>Hoards ${refs('a', hoard.map(a => a.id))}.</p>`;
     return h;
   },
-  w: o => `<p>${ref('c', o.a)} against ${ref('c', o.b)}, ${o.start} to ${o.end ?? 'the present'}. ${o.battles} battles, ${o.dead} dead.</p>${o.allies.length ? `<p>Joined by ${refs('c', o.allies)}.</p>` : ''}`,
+  w: o => `<p>${ref('c', o.a)} against ${ref('c', o.b)}, ${o.start} to ${o.end ?? 'the present'}. ${o.battles} battles, ${o.dead} dead.</p>${(W0.battles || []).some(x => x.war === o.id) ? `<p>Fought at ${refs('x', W0.battles.filter(x => x.war === o.id).map(x => x.id))}.</p>` : ''}${o.allies.length ? `<p>Joined by ${refs('c', o.allies)}.</p>` : ''}`,
+  x(o) {
+    const war = o.war !== null ? `Part of ${ref('w', o.war)}.` : `Fought against ${ref('h', o.horde)}.`, side = (c, n, g, t, l) => `<div class="li"><span class="grow"><b>${ref('c', c)}</b><small>${n} strong${g === null ? '' : `, led by ${ref('f', g)}`}. ${esc(cap(t || ''))}. ${l} fell.</small></span></div>`;
+    const when = o.end !== null && o.end !== o.y ? `${o.y} to ${o.end}` : o.y, won = o.win === null ? 'It is not yet decided.' : `${ref('c', o.win)} had the day.`;
+    return `<p>${when}. ${war} ${won}</p>${side(o.a, o.na, o.ga, o.ta, o.la)}${side(o.b, o.nb, o.gb, o.tb, o.lb)}${o.notes.length ? `<h3>How it went</h3>${o.notes.map(n => `<div class="ev">${rich(W0, n)}</div>`).join('')}` : ''}${btn('Show on map', 'lmap', { k: o.at })}`;
+  },
+  p: o => `<p>${esc(o.sign)} It began in ${ref('s', o.from)} in ${o.start}${o.end === null ? ' and is still spreading' : ` and ended in ${o.end}`}. ${o.dead} died of it.</p>${o.cure !== undefined ? `<p class="good">${ref('f', o.cure)} found the cure.</p>` : ''}<p>It came to ${refs('s', o.been)}.</p>`,
+  d: o => `<p>A matter of ${FIELD[o.f]}. ${o.y === null ? `Forgotten in ${o.lost}.` : `First known to ${ref('c', o.civ)}${o.by === null ? '' : `, through ${ref('f', o.by)}`}, in ${o.y}.`}</p><p>Known to ${refs('c', W0.civs.filter(c => c.alive && c.knows && c.knows[o.k] !== undefined).map(c => c.id)) || 'nobody'}.</p>${o.need.length ? `<p>It rests on ${refs('d', o.need.map(k => W0.lore.find(l => l.k === k).id))}.</p>` : ''}`,
+  l(o) {
+    let h = `<p>${cap(an(MARK[o.k]))} in ${ref('r', W0.region[o.at])}.`;
+    if (o.h) h += ` It stands ${o.h.toLocaleString('en')} paces above the sea.`;
+    if (o.k === 'river') h += ` It runs ${o.len} leagues${o.into === null ? ` to the ${o.sea || 'sea'}` : ` into ${ref('l', o.into)}`}.`;
+    if (o.size) h += ` ${o.size} leagues across.`;
+    h += '</p>';
+    if (o.by !== undefined) h += `<p>First explored by ${ref('f', o.by)} in ${o.y}.</p>`;
+    if (o.holy !== undefined) h += `<p>Holy to ${ref('g', o.holy)}.</p>`;
+    return `${h}${btn('Show on map', 'lmap', { k: o.at })}`;
+  },
   h: o => `<p>Vermin under the banner of ${ref('f', o.leader)}, from ${o.start} to ${o.end ?? 'the present'}. ${o.burned} settlements burned.${o.end === null ? ` <span class="ill">${o.size} strong, and marching.</span>` : ''}</p>`,
   g: o => `<p>God of ${o.spheres.join(' and ')} among the ${PEOPLES[o.p].n}. ${esc(o.desc)}</p><p>Worshipped by ${refs('c', W0.civs.filter(c => c.gods.includes(o.id)).map(c => c.id))}.</p>`,
-  o: o => `<p>An order in the service of ${ref('g', o.god)}, seated at ${ref('s', o.seat)} since ${o.y}.</p>`,
-  k: o => `<p>A ${o.kind} about ${esc(o.topic)}, written by ${o.author ? esc(o.author) : ref('f', o.by)} in ${o.y}.</p>`,
-  t: o => `<p>A ${o.mood} ${o.kind} composed by ${ref('f', o.by)} in ${o.y}.</p>`,
+  o: o => `<p>An order in the service of ${ref('g', o.god)}, seated at ${ref('s', o.seat)} since ${o.y}.${o.gone ? ` Its lamp went out in ${o.gone}.` : ''}</p>${o.from === undefined ? '' : `<p>It broke away from ${ref('o', o.from)}, led by ${ref('f', o.by)}.</p>`}`,
+  k: o => `<p>${cap(an(o.kind))} about ${esc(o.topic)}, written by ${o.author ? esc(o.author) : ref('f', o.by)} in ${o.y}.</p>`,
+  t: o => `<p>${cap(an(o.mood))} ${o.kind} composed by ${ref('f', o.by)} in ${o.y}.</p>`,
   m: o => `<p>Outlaws led by ${ref('f', o.leader)} since ${o.y}. ${o.alive ? `${o.size} strong, still at large.` : 'Broken and scattered.'}</p>`,
   r(o) {
     const S = W0.sites.filter(s => W0.region[s.at] === o.id);

@@ -60,9 +60,13 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
   'src/ui/state.js',
   'src/ui/unit.js',
   'src/ui/worldmap.js',
+  'src/world/battle.js',
   'src/world/dims.js',
   'src/world/history.js',
+  'src/world/lands.js',
+  'src/world/lives.js',
   'src/world/peoples.js',
+  'src/world/realms.js',
   'src/world/site.js',
   'src/world/terrain.js',
 ];

@@ -3,6 +3,7 @@ import { WN, WW, useWorld, wdist } from './dims.js';
 import { hash2 } from '../rng.js';
 import { PEOPLES } from './peoples.js';
 import { liveSites, isBare } from './history.js';
+import { ROCKS, ROCK, markNear } from './lands.js';
 import { BIOMES } from '../data/biomes.js';
 
 export const mood = (w, i) => {
@@ -36,13 +37,14 @@ export function siteInfo(w, x, y) {
   if (beast && beast.d < 8) risk += .6;
   if (spire && spire.d < 12) risk += .7;
   if (align === 'blight') risk += 1.3;
-  const rich = hash2(x, y, w.seed + 4) + w.el[i] + (w.params.minerals - 1) * .4;
+  const rock = w.rock ? ROCK[w.rock[i]] : null, geo = rock && ROCKS[rock];
+  const rich = hash2(x, y, w.seed + 4) + w.el[i] + (w.params.minerals - 1) * .4 + (geo ? geo.rich : 0);
   let metal = 'Poor';
   if (rich > 1.2) metal = 'Rich'; else if (rich > .7) metal = 'Fair';
   return {
     x, y, i, biome: b, ok: !B.no && w.siteAt[i] === undefined, taken: w.siteAt[i], region: w.regions[w.region[i]].n,
     seed: (w.seed ^ Math.imul(i + 1, 73856093)) >>> 0, brook: !!w.river[i] || w.rain[i] > .5 || !!B.wet, river: w.river[i], metal,
-    marble: hash2(x, y, w.seed + 5) > .45, clay: hash2(x, y, w.seed + 6) > .35, sand: b === 'desert' || b === 'dunes' || hash2(x, y, w.seed + 8) > .5,
+    marble: geo ? !!geo.flux || hash2(x, y, w.seed + 5) > .7 : hash2(x, y, w.seed + 5) > .45, rock, mark: w.marks ? (markNear(w, i) || {}).id ?? null : null, clay: hash2(x, y, w.seed + 6) > .35, sand: b === 'desert' || b === 'dunes' || hash2(x, y, w.seed + 8) > .5,
     aquifer: hash2(x, y, w.seed + 9) > .72 && w.rain[i] > .3, volcano: !!w.volc[i], hills: w.el[i] > .56, soil: B.soil, wild: w.wild[i], blight: w.blight[i], align, mood: moodN,
     temp: w.temp[i], rain: w.rain[i], risk, danger: dangerWord(risk), foe, home: near(c => c.p === 'mole'),
     traders: Object.keys(PEOPLES).filter(p => PEOPLES[p].trade || p === 'mole').map(p => near(c => c.p === p)).filter(Boolean),

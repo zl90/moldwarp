@@ -2,12 +2,20 @@
 import { BIOMES } from '../data/biomes.js';
 import { PEOPLES } from '../world/peoples.js';
 import { WW, WH, WN, useWorld, wx, wy, wdist } from '../world/dims.js';
+import { ROCKS, ROCK } from '../world/lands.js';
 import { shade } from '../art/paint.js';
 import { hash2 } from '../rng.js';
 
 const C = 12;
 const WET = new Set(['sea', 'lake']);
-export const LAYERS = [['biome', 'Land'], ['civ', 'Peoples'], ['el', 'Height'], ['rain', 'Rain'], ['temp', 'Warmth'], ['wild', 'Wildness'], ['blight', 'Blight'], ['faith', 'Trade']];
+export const LAYERS = [['biome', 'Land'], ['civ', 'Peoples'], ['el', 'Height'], ['rain', 'Rain'], ['temp', 'Warmth'], ['wild', 'Wildness'], ['blight', 'Blight'], ['rock', 'Rock'], ['soil', 'Soil'], ['faith', 'Trade']];
+// What the colours of a layer mean, for the key below the map.
+export const keyOf = (w, layer) => ({
+  el: [['#1c3350', 'Sea'], ['hsl(68 40% 32%)', 'Low'], ['hsl(52 40% 48%)', 'Hills'], ['hsl(32 40% 68%)', 'Peaks']], rain: [['hsl(58 60% 45%)', 'Dry'], ['hsl(130 60% 45%)', 'Fair'], ['hsl(200 60% 45%)', 'Wet']],
+  temp: [['hsl(200 60% 50%)', 'Cold'], ['hsl(120 60% 50%)', 'Mild'], ['hsl(20 60% 50%)', 'Hot']], wild: [['hsl(90 55% 36%)', 'Tame'], ['hsl(40 55% 45%)', 'Wild'], ['hsl(0 55% 52%)', 'Savage']],
+  blight: [['#5cc09c', 'Glad'], ['#5a6a5c', 'Plain'], ['#5c4860', 'Uneasy'], ['#7a2c6c', 'Blighted']], rock: w.rock ? ROCK.map(k => [ROCKS[k].c, ROCKS[k].n]) : [], soil: [['hsl(25 45% 24%)', 'Thin'], ['hsl(70 45% 34%)', 'Fair'], ['hsl(115 45% 46%)', 'Rich']],
+  civ: Object.values(PEOPLES).filter(P => w.civs.some(c => c.alive && PEOPLES[c.p] === P)).map(P => [P.c, P.n]),
+}[layer] || []);
 
 const px = (x, c, X, Y, w, h) => { x.fillStyle = c; x.fillRect(X, Y, w, h); };
 const ICON = {
@@ -47,6 +55,8 @@ function layerColour(w, i, m) {
     case 'rain': return flat || `hsl(${40 + w.rain[i] * 180} 60% 45%)`;
     case 'temp': return flat || `hsl(${240 - w.temp[i] * 240} 60% 50%)`;
     case 'wild': return flat || `hsl(${130 - w.wild[i] * 150} 55% ${30 + w.wild[i] * 25}%)`;
+    case 'rock': return flat || (w.rock ? ROCKS[ROCK[w.rock[i]]].c : '#777');
+    case 'soil': return flat || (w.soil ? `hsl(${10 + w.soil[i] * 110} 45% ${16 + w.soil[i] * 32}%)` : '#777');
     case 'blight': return flat || blightColour(w.blight[i]);
     default: return BIOMES[b].c;
   }
@@ -195,6 +205,7 @@ export class WorldMap {
     if (this.hits) { x.fillStyle = 'rgba(255,224,96,.45)'; for (const i of this.hits) x.fillRect(wx(i) * C + 2, wy(i) * C + 2, C - 4, C - 4); }
     this.sites(x);
     if (this.layer !== 'civ') this.beasts(x);
+    if (this.layer !== 'civ' && !this.snap && this.zoom >= 2) this.names(x);
     if (this.sel >= 0) { x.strokeStyle = '#fff0a0'; x.lineWidth = 2; x.strokeRect(wx(this.sel) * C - 1, wy(this.sel) * C - 1, C + 2, C + 2); }
   }
   list() { // sites as [site, civ, pop], now or at a replayed moment
@@ -242,6 +253,20 @@ export class WorldMap {
       if (s.player) { x.strokeStyle = '#ffffff'; x.lineWidth = 1; x.strokeRect(X + .5, Y + .5, C - 1, C - 1); }
     }
   }
+  names(x) { // landmarks and towns, the greatest first, wherever there is room
+    const { w } = this, f = 11 / this.scale, box = [], vw = this.cv.clientWidth / this.scale, vh = this.cv.clientHeight / this.scale;
+    const L = w.sites.filter(s => s.pop > 0).map(s => [s.at, s.n, s.pop / 20 + (s.player ? 99 : 0), '#fff0c8']);
+    for (const m of w.marks || []) L.push([m.k === 'river' ? this.midway(m) : m.at, m.n.replace(/^the /, ''), m.k === 'river' ? m.len * .7 : 7, m.k === 'river' || m.k === 'lake' ? '#a8d8ff' : '#e8d8f0']);
+    x.font = `600 ${f}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = f * .28; x.lineJoin = 'round'; x.strokeStyle = 'rgba(10,8,16,.85)';
+    const least = 26 / this.zoom ** 1.5;
+    for (const [i, n, v, c] of L.sort((a, b) => b[2] - a[2])) {
+      const X = (wx(i) + .5) * C, Y = wy(i) * C - f * .6, h = x.measureText(n).width / 2 + f * .3;
+      if (v < least || X - h < this.x || X + h > this.x + vw || Y < this.y + f || Y > this.y + vh || box.some(b => Math.abs(b[0] - X) < b[2] + h && Math.abs(b[1] - Y) < f * 1.25)) continue;
+      box.push([X, Y, h]);
+      x.strokeText(n, X, Y); x.fillStyle = c; x.fillText(n, X, Y);
+    }
+  }
+  midway(m) { let i = m.from; for (let k = 0; k < m.len / 2 && this.w.down[i] >= 0; k++) i = this.w.down[i]; return i; }
   beasts(x) {
     if (this.snap) return;
     for (const b of this.w.beasts) {

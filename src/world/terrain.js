@@ -1,5 +1,6 @@
-// Terrain generation: height, erosion, wind and rain, warmth, rivers, biomes, wildness and blight.
+// Terrain generation: plates, height, erosion, wind and rain, running water, warmth, rivers, biomes, rock, wildness and blight.
 import { makeRng, rnd, pick, fbm, noise, hash2 } from '../rng.js';
+import { plates, geology, landmarks } from './lands.js';
 import { WW, WH, WN, SIZES, setDims, D8, D4, inWorld, wx, wy, Heap } from './dims.js';
 
 export const DEFAULTS = {
@@ -43,19 +44,23 @@ function attemptTerrain(seed, P) {
     el: f(), rain: f(), temp: f(), drain: f(), wild: f(), blight: f(), flow: f(), down: new Int32Array(WN).fill(-1),
   };
   const rng = makeRng(seed ^ 0x51ed);
-  raise(w, rng, P);
-  erode(w, 16);
+  raise(w, rng, P, plates(w, rng, P));
+  erode(w, 14);
+  windAndRain(w, P);
+  for (let k = 0; k < 3; k++) { rivers(w); carve(w); } // running water cuts valleys and fills plains
+  erode(w, 2);
   windAndRain(w, P);
   climate(w, P);
   const fill = rivers(w);
   biomes(w, fill);
+  geology(w);
   return w;
 }
 
-// 1. Height: broad continents, detail, and mountain ridges. The rim falls to the sea.
-function raise(w, rng, P) {
+// 1. Height: broad continents, the push of the plates, detail, and old worn ridges. The rim falls to the sea.
+function raise(w, rng, P, lift) {
   const { el, seed } = w;
-  const count = Math.round((2 + (WN / 1400)) * (.6 + P.relief * .4));
+  const count = Math.round((1 + (WN / 3000)) * (.6 + P.relief * .4));
   const ridges = Array.from({ length: count }, () => ({
     x: 6 + rnd(rng) * (WW - 12), y: 5 + rnd(rng) * (WH - 10), a: rnd(rng) * Math.PI,
     l: 7 + rnd(rng) * (8 + WW * .07), h: (.2 + rnd(rng) * .2) * (.7 + P.relief * .3),
@@ -63,7 +68,7 @@ function raise(w, rng, P) {
   const rim = Math.max(5, WW * .06);
   for (let y = 0; y < WH; y++) for (let x = 0; x < WW; x++) {
     const land = fbm(x * .032, y * .032, seed + 3);
-    let e = fbm(x * .085, y * .085, seed) * .62 + land * .42 + .015;
+    let e = fbm(x * .085, y * .085, seed) * .62 + land * .42 + lift[x + y * WW] * (.7 + P.relief * .3);
     const jx = (noise(x * .2, y * .2, seed + 8) - .5) * 6, jy = (noise(x * .2, y * .2, seed + 9) - .5) * 6;
     for (const r of ridges) {
       const dx = x - r.x + jx, dy = y - r.y + jy;
@@ -92,24 +97,39 @@ function erode(w, passes) {
   }
 }
 
-// 3. A westerly wind carries rain and drops it on rising ground. Dry land lies behind mountains.
+// 3. Wind carries rain from the sea and drops it on rising ground, so dry land lies behind mountains.
+// The far north and south have westerlies. The middle of the world has an east wind.
+export const windAt = y => (y > WH * .36 && y < WH * .64 ? -1 : 1);
 function windAndRain(w, P) {
   const { el, rain, seed, sea } = w, wetness = .7 + P.rain * .3;
   for (let y = 0; y < WH; y++) {
+    const dir = windAt(y);
     let wet = 1;
-    for (let x = 0; x < WW; x++) {
-      const i = x + y * WW, e = el[i];
+    for (let k = 0; k < WW; k++) {
+      const x = dir > 0 ? k : WW - 1 - k, i = x + y * WW, e = el[i];
       if (e < sea) { wet = Math.min(1, wet + .16); rain[i] = wet; continue; }
-      const lift = x ? Math.max(0, e - el[i - 1]) : 0;
+      const lift = k ? Math.max(0, e - el[i - dir]) : 0;
       const drop = Math.min(wet, wet * (.03 + lift * 3));
       wet = Math.min(1, wet - drop + .011);
       rain[i] = clamp01((drop * 5.5 + fbm(x * .1, y * .1, seed + 21) * .66) * wetness);
     }
   }
-  const src = rain.slice();
-  for (let y = 1; y < WH - 1; y++) for (let x = 0; x < WW; x++) {
-    const i = x + y * WW;
-    rain[i] = (src[i] * 2 + src[i - WW] + src[i + WW]) / 4;
+  for (let pass = 0; pass < 3; pass++) {
+    const src = rain.slice();
+    for (let y = 1; y < WH - 1; y++) for (let x = 0; x < WW; x++) {
+      const i = x + y * WW;
+      rain[i] = (src[i] * 3 + src[i - WW] + src[i + WW]) / 5;
+    }
+  }
+}
+// Running water wears down its bed where the fall is steep, and drops silt where the land is flat.
+function carve(w) {
+  const { el, flow, down, sea } = w;
+  for (let i = 0; i < WN; i++) {
+    const d = down[i];
+    if (d < 0 || el[i] < sea || flow[i] < 3) continue;
+    const fall = el[i] - el[d];
+    if (fall > .004) el[i] -= Math.min(fall * .5, .006 * Math.sqrt(flow[i]) * Math.min(1, fall * 12)); else if (el[i] > sea + .01 && fall < 0) el[i] = Math.max(el[i], el[d] + .001);
   }
 }
 
@@ -128,6 +148,7 @@ function climate(w, P) {
 // 5. Rivers: fill pits from the coast inward, then run the rainfall downhill.
 function rivers(w) {
   const { el, rain, flow, down, sea } = w;
+  flow.fill(0); down.fill(-1);
   const fill = Float32Array.from(el), order = [], done = new Uint8Array(WN), open = new Heap();
   for (let i = 0; i < WN; i++) {
     const x = wx(i), y = wy(i);
@@ -178,7 +199,7 @@ function biomes(w, fill) {
     if (fill[i] - e > .032) { biome[i] = 'lake'; continue; }
     biome[i] = e > PEAK ? 'mountain' : landBiome(e, rain[i], temp[i], drain[i]);
     if (flow[i] > 9 && biome[i] !== 'glacier') river[i] = flow[i] > 34 ? 2 : 1;
-    if (e > .64 && hash2(i, 7, seed) > .972) volc[i] = 1;
+    if (e > .58 && hash2(i, 7, seed) > .9945 - Math.max(0, w.push[i]) * .045) volc[i] = 1;
   }
 }
 
@@ -213,6 +234,7 @@ export function nameRegions(w, rng) {
     used.add(name);
     w.regions.push({ id, n: name, b, size: n, at: s });
   }
+  if (w.push) landmarks(w, rng);
 }
 
 // Cheapest land path between two cells, for roads. Returns cell indices, or null.

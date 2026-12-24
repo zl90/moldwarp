@@ -6,7 +6,8 @@ import { SIZES, useWorld } from '../world/dims.js';
 import { BIOMES } from '../data/biomes.js';
 import { hashStr } from '../rng.js';
 import { $, esc, cap, btn, chips, kv, on, hideSheet, sheet, toast } from './dom.js';
-import { WorldMap, LAYERS } from './worldmap.js';
+import { ROCKS, MARK } from '../world/lands.js';
+import { WorldMap, LAYERS, keyOf } from './worldmap.js';
 import { legends, rich, hooks, setLegendWorld } from './legends.js';
 import * as Store from '../store.js';
 
@@ -50,7 +51,7 @@ const newSeed = () => Math.random().toString(36).slice(2, 9);
 function newWorld() {
   if (!seedText) seedText = newSeed();
   screen(`<div class="full"><header>${btn('‹', 'title', { aria: 'Back' })}<h2>Create a world</h2></header><div class="body">
-    <p class="dim">Land is raised, worn down by rain and cut by rivers. Then peoples settle it, and quarrel, year by year.</p>
+    <p class="dim">Plates of rock drift and collide. Rain and rivers wear the land down. Then peoples settle it, and quarrel, year by year.</p>
     <h3>Seed</h3><div class="row"><input id="seed" class="grow" value="${esc(seedText)}" autocomplete="off" aria-label="World seed">${btn('⟳', 'reseed', { aria: 'New seed' })}</div>
     <h3>Size</h3>${chips(Object.entries(SIZES).map(([k, s]) => [k, `${s.n}<small>${s.w}×${s.h}</small>`]), 'wp', P.size, { p: 'size' })}
     <h3>Years of history</h3><div class="chips">${YEARS.map(([y, n]) => btn(n, 'wp', { p: 'years', k: y, cls: P.years === y ? 'on' : '' })).join('')}</div>
@@ -60,12 +61,14 @@ function newWorld() {
 const keepSeed = () => { const s = $('#seed'); if (s) seedText = s.value; };
 
 function mapFrame(head, below) {
-  screen(`<div class="full mapscr"><header>${head}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${LAYERS.map(([k, n]) => btn(n, 'layer', { k, cls: view.layer === k ? 'on' : '' })).join('')}${btn('ASCII', 'wascii', { cls: setup.app.V.ascii ? 'on' : '' })}</div><div class="body" id="below">${below}</div></div>`);
+  screen(`<div class="full mapscr"><header>${head}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${LAYERS.map(([k, n]) => btn(n, 'layer', { k, cls: view.layer === k ? 'on' : '' })).join('')}${btn('ASCII', 'wascii', { cls: setup.app.V.ascii ? 'on' : '' })}</div><div id="lkey" class="legend"></div><div class="body" id="below">${below}</div></div>`);
   const m = setup.map = new WorldMap($('#wmap'), setup.world);
   m.layer = view.layer; m.ascii = setup.app.V.ascii;
   m.resize();
+  paintKey();
   return m;
 }
+const paintKey = () => { const k = keyOf(setup.world, view.layer), e = $('#lkey'); e.innerHTML = k.map(([c, n]) => `<span><i style="background:${c}"></i>${esc(cap(n))}</span>`).join(''); e.hidden = !k.length; };
 function generate() {
   keepSeed();
   const seed = hashStr(seedText || 'mole') % 1e9, years = +P.years, id = ++run;
@@ -114,6 +117,7 @@ const intro = () => {
   const w = setup.world, S = w.sites.filter(s => s.pop > 0);
   return `<p>Year ${w.year}, ${ageName(w)}. ${S.length} settlements, ${S.reduce((a, s) => a + s.pop, 0).toLocaleString('en')} souls.</p><p><b>Tap the map to choose where seven moles will dig.</b> Pinch to zoom.</p>`;
 };
+const an = n => `${/^[aeiou]/.test(n) ? 'an' : 'a'} ${n}`;
 const far = d => { if (d < 5) return 'very near'; if (d < 12) return 'near'; return d < 25 ? 'some way off' : 'far away'; };
 const near = o => (o ? `${rich(setup.world, `{c${o.civ}}`)}, ${far(o.d)}` : 'none left');
 const warmWord = t => { if (t < .25) return 'freezing'; if (t < .4) return 'cold'; return t < .65 ? 'mild' : 'hot'; };
@@ -129,7 +133,7 @@ function pickSite(x, y) {
   $('#below').innerHTML = `${go}<h3>${esc(cap(s.region))}</h3>${kv([
     ['Land', `${B.n}, ${warmWord(s.temp)}`], ['Mood', `${s.mood}`, s.align === 'blight' ? 'ill' : ''],
     s.taken !== undefined && ['Here stands', rich(w, `{s${s.taken}}`)],
-    s.ok && ['Water', waterWord(s)], s.ok && ['Soil', soilWord(s.soil)], s.ok && ['Metals', s.metal.toLowerCase()], s.ok && ['Also', extra.join(', ') || 'nothing unusual'],
+    s.ok && ['Water', waterWord(s)], s.ok && ['Soil', soilWord(s.soil)], s.ok && s.rock && ['Rock', `${ROCKS[s.rock].n.toLowerCase()}, ${ROCKS[s.rock].d}`], s.mark !== null && ['Landmark', `${rich(w, `{l${s.mark}}`)}, ${an(MARK[w.marks[s.mark].k])}`], s.ok && ['Metals', s.metal.toLowerCase()], s.ok && ['Also', extra.join(', ') || 'nothing unusual'],
     s.ok && ['Danger', s.danger.toLowerCase(), DANGER[s.danger]], s.ok && ['Raiders', near(s.foe)], s.ok && ['Kin', near(s.home)], s.ok && ['Traders', trade || 'none in reach'],
     s.beast !== null && s.beastD < 15 && ['Beast', `${rich(w, `{b${s.beast}}`)}, ${far(s.beastD)}`, 'ill'], s.spire && ['Spire', `${rich(w, `{s${s.spire.id}}`)}, ${far(s.spire.d)}`, 'ill'],
   ])}`;
@@ -143,7 +147,7 @@ on({
   wp: d => { keepSeed(); P = { ...P, [d.p]: d.p === 'size' ? d.k : +d.k }; const y = $('.full .body').scrollTop; newWorld(); $('.full .body').scrollTop = y; },
   gen: generate, stopgen: () => { run++; finish(); },
   oldworld: () => Store.get('world').then(w => { setup.world = w; setup.site = null; mapScreen(); }),
-  layer: d => { view.layer = d.k; setup.map.layer = d.k; setup.map.draw(); document.querySelectorAll('[data-a=layer]').forEach(b => b.classList.toggle('on', b.dataset.k === d.k)); },
+  layer: d => { view.layer = d.k; setup.map.layer = d.k; setup.map.draw(); paintKey(); document.querySelectorAll('[data-a=layer]').forEach(b => b.classList.toggle('on', b.dataset.k === d.k)); },
   wascii: (d, el) => { const V = setup.app.V; V.ascii = !V.ascii; setup.map.ascii = V.ascii; el.classList.toggle('on', V.ascii); setup.map.draw(); setup.app.savePrefs(); },
   wleg: () => legends(setup.world), finder,
   want: d => { want[d.k] = !want[d.k]; finder(); },

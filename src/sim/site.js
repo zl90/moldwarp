@@ -1,5 +1,6 @@
 // Local site generation: 96x96 tiles, 32 levels. Surface, soils, stone, three caverns, the ember sea, and what lies under it.
 import { W, H, D, L, N, T, F, M, MATS, BASE, BIOMES } from '../data.js';
+import { ROCKS } from '../world/lands.js';
 import { makeRng, rnd, ri, pick, fbm, noise } from '../rng.js';
 
 export const CAVES = [{ z: 16, th: .55, tall: 1 }, { z: 11, th: .55, tall: 1 }, { z: 6, th: .56, tall: 1 }];
@@ -53,7 +54,7 @@ function shapeLand({ B, s, surf, info }, stream) {
   }
 }
 function fillStrata({ B, s, rng, info, tile, mat, flag, surf }) {
-  const upper = pick(rng, [M.chalk, M.limestone, M.sandstone]), mid = info.marble ? M.marble : M.limestone, low = pick(rng, [M.slate, M.schist]);
+  const geo = ROCKS[info.rock], upper = M[pick(rng, geo ? geo.top : ['chalk', 'limestone', 'sandstone'])], mid = info.marble ? M.marble : M.limestone, low = geo ? M[geo.low] : pick(rng, [M.slate, M.schist]);
   const bands = [[19, upper], [17, mid], [13, low], [10, pick(rng, [M.slate, M.granite, M.schist])], [5, M.granite], [0, M.basalt]];
   const stoneAt = z => bands.find(b => z >= b[0])[1];
   for (let z = 0; z < D; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -72,7 +73,8 @@ function fillStrata({ B, s, rng, info, tile, mat, flag, surf }) {
   }
 }
 function veins({ rng, info, tile, mat }) {
-  const vein = (name, zlo, zhi, count, size) => {
+  const geo = ROCKS[info.rock], vein = (name, zlo, zhi, many, size) => {
+    const count = many * (geo && geo.ore[name] ? geo.ore[name] : 1);
     for (let c = 0; c < count; c++) {
       let x = ri(rng, 2, W - 3), y = ri(rng, 2, H - 3);
       const z = ri(rng, zlo, zhi), dx = rnd(rng) - .5, dy = rnd(rng) - .5;
