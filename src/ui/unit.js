@@ -2,7 +2,8 @@
 import { UNITS, ITEMS, RECIPES, BUILD, FACETS, NEEDS, DREAMS, LABOR_GROUPS, LABORS, SKILLS, FOLK, rankOf, levelOf, xpFor, itemName } from '../data.js';
 import { hostile } from '../sim/core.js';
 import { ageOf, speciesOf, tradeOf, first, an } from '../sim/units.js';
-import { describe, health, downed } from '../sim/body.js';
+import { health, downed, stamina } from '../sim/body.js';
+import { wounds } from './anatomy.js';
 import { roomValue, roomWord } from '../sim/build.js';
 import { officesOf } from '../sim/life.js';
 import { squadOf, ORDERS } from '../sim/squads.js';
@@ -76,8 +77,8 @@ const BODY = {
     return l.map(([k, x]) => { const n = levelOf(x), a = n ? xpFor(n) : 0, b = xpFor(n + 1); return `<div class="sk"><span>${SKILLS[k]}</span><small>${rankOf(n)}</small>${meter((x - a) / (b - a) * 100, '#80a8e0')}</div>`; }).join('') || '<p class="dim">No skills yet.</p>';
   },
   body(G, u) {
-    const w = describe(u), a = u.at;
-    return `<div class="meters">${bar('Blood', u.blood, '#d04848')}${bar('Pain', u.pain, '#e0a040')}</div>${u.numb > 10 ? '<p class="ill">Numb with venom.</p>' : ''}${u.curse ? '<p class="ill">Something is not right with them.</p>' : ''}<h3>Wounds</h3>${w.map(q => `<div class="ev ${q.bad ? 'ill' : ''}">${esc(cap(q.txt))}</div>`).join('') || '<p class="good">Not a scratch.</p>'}${a ? `<h3>Build</h3><p>${list([word(a.str, 'weak', 'strong'), word(a.agi, 'slow', 'quick'), word(a.tough, 'frail', 'tough'), word(a.heal, 'slow to heal', 'quick to heal'), word(a.wit, 'slow to learn', 'quick to learn')].filter(Boolean)) || 'Ordinary in every way'}.</p>` : ''}`;
+    const a = u.at;
+    return `<div class="meters">${bar('Blood', u.blood, '#d04848')}${bar('Pain', u.pain, '#e0a040')}${bar('Breath', stamina(G, u), '#70b0d0')}</div>${u.numb > 10 ? '<p class="ill">Numb with venom.</p>' : ''}${u.curse ? '<p class="ill">Something is not right with them.</p>' : ''}${wounds(G, u)}${a ? `<h3>Build</h3><p>${list([word(a.str, 'weak', 'strong'), word(a.agi, 'slow', 'quick'), word(a.tough, 'frail', 'tough'), word(a.heal, 'slow to heal', 'quick to heal'), word(a.wit, 'slow to learn', 'quick to learn')].filter(Boolean)) || 'Ordinary in every way'}.</p>` : ''}`;
   },
   gear(G, u) {
     const l = Object.entries(u.eq || {}).map(([k, id]) => [k, G.items.get(id)]).filter(q => q[1]), c = (u.carry || []).map(id => G.items.get(id)).filter(Boolean);

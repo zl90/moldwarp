@@ -9,7 +9,7 @@ import { complete, removeBuilding, signal, unmake, mid, unshow } from './build.j
 import { make, makeRelic, needsOf, orderSel, stockOf, landHas, addSeeds, qualityRoll } from './craft.js';
 import { attack, shoot, bestBolts, weaponOf, crush, die, strike, pickPart, line } from './combat.js';
 import { settle } from './cavein.js';
-import { needsCare, refresh, downed } from './body.js';
+import { needsCare, refresh, downed, partsOf, LODGED } from './body.js';
 import { plain } from '../world/history.js';
 
 // ---- travel ----
@@ -235,9 +235,11 @@ export function careStep(p) {
   const w = p.wo.filter(q => q.lv > 1 && (!q.done || q.inf > 20));
   if (!w.length) return null;
   if (!p.diag) return { k: 'diag', lab: 'diagnose', need: null, t: 50 };
+  const stuck = w.find(q => q.x & LODGED);
+  if (stuck) return { k: 'pull', w: stuck, lab: 'surgery', need: null, t: 60 };
   const bleed = w.find(q => !q.sut && q.lv > 2 && q.bl > .01);
   if (bleed) return { k: 'sut', w: bleed, lab: 'surgery', need: ['thread'], t: 70 };
-  const bone = w.find(q => q.lv === 4 && !q.set);
+  const bone = w.find(q => q.lv === 4 && !q.set && partsOf(p)[q.p].bone);
   if (bone) return { k: 'set', w: bone, lab: 'bones', need: ['splint'], t: 80 };
   const dirty = w.find(q => !q.clean);
   if (dirty) return { k: 'clean', w: dirty, lab: 'heal', need: ['soap'], opt: 1, t: 40 };
@@ -492,6 +494,7 @@ const FINISH = {
     if (!st || st.k !== j.st) { its.forEach(it => moveItem(G, it, u.i)); return; }
     its.forEach(it => takeOne(G, it, u.i));
     if (st.k === 'diag') p.diag = 1;
+    if (st.k === 'pull') { st.w.x &= ~LODGED; st.w.bl += .02; }
     if (st.k === 'sut') { st.w.sut = 1; st.w.bl *= .3; }
     if (st.k === 'set') st.w.set = 1;
     if (st.k === 'clean') { st.w.clean = 1; if (its.length) st.w.inf = Math.max(0, st.w.inf - 25 - s * 3); else st.w.inf = Math.max(0, st.w.inf - 5); }

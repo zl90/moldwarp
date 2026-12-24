@@ -10,7 +10,7 @@ import { die, harm, attack } from './combat.js';
 import { addBeast } from './visitors.js';
 import { wander } from './folk.js';
 import { raiseGhost } from './foes.js';
-import { mend, partsOf } from './body.js';
+import { mend, partsOf, lost } from './body.js';
 
 // ---- offices ----
 export const OFFICES = {
@@ -245,10 +245,11 @@ export function healDay(G) {
   for (const u of G.units) {
     if (!u.wo.length) continue;
     for (let k = 0; k < 4; k++) mend(G, u, doc);
-    if (u.wo.some(w => w.lv === 5 && /leg|hindpaw/.test(BODY_NAME(u, w))) && !u.eq.crutch && u.k === 'mole') { const c = [...ofType(G, 'crutch')].find(free); if (c) { u.eq.crutch = c.id; c.res = c.held = u.id; take(G, c); } }
+    if (u.k === 'mole' && !u.eq.crutch && lame(u)) { const c = [...ofType(G, 'crutch')].find(free); if (c) { u.eq.crutch = c.id; c.res = c.held = u.id; take(G, c); } }
   }
 }
-const BODY_NAME = (u, w) => partsOf(u)[w.p].n;
+// A leg that will not mend: something is gone, or its feeling is.
+const lame = u => partsOf(u).some((p, k) => /leg|foot/.test(p.r) && !p.f.includes('c') && lost(u, k)) || (u.legs < 1 && (u.scars || []).some(s => s.nerve)) || (u.legs < .34 && u.wo.some(w => w.x & 3));
 function take(G, c) { moveItem(G, c, -1); }
 // ---- feasts, at the turn of each season ----
 const FEASTS = ['Feast of First Buds', 'Midsummer Bonfire', 'Harvest Table', 'Long Night Supper'];

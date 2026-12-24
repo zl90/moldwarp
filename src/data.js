@@ -6,6 +6,7 @@ export * from './data/skills.js';
 export * from './data/plants.js';
 export * from './data/recipes.js';
 export * from './data/buildings.js';
+export * from './data/bodies.js';
 export * from './data/creatures.js';
 export * from './data/persona.js';
 export * from './data/names.js';

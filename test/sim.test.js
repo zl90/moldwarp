@@ -53,7 +53,7 @@ test('every workshop recipe can be made', () => {
       const [t, m, o] = BY[n] || [n, SAMPLE[n] || 'nothing', {}];
       give(G, t, mat || (M[m] === undefined ? 'nothing' : m), 1, { ...o, ...(t === 'corpse' ? { dt: G.tick } : {}) }, b[r.shop].tiles[4]);
     }
-    for (const u of C.folk(G)) for (const l in u.lab) u.lab[l] = 1;
+    for (const u of C.folk(G)) { u.relic = 1; for (const l in u.lab) u.lab[l] = 1; }
     addOrder(G, b[r.shop], k, 'n', 1);
     const before = G.stats.made;
     for (let q = 0; q < 60 && b[r.shop].orders.length; q++) live(G, 50);

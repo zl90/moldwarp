@@ -98,7 +98,7 @@ function spriteUnit(ctx, G, V, { u, X, Y, ux, uy, p, low }, now) {
   const deep = G.water[u.i] > 3;
   ctx.fillStyle = 'rgba(0,0,0,.28)';
   if (u.k !== 'ghost' && !deep) { ctx.beginPath(); ctx.ellipse(X + ts / 2, Y + ts * .93, w * .33, ts * .09, 0, 0, 7); ctx.fill(); }
-  const img = two ? folkSprite(lookOf(G, u), u.flip) : beastSprite(u, u.flip), out = u.out > G.tick && !u.asleep;
+  const img = two ? folkSprite(lookOf(G, u), u.flip) : beastSprite(u, u.flip), out = (u.out > G.tick || u.prone > G.tick) && !u.asleep;
   if (out) { ctx.save(); ctx.translate(X + ts / 2, Y + ts * .7); ctx.rotate(u.flip ? -1.45 : 1.45); ctx.drawImage(img, -w / 2, -h * .6, w, h); ctx.restore(); } else if (deep) ctx.drawImage(img, 0, 0, img.width, img.height * .6, X + ts / 2 - w / 2, Y + ts * .95 - h * .6, w, h * .6); else ctx.drawImage(img, X + ts / 2 - w / 2, Y + ts - h + dy, w, h);
   if (u.carry.length) { const it = G.items.get(u.carry[u.carry.length - 1]); if (it) ctx.drawImage(itemArt(it.t, itemColour(it), '#f0b050'), X + ts * .2, Y - ts * .5 + dy, ts * .62, ts * .62); }
   if (low) { ctx.globalAlpha = .3; ctx.fillStyle = '#0c1222'; ctx.fillRect(X, Y, ts, ts); ctx.globalAlpha = 1; }
