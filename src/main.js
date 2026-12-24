@@ -1,95 +1,291 @@
-// App shell: title, world creation, input, main loop.
-import { W, H, D, L, BIOMES, LOADOUTS, PL1, PL2, TPD } from './data.js';
-import { genTerrain, startHistory, stepYear, siteInfo, WW, WH, PEOPLES, ageName, refName } from './worldgen.js';
-import * as S from './sim.js'; import * as C from './core.js'; import * as UI from './ui.js'; import * as Sv from './save.js'; import * as A from './audio.js';
-import { drawMap } from './render.js'; import { mole, shade } from './sprites.js'; import { legends, legendAction, rich } from './legends.js'; import { hashStr } from './rng.js';
-const $ = s => document.querySelector(s), esc = UI.esc, cv = $('#map'), ctx = cv.getContext('2d'), scr = $('#screen');
-const V = { x: 0, y: 0, z: 14, css: 26, ts: 26, w: 0, h: 0, ascii: false, frac: 0, tool: null, rect: null, sel: 0, follow: 0, autoPause: true };
-try { Object.assign(V, JSON.parse(localStorage.getItem('mw-view') || '{}')); Object.assign(A.opt, JSON.parse(localStorage.getItem('mw-snd') || '{}')); } catch { /* defaults */ }
-const pref = () => { try { localStorage.setItem('mw-view', JSON.stringify({ ascii: V.ascii, css: V.css, autoPause: V.autoPause })); localStorage.setItem('mw-snd', JSON.stringify(A.opt)); } catch { /* private mode */ } };
-let G = null, world = null, site = null, wm = null, genRun = 0, saving = false;
-const app = { V, paused: true, toast, level, goto, act }; UI.init(app);
+// The app: loop, view, touch input, saving, and switching between screens.
+import { W, H, D, L } from './data.js';
+import * as Sim from './sim/sim.js';
+import { strip, revive, dateStr, folk } from './sim/core.js';
+import { at } from './sim/path.js';
+import { drawMap, forget } from './render/frame.js';
+import { useWorld } from './world/dims.js';
+import { folkSprite } from './art/folk.js';
+import { wall, ground, plant } from './art/tiles.js';
+import { itemArt } from './art/things.js';
+import { $, esc, on, fire, btn, sheet, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet } from './ui/dom.js';
+import { V, app } from './ui/state.js';
+import { paint } from './ui/icons.js';
+import { drawHud, tickHud, drawDock, setTool, applyTool, previewRect } from './ui/hud.js';
+import { inspect } from './ui/look.js';
+import './ui/manage.js';
+import './ui/prepare.js';
+import './ui/help.js';
+import * as Setup from './ui/setup.js';
+import { legends, rich, setLegendWorld, hooks } from './ui/legends.js';
+import { WorldMap, LAYERS } from './ui/worldmap.js';
+import * as Store from './store.js';
+import * as Audio from './audio.js';
+
+const cv = $('#map'), ctx = cv.getContext('2d', { alpha: false });
+const RATE = { 1: 10, 2: 22, 4: 45, 8: 90 }; // ticks a second
+const store = { load(k) { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } }, save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
+Object.assign(V, store.load('mw-view'));
+Object.assign(Audio.opt, store.load('mw-snd'));
+app.savePrefs = () => { store.save('mw-view', { ascii: V.ascii, css: V.css, autoPause: V.autoPause }); store.save('mw-snd', Audio.opt); };
+
+// ---------- the view ----------
 const dpr = () => Math.min(3, window.devicePixelRatio || 1);
-function resize() { const r = dpr(); V.w = cv.width = Math.round(innerWidth * r); V.h = cv.height = Math.round(innerHeight * r); V.ts = Math.max(8, Math.round(V.css * r)); clamp(); }
-function clamp() { const vw = V.w / V.ts, vh = V.h / V.ts, pad = 4; V.x = Math.max(-pad, Math.min(W - vw + pad, V.x)); V.y = Math.max(-pad - 2, Math.min(H - vh + pad + 3, V.y)); if (vw > W + 2 * pad) V.x = (W - vw) / 2; if (vh > H + 2 * pad) V.y = (H - vh) / 2; }
-addEventListener('resize', resize);
-function toast(t, lvl = 0, i = -1) { const e = document.createElement('div'); e.className = 'toast l' + lvl; e.textContent = t; if (i >= 0) e.onclick = () => { goto(i); e.remove(); }; const b = $('#toasts'); b.append(e); while (b.children.length > 4) b.firstChild.remove(); setTimeout(() => e.remove(), lvl > 1 ? 8000 : 3800); }
-function level(d) { V.z = Math.max(0, Math.min(D - 1, V.z + d)); V.follow = 0; UI.refresh(true); }
-function goto(i) { V.z = (i / L) | 0; V.x = i % W - V.w / V.ts / 2; V.y = ((i / W) | 0) % H - V.h / V.ts * .36; clamp(); V.mark = { i, t: performance.now() + 1800 }; UI.refresh(true); }
-
-// ---- playing ----
-function play(g) { G = g; window.G = g; world = g.world; scr.innerHTML = ''; G.onAlert = (l, t, i) => { if (l > 0 || i >= 0) toast(t, l, i); if (l > 1) { A.play('warn'); if (V.autoPause) app.paused = true; } else if (l) A.play('note'); }; G.onSound = A.play; UI.attach(G); app.paused = true; resize(); const u = C.moles(G)[0]; goto(u ? u.i : G.start); V.mark = null; if (G.over) overScreen(); }
-async function save(quiet) { if (!G || saving) return; saving = true; try { await Sv.set('game', Sv.strip(G)); if (!quiet) toast('Saved.'); } catch (e) { toast('Could not save: ' + (e && e.message || e), 2); } saving = false; }
-function overScreen() { app.paused = true; scr.innerHTML = `<div class="full title"><h1 style="font-size:32px">${esc(G.name)} is silent</h1><p>It lasted ${C.year(G)} years and ${C.day(G) % 28} days. ${G.stats.dug} tiles were dug, ${G.stats.slain} enemies slain, and ${G.stats.deaths} moles lost.</p><p>The world remembers. You can settle elsewhere in ${esc(world.name)} and find this burrow in its legends.</p><div class="btns"><button class="pri" data-a="again">Settle again in this world</button><button data-a="look">Look around the ruins</button><button data-a="title">Title</button></div></div>`; }
-function retire(fell) { // the colony becomes part of the world
-  const w = world, at = G.site.i, yrs = C.year(G) + 1; w.siteAt[at] = w.sites.length; w.sites.push({ id: w.sites.length, n: G.name, civ: G.site.home ? G.site.home.civ : 0, p: 'mole', at, pop: 0, founded: w.year, kind: 'burrow', ruin: w.year + yrs, how: fell ? 'fell silent' : 'was abandoned' }); if (!fell) w.events.push({ y: w.year + C.year(G), t: `The moles of ${G.name} packed up and left.`, big: 1 }); w.events.sort((a, b) => a.y - b.y); for (let k = 0; k < yrs; k++) stepYear(w); G = null; Sv.del('game'); Sv.set('world', w).catch(() => {}); UI.attach(null);
+function size() {
+  const r = dpr();
+  V.w = cv.width = Math.round(innerWidth * r); V.h = cv.height = Math.round(innerHeight * r);
+  V.ts = Math.max(8, Math.round(V.css * r));
+  clamp();
 }
-let last = 0, acc = 0, ui = 0;
-function loop(now) {
-  requestAnimationFrame(loop); const dt = Math.min(100, now - last); if (dt < 24) return; last = now; if (!G || (scr.firstChild && !G.peek)) return;
-  if (!app.paused && !G.over) { const rate = [0, 10, 22, 0, 45][G.speed] || 90; acc += dt / 1000 * rate; const t0 = performance.now(); while (acc >= 1) { acc--; S.tick(G); if (app.paused || G.over) { acc = 0; break; } if (performance.now() - t0 > 40) { acc = 0; break; } } V.frac = acc; if (G.wantSave) { G.wantSave = false; save(true); } if (G.over) { save(true); setTimeout(overScreen, 1500); } }
-  G.paused = app.paused; if (V.follow) { const u = G.unitById.get(V.follow); if (u && !u.gone) { V.z = (u.i / L) | 0; V.x += (u.i % W - V.w / V.ts / 2 - V.x) * .12; V.y += (((u.i / W) | 0) % H - V.h / V.ts * .36 - V.y) * .12; clamp(); } else V.follow = 0; }
-  drawMap(ctx, G, V, now); if (now - ui > 400) { ui = now; UI.refresh(); }
+const hold = (v, view, max, a, b) => (view > max + a + b ? (max - view) / 2 : Math.max(-a, Math.min(max - view + b, v)));
+function clamp() { V.x = hold(V.x, V.w / V.ts, W, 4, 6); V.y = hold(V.y, V.h / V.ts, H, 6, 10); }
+addEventListener('resize', () => { size(); if (Setup.setup.map && $('#wmap')) Setup.setup.map.resize(); });
+function zoomTo(css, px, py) { // keep the point under the fingers still
+  const wx = V.x + px / V.ts, wy = V.y + py / V.ts;
+  V.css = Math.max(9, Math.min(64, css)); V.ts = Math.max(8, Math.round(V.css * dpr()));
+  V.x = wx - px / V.ts; V.y = wy - py / V.ts;
+  clamp();
 }
-requestAnimationFrame(loop);
+app.level = d => { V.z = Math.max(0, Math.min(D - 1, V.z + d)); tickHud(true); };
+app.at = at;
+app.look = () => { drawDock(); tickHud(true); };
+app.goto = (i, soft) => {
+  V.z = (i / L) | 0; V.x = i % W + .5 - V.w / V.ts / 2; V.y = ((i / W) | 0) % H + .5 - V.h / V.ts * (soft ? .3 : .42);
+  V.mark = { i, t: performance.now() + 1600 };
+  clamp(); tickHud(true);
+};
+setToastTap(i => { V.follow = 0; app.goto(i); });
+sheetState.painter = paint;
+sheetState.onClose = () => { V.sel = 0; if (!V.tool) V.zone = 0; };
 
-// ---- touch and mouse ----
-const pts = new Map(); let g0 = null;
-const tileAt = e => { const r = dpr(); return [Math.floor(e.clientX * r / V.ts + V.x), Math.floor(e.clientY * r / V.ts + V.y)]; };
-const showRect = (x, y) => { const [w, h] = UI.toolSize(); if (UI.rectTool()) { V.rect = { x0: g0.tx, y0: g0.ty, x1: x, y1: y }; } else { const a = x - (w >> 1), b = y - (h >> 1); V.rect = { x0: a, y0: b, x1: a + w - 1, y1: b + h - 1, bad: !UI.canPlaceAt(a, b) }; } };
-cv.addEventListener('pointerdown', e => { if (!G) return; A.unlock(); try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic */ } pts.set(e.pointerId, e); if (pts.size === 1) { const [tx, ty] = tileAt(e); g0 = { x: e.clientX, y: e.clientY, vx: V.x, vy: V.y, tx, ty, moved: false, pan: !V.tool || e.button === 1 || e.button === 2, t: performance.now() }; if (!g0.pan) showRect(tx, ty); } else if (pts.size === 2) { V.rect = null; const [a, b] = [...pts.values()]; const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2; g0 = { two: true, d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), css: V.css, wx: mx * dpr() / V.ts + V.x, wy: my * dpr() / V.ts + V.y }; } });
-cv.addEventListener('pointermove', e => { if (!pts.has(e.pointerId) || !g0) return; pts.set(e.pointerId, e); const r = dpr(); if (g0.two && pts.size >= 2) { const [a, b] = [...pts.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); zoom(g0.css * d / Math.max(20, g0.d)); V.x = g0.wx - (a.clientX + b.clientX) / 2 * r / V.ts; V.y = g0.wy - (a.clientY + b.clientY) / 2 * r / V.ts; V.follow = 0; clamp(); return; } if (g0.two) return; const dx = e.clientX - g0.x, dy = e.clientY - g0.y; if (Math.hypot(dx, dy) > 8) g0.moved = true; if (g0.pan) { if (g0.moved) { V.x = g0.vx - dx * r / V.ts; V.y = g0.vy - dy * r / V.ts; V.follow = 0; clamp(); } } else showRect(...tileAt(e)); });
-const end = e => { if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); if (!g0) return; if (g0.two) { if (!pts.size) { g0 = null; pref(); } return; } const g = g0, r = V.rect; g0 = null; V.rect = null; if (e.type === 'pointercancel' || !G) return; if (g.pan) { if (!g.moved && e.button === 0) { const [x, y] = tileAt(e); if (x >= 0 && y >= 0 && x < W && y < H) UI.inspect(x + y * W + V.z * L); } } else if (r) UI.applyRect(r); };
-cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); // stop the browser turning map drags into flings, which would swallow the next button tap
+// ---------- the loop ----------
+let last = 0, bank = 0, hudAt = 0, lost = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const G = app.G, dt = Math.min(120, now - last);
+  if (!G || dt < 15) return;
+  last = now;
+  if (!app.paused && !G.over && !document.hidden) {
+    bank += dt / 1000 * RATE[G.speed || 1];
+    const end = performance.now() + 34;
+    while (bank >= 1 && performance.now() < end) { Sim.tick(G); bank--; if (app.paused || G.over) bank = 0; }
+    if (bank > 4) bank = 0;
+    V.frac = Math.min(1, bank);
+  }
+  if (V.follow) follow(G);
+  if (drag && drag.rect) edgePan(dt);
+  drawMap(ctx, G, V, now);
+  if (now - hudAt > 450) { hudAt = now; tickHud(); if (sheetOpen()) tickSheet(); }
+  if (G.wantSave) { G.wantSave = false; save(true); }
+  if (G.over && !lost) { lost = true; fallen(G); }
+}
+function follow(G) {
+  const u = G.unitById.get(V.follow);
+  if (!u || u.gone) { V.follow = 0; return; }
+  const x = u.i % W + .5 - V.w / V.ts / 2, y = ((u.i / W) | 0) % H + .5 - V.h / V.ts * .42;
+  V.x += (x - V.x) * .15; V.y += (y - V.y) * .15; V.z = (u.i / L) | 0;
+  clamp();
+}
+function edgePan(dt) { // dragging a mark near the edge scrolls the map
+  const m = 46 * dpr(), [px, py] = drag.at, s = dt / 1000 * 9, top = 70 * dpr(), low = V.h - 130 * dpr();
+  let dx = 0, dy = 0;
+  if (px < m) dx = -s; else if (px > V.w - m) dx = s;
+  if (py < top) dy = -s; else if (py > low && py < V.h) dy = s;
+  if (!dx && !dy) return;
+  V.x += dx; V.y += dy; clamp();
+  stretch();
+}
+
+// ---------- touch ----------
+const pts = new Map();
+let drag = null;
+const pos = e => { const r = dpr(); return [e.clientX * r, e.clientY * r]; };
+const tileAt = ([px, py]) => ({ x: Math.max(0, Math.min(W - 1, Math.floor(V.x + px / V.ts))), y: Math.max(0, Math.min(H - 1, Math.floor(V.y + py / V.ts))) });
+const inside = ([px, py]) => { const x = V.x + px / V.ts, y = V.y + py / V.ts; return x >= 0 && y >= 0 && x < W && y < H; };
+function stretch() { V.rect = previewRect(V.tool, V.tool.k === 'aim' ? tileAt(drag.at) : drag.from, tileAt(drag.at)); }
+function pinch() { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
+cv.addEventListener('pointerdown', e => {
+  if (!app.G) return;
+  Audio.unlock();
+  try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+  const p = pos(e);
+  pts.set(e.pointerId, p);
+  if (pts.size === 1) {
+    drag = { start: p, at: p, x: V.x, y: V.y, moved: false, rect: !!V.tool && inside(p) && e.button !== 1, from: tileAt(p), t: performance.now() };
+    if (drag.rect) stretch();
+  } else if (pts.size === 2) { V.rect = null; drag = { two: true, ...pinch(), css: V.css }; }
+});
+cv.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId) || !drag) return;
+  const p = pos(e);
+  pts.set(e.pointerId, p);
+  if (drag.two) {
+    if (pts.size < 2) return;
+    const q = pinch();
+    V.follow = 0;
+    V.x -= (q.x - drag.x) / V.ts; V.y -= (q.y - drag.y) / V.ts;
+    drag.x = q.x; drag.y = q.y;
+    zoomTo(drag.css * q.d / Math.max(20, drag.d), q.x, q.y);
+    return;
+  }
+  drag.at = p;
+  if (Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 9 * dpr()) drag.moved = true;
+  if (drag.rect) { stretch(); return; }
+  if (!drag.moved) return;
+  V.follow = 0;
+  V.x = drag.x - (p[0] - drag.start[0]) / V.ts; V.y = drag.y - (p[1] - drag.start[1]) / V.ts;
+  clamp();
+});
+function lift(e) {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  const d = drag;
+  if (pts.size) { if (d && !d.two) drag = null; return; }
+  drag = null;
+  V.rect = null;
+  if (!d || d.two || e.type === 'pointercancel') return;
+  if (d.rect && V.tool) { applyTool(V.tool, d.from, tileAt(d.at)); Audio.play('ui'); return; }
+  if (d.moved || !inside(d.at)) return;
+  const t = tileAt(d.at);
+  inspect(at(t.x, t.y, V.z), unitsNear(d.at));
+}
+for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, lift);
 for (const t of ['touchstart', 'touchmove', 'touchend']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
-cv.addEventListener('contextmenu', e => e.preventDefault());
-function zoom(c) { V.css = Math.max(9, Math.min(64, c)); V.ts = Math.max(8, Math.round(V.css * dpr())); }
-cv.addEventListener('wheel', e => { e.preventDefault(); const r = dpr(), wx = e.clientX * r / V.ts + V.x, wy = e.clientY * r / V.ts + V.y; zoom(V.css * (e.deltaY < 0 ? 1.15 : .87)); V.x = wx - e.clientX * r / V.ts; V.y = wy - e.clientY * r / V.ts; clamp(); pref(); }, { passive: false });
-document.addEventListener('gesturestart', e => e.preventDefault());
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) UI.action(el); });
-addEventListener('keydown', e => { if (!G || /INPUT|SELECT/.test(e.target.tagName)) return; const k = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[e.key]; if (k) { V.x += k[0]; V.y += k[1]; clamp(); } else if (e.key === '<') level(1); else if (e.key === '>') level(-1); else if (e.key === ' ') { e.preventDefault(); act('pause'); } else if (e.key === 't') act('ascii'); else if (e.key === 'Escape') UI.escape(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && G) { app.paused = true; save(true); } }); addEventListener('pagehide', () => save(true));
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (V.tool) setTool(null); });
+cv.addEventListener('wheel', e => { e.preventDefault(); const r = dpr(); zoomTo(V.css * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX * r, e.clientY * r); app.savePrefs(); }, { passive: false });
+function unitsNear([px, py]) { // creatures drawn under the finger, nearest first
+  const G = app.G, x = V.x + px / V.ts, y = V.y + py / V.ts, l = [];
+  for (const u of G.units) {
+    const z = (u.i / L) | 0;
+    if (u.gone || !G.seen[u.i] || z > V.z || z < V.z - 5) continue;
+    let clear = true;
+    for (let k = z + 1; k <= V.z; k++) if (G.tile[u.i % L + k * L] !== 0) clear = false;
+    const d = Math.hypot(u.i % W + .5 - x, ((u.i / W) | 0) % H + .35 - y);
+    if (clear && d < .8) l.push([d, u]);
+  }
+  return l.sort((a, b) => a[0] - b[0]).slice(0, l.length > 1 && l[1][0] - l[0][0] > .35 ? 1 : 8).map(q => q[1]);
+}
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; Audio.unlock(); if (fire(el)) Audio.play('ui'); });
+document.addEventListener('change', e => { if (e.target.dataset.change) fire(e.target, e.target.dataset.change); });
+document.addEventListener('input', e => { if (e.target.dataset.input) fire(e.target, e.target.dataset.input); });
+const KEYS = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] };
+addEventListener('keydown', e => {
+  if (!app.G || e.target.matches('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+  const m = KEYS[e.key];
+  if (m) { V.follow = 0; V.x += m[0]; V.y += m[1]; clamp(); } else if (e.key === '<') app.level(1); else if (e.key === '>') app.level(-1); else if (e.key === ' ') { app.paused = !app.paused; tickHud(true); } else if (e.key === 't') { V.ascii = !V.ascii; app.savePrefs(); app.look(); } else if (e.key === 'Escape') { if (V.tool) setTool(null); else closeSheet(); } else return;
+  e.preventDefault();
+});
 
-// ---- actions shared by menus ----
-function act(a, k, id) {
-  if (legendAction(a, k)) return true;
-  switch (a) {
-    case 'pause': app.paused = !app.paused; UI.refresh(true); return true; case 'speed': G.speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[G.speed]; UI.refresh(true); return true;
-    case 'ascii': V.ascii = !V.ascii; pref(); UI.refresh(true); return true; case 'gfx': V.ascii = k === '1'; pref(); UI.refresh(true); UI.redraw(); return true;
-    case 'sfx': A.opt.sfx = !A.opt.sfx; pref(); UI.redraw(); return true; case 'music': A.opt.music = !A.opt.music; A.music(A.opt.music); pref(); UI.redraw(); return true; case 'autop': V.autoPause = !V.autoPause; pref(); UI.redraw(); return true;
-    case 'save': save(); return true; case 'export': Sv.toFile(G).then(b => { const l = document.createElement('a'); l.href = URL.createObjectURL(b); l.download = `${G.name}.moldwarp`; l.click(); setTimeout(() => URL.revokeObjectURL(l.href), 5000); }).catch(e => toast('Export failed: ' + e.message, 2)); return true;
-    case 'quit': save(true).then(() => { G = null; UI.attach(null); title(); }); return true; case 'abandon': if (confirm(`Abandon ${G.name}? It will become a ruin in the legends of ${world.name}.`)) { retire(false); mapScreen(); } return true;
-    case 'title': G = null; UI.attach(null); title(); return true; case 'look': scr.innerHTML = ''; return true; case 'again': retire(true); mapScreen(); return true;
-    case 'new': newWorld(); return true; case 'cont': Sv.get('game').then(o => play(Sv.revive(o))).catch(e => toast('Could not load: ' + e.message, 2)); return true; case 'oldworld': Sv.get('world').then(w => { world = w; mapScreen(); }); return true;
-    case 'import': { const f = document.createElement('input'); f.type = 'file'; f.onchange = async () => { try { play(Sv.revive(await Sv.fromFile(f.files[0]))); save(true); } catch (e) { toast('That file could not be read: ' + e.message, 2); } }; f.click(); return true; }
-    case 'thelp': UI.sheet('How to play', UI.helpHtml, { tall: true }); return true; case 'close': if (!G) { UI.close(); return true; } return false;
-    case 'years': $('#yrs').value = k; scr.querySelectorAll('[data-a=years]').forEach(b => b.classList.toggle('on', b.dataset.k === k)); return true; case 'gen': generate(); return true; case 'stopgen': genRun++; finishGen(); return true; case 'wleg': legends(world, UI.sheet); return true; case 'pick': embark(); return true; case 'load': scr.querySelectorAll('[data-a=load]').forEach(b => b.classList.toggle('on', b.dataset.k === k)); return true; case 'mapback': mapScreen(true); return true; case 'mode': wm.mode = k; scr.querySelectorAll('[data-a=mode]').forEach(b => b.classList.toggle('on', b.dataset.k === k)); drawWorld(); return true;
-    case 'go': { const n = $('#bname').value.trim() || 'Tallowdeep', l = scr.querySelector('[data-a=load].on').dataset.k; const start = async () => { const g = S.newGame(world, site, l, n); play(g); save(true); Sv.set('world', world).catch(() => {}); toast('Paused. Look around, mark some digging, then press ▶', 1); }; Sv.get('game').catch(() => null).then(o => { if (o && !o.over && !confirm(`This replaces your saved burrow, ${o.name}. Go on?`)) return; start(); }); return true; }
-  } return false;
+// ---------- starting, saving, leaving ----------
+function enter(G) {
+  app.G = G; app.paused = true; lost = false; bank = 0;
+  V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = null;
+  useWorld(G.world); setLegendWorld(G.world);
+  G.onAlert = alert_; G.onSound = Audio.play;
+  Setup.clearScreen(); hideSheet(); forget();
+  $('#hud').hidden = false;
+  drawHud(); size();
+  const u = folk(G)[0];
+  app.goto(u ? u.i : G.start);
+  hooks.showOnMap = null;
 }
+function alert_(lvl, txt, i) {
+  if (lvl) { toast(txt, lvl, i); Audio.play(lvl > 1 ? 'warn' : 'note'); }
+  if (lvl > 1 && V.autoPause) { app.paused = true; tickHud(true); }
+}
+app.enter = enter;
+app.start = (world, site, plan, name) => {
+  const G = Sim.newGame(world, site, plan, name);
+  enter(G);
+  save(true);
+  sheet(name, () => `<p>Seven moles, a cart, and a hill nobody has dug yet. The sun is up, the ground is soft, and winter is three seasons away.</p><p>Dig a shaft. Get everyone under a roof. Brew something.</p><div class="row wrap gap">${btn('Begin', 'begin', { cls: 'pri' })}${btn('How to play', 'help')}</div>`);
+};
+app.leaveGame = () => {
+  if (app.G) { app.G.onAlert = app.G.onSound = null; }
+  app.G = null; V.tool = null;
+  $('#hud').hidden = true; $('#hud').innerHTML = '';
+  ctx.fillStyle = '#120f17'; ctx.fillRect(0, 0, cv.width, cv.height);
+};
+let saving = null;
+function save(quiet) {
+  const G = app.G;
+  if (!G || G.over) return Promise.resolve();
+  if (saving) return saving;
+  const n = folk(G).length;
+  saving = Store.putSave(G.id, { name: G.name, sub: `${n} folk, ${dateStr(G)}, ${G.world.name}` }, strip(G))
+    .then(() => { if (!quiet) toast('Saved.'); return true; })
+    .catch(e => { toast(`Could not save: ${e.message}`, 2); return false; })
+    .finally(() => { saving = null; });
+  return saving;
+}
+app.save = save;
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
+addEventListener('pagehide', () => save(true));
+async function load(id) {
+  try {
+    const o = await Store.get(`save:${id}`);
+    if (!o) throw new Error('it is missing');
+    enter(revive(o));
+  } catch (e) { toast(`Could not open that save: ${e.message}`, 2); }
+}
+async function bringIn() {
+  const f = document.createElement('input');
+  f.type = 'file';
+  f.onchange = async () => {
+    try { const o = await Store.fromFile(f.files[0]); enter(revive(o)); await save(true); toast('Save opened.'); } catch (e) { toast(`Could not read that file. ${e.message}`, 2); }
+  };
+  f.click();
+}
+async function sendOut() {
+  const G = app.G, a = document.createElement('a');
+  toast('Packing your save…');
+  a.href = URL.createObjectURL(await Store.toFile(strip(G)));
+  a.download = `${G.name.replace(/[^\w-]+/g, '-').toLowerCase() || 'burrow'}.moldwarp`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+}
+function fallen(G) {
+  sheet(`${G.name} has fallen`, () => `<p>Nobody is left. The lamps burn down one by one, and the hill is quiet again.</p><p>It lasted from year ${G.y0} to ${dateStr(G)}. ${G.stats.dug} tiles were dug, ${G.stats.made} things were made, and ${G.stats.slain} foes were slain.</p><p>The world remembers. You can settle in it again, and find the ruins on the map.</p>${btn('Return to the world', 'rejoin', { k: 1, cls: 'pri wide' })}`);
+}
+async function rejoin(fell) { // the burrow joins the history of its world
+  const G = app.G, w = Sim.retire(G, fell), id = G.id;
+  app.leaveGame(); hideSheet();
+  Setup.setup.world = w; Setup.setup.site = null;
+  try { await Store.set('world', w); await Store.dropSave(id); } catch (e) { toast(`Could not save the world: ${e.message}`, 2); }
+  Setup.mapScreen();
+}
+function menu() {
+  sheet('Save and leave', () => `<div class="grid">${[['msave', 'Save now', 'It also saves each season and when you leave.'], ['mleave', 'Save and quit', 'Back to the title.'], ['mexport', 'Export a file', 'Keep a copy, or move it to another device.'], ['mretire', 'Retire', 'Leave the burrow to run itself. It joins the world’s history.'], ['mquit', 'Abandon', 'Everyone leaves. It becomes a ruin.']].map(([a, n, d]) => btn(`<b>${n}</b><small>${d}</small>`, a, { cls: `card ${a === 'mquit' ? 'bad' : ''}` })).join('')}</div>`, { back: 'more' });
+}
+const ask = (t, txt, a, k) => sheet(t, () => `<p>${esc(txt)}</p><div class="row gap">${btn('Yes', a, { k, cls: 'pri' })}${btn('No', 'close')}</div>`);
+app.rich = l => l.map(e => `<div class="ev"><b>${e.y}</b>${rich(app.G.world, e.t)}</div>`).join('') || '<p class="dim">Your story has yet to begin.</p>';
+function mapSheet() {
+  const G = app.G, w = G.world;
+  let layer = 'biome';
+  sheet(w.name[0].toUpperCase() + w.name.slice(1), () => `<canvas id="gmap" class="wmap"></canvas><div class="row scroll layers">${LAYERS.map(([k, n]) => btn(n, 'glayer', { k })).join('')}</div><p class="dim">Your burrow is marked with a box. Pinch to zoom.</p>`, { back: 'more', tall: 1, after: () => { const m = mapSheet.m = new WorldMap($('#gmap'), w); m.ascii = V.ascii; m.layer = layer; m.sel = G.site.i; m.resize(); m.zoom = 3; m.centre(G.site.i); } });
+  on({ glayer: d => { layer = d.k; mapSheet.m.layer = d.k; mapSheet.m.draw(); } });
+}
+on({
+  cont: d => load(d.k), import: bringIn, begin: () => { hideSheet(); app.paused = false; tickHud(true); },
+  delslot: d => ask('Delete this save?', 'The burrow will be gone for good.', 'delyes', d.k), delyes: async d => { await Store.dropSave(d.k); hideSheet(); Setup.title(); },
+  menu, msave: () => save(), mexport: sendOut, mleave: async () => { await save(true); hideSheet(); Setup.title(); },
+  mretire: () => ask('Retire this burrow?', 'You will not be able to play it again. It will live on in the history of the world.', 'rejoin', 0), mquit: () => ask('Abandon this burrow?', 'Everyone leaves and it falls to ruin. You cannot undo this.', 'rejoin', 1),
+  rejoin: d => rejoin(d.k === '1'), wmap: mapSheet, legend: () => { legends(app.G.world, 'more'); }, openref: d => { legends(app.G.world, 'more'); fire({ dataset: { a: 'ref', k: d.k } }); },
+});
 
-// ---- title and world creation ----
-async function title() {
-  scr.innerHTML = `<div class="full title"><canvas width="16" height="16"></canvas><h1>Moldwarp</h1><p>Dig a burrow. Mind the damp. Don't wake what sleeps below.</p><div class="btns"></div></div>`; const c = scr.querySelector('canvas').getContext('2d'); c.drawImage(mole({ col: 1, hat: 2, eq: {} }), 0, 0);
-  const [g, w] = await Promise.all([Sv.get('game').catch(() => null), Sv.get('world').catch(() => null)]), b = scr.querySelector('.btns'); if (!b) return; b.innerHTML = `${g ? `<button class="pri" data-a="cont">Continue ${esc(g.name)}</button>` : ''}<button class="${g ? '' : 'pri'}" data-a="new">Create a new world</button>${w ? `<button data-a="oldworld">Return to ${esc(w.name)}</button>` : ''}<button data-a="import">Import a save file</button><button data-a="thelp">How to play</button>`;
-}
-function newWorld() { scr.innerHTML = `<div class="full"><header><button data-a="title" aria-label="Back">‹</button><h2>Create a world</h2></header><div class="body"><p class="dim">Land is raised, worn down by rain and cut by rivers. Then peoples settle it, and quarrel, year by year.</p><h3>Seed</h3><input id="seed" style="width:100%" value="${Math.random().toString(36).slice(2, 9)}" autocomplete="off" aria-label="World seed"><h3>Years of history</h3><input type="hidden" id="yrs" value="250"><div class="row">${[50, 125, 250, 500].map(y => `<button class="grow ${y === 250 ? 'on' : ''}" data-a="years" data-k="${y}">${y}</button>`).join('')}</div><h3></h3><button class="pri" style="width:100%" data-a="gen">Begin</button></div></div>`; }
-function generate() {
-  const seed = hashStr($('#seed').value || 'mole') % 1e9, years = +$('#yrs').value, run = ++genRun; world = genTerrain(seed); startHistory(world, years); site = null; mapHtml(true); let shown = 0;
-  const go = () => { if (run !== genRun) return; const n = Math.max(1, Math.round(years / 110)); for (let k = 0; k < n && world.year < years; k++) stepYear(world); const y = $('#gy'); if (!y) return; y.textContent = `Year ${world.year}`; const e = world.events.slice(shown).filter(e => e.big).pop(); shown = world.events.length; if (e) $('#gev').innerHTML = `<div class="ev"><b>${e.y}</b>${rich(world, e.t)}</div>` + $('#gev').innerHTML.slice(0, 2400); drawWorld(); if (world.year < years) setTimeout(go, 45); else finishGen(); }; setTimeout(go, 500);
-}
-function finishGen() { Sv.set('world', world).catch(() => {}); mapScreen(); }
-function mapHtml(gen) { wm = wm || { mode: 'biome' }; wm.gen = gen; scr.innerHTML = `<div class="full"><header>${gen ? '' : '<button data-a="title" aria-label="Back">‹</button>'}<h2>${esc(world.name[0].toUpperCase() + world.name.slice(1))}</h2>${gen ? '<b id="gy" class="gold"></b><button data-a="stopgen">Stop here</button>' : '<button data-a="wleg">Legends</button>'}</header><div class="body"><canvas id="wmap"></canvas><div class="row scroll" style="margin:8px 0">${[['biome', 'Land'], ['el', 'Height'], ['rain', 'Rain'], ['temp', 'Warmth'], ['civ', 'Peoples']].map(([k, n]) => `<button data-a="mode" data-k="${k}" class="${wm.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div><div id="gev"></div></div></div>`; drawWorld(); }
-function mapScreen(keep) { G = null; UI.close(); if (!keep) site = null; mapHtml(false); $('#gev').innerHTML = `<p>Year ${world.year}, ${ageName(world)}. <b>Tap the map to choose where seven moles will dig.</b></p>`; const c = $('#wmap'); c.onclick = e => { const r = c.getBoundingClientRect(), x = Math.floor((e.clientX - r.left) / r.width * WW), y = Math.floor((e.clientY - r.top) / r.height * WH); if (x < 0 || y < 0 || x >= WW || y >= WH) return; site = siteInfo(world, x, y); drawWorld(); info(); }; if (site) { drawWorld(); info(); } }
-function info() { const s = site, B = BIOMES[s.biome], near = (t, o) => o ? `<span>${t}</span><span>${rich(world, `{c${o.civ}}`)}, ${o.d < 5 ? 'very near' : o.d < 12 ? 'near' : o.d < 25 ? 'some way off' : 'far away'}</span>` : `<span>${t}</span><span>none left</span>`; $('#gev').innerHTML = `<h3>${esc(s.region)}</h3><div class="kv"><span>Land</span><span>${B.n}, ${s.temp < .3 ? 'cold' : s.temp < .6 ? 'mild' : 'warm'}</span>${s.taken !== undefined ? `<span>Taken by</span><span>${rich(world, `{s${s.taken}}`)}</span>` : ''}${s.ok ? `<span>Water</span><span>${s.brook ? 'a brook' : 'a small spring'}</span><span>Soil</span><span>${s.soil > 3 ? 'deep' : s.soil > 2 ? 'good' : 'thin'}</span><span>Metals</span><span>${s.metal.toLowerCase()}</span><span>Danger</span><span class="${s.danger === 'High' ? 'ill' : s.danger === 'Low' ? 'good' : ''}">${s.danger.toLowerCase()}</span>${near('Raiders', s.foe)}${near('Kin', s.home)}${near('Traders', s.traders.slice().sort((a, b) => a.d - b.d)[0])}` : ''}</div>${s.ok ? '<button class="pri" style="width:100%;margin-top:12px" data-a="pick">Settle here</button>' : '<p class="dim">Moles can’t settle here. Try open land.</p>'}`; }
-function embark() { const n = PL1[(Math.random() * PL1.length) | 0] + PL2[(Math.random() * PL2.length) | 0]; scr.innerHTML = `<div class="full"><header><button data-a="mapback" aria-label="Back">‹</button><h2>Set out for ${esc(site.region)}</h2></header><div class="body"><h3>Name your burrow</h3><input id="bname" maxlength="24" style="width:100%" value="${n}" autocomplete="off" aria-label="Burrow name"><h3>What's on the wagon?</h3><div class="grid">${Object.entries(LOADOUTS).map(([k, l], i) => `<button class="card ${i ? '' : 'on'}" data-a="load" data-k="${k}"><b>${l.n}</b><small>${l.d}</small></button>`).join('')}</div><button class="pri" style="width:100%;margin-top:16px" data-a="go">Set out</button></div></div>`; }
-const CC = {}; function drawWorld() {
-  const c = $('#wmap'); if (!c) return; const s = 12; if (c.width !== WW * s) { c.width = WW * s; c.height = WH * s; } const x = c.getContext('2d'), w = world, m = wm.mode; x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (let i = 0; i < WW * WH; i++) { const X = i % WW * s, Y = ((i / WW) | 0) * s, b = w.biome[i], wet = b === 'sea' || b === 'lake'; let col = BIOMES[b].c; if (m === 'el') { const v = w.el[i]; col = `hsl(${wet ? 215 : 100 - v * 80} 40% ${v * 80}%)`; } else if (m === 'rain') col = wet ? '#1c2c44' : `hsl(${40 + w.rain[i] * 180} 60% 45%)`; else if (m === 'temp') col = wet ? '#1c2c44' : `hsl(${240 - w.temp[i] * 240} 60% 50%)`; else if (m === 'civ' && !wet) col = CC[col] || (CC[col] = shade(col, -.6)); x.fillStyle = V.ascii ? '#0a0a10' : col; x.fillRect(X, Y, s, s); if (V.ascii) { x.fillStyle = col; x.font = 'bold 12px monospace'; x.fillText(BIOMES[b].g, X + 6, Y + 7); } else if (m === 'biome') { if (b === 'mountain') { x.fillStyle = '#d8d8e0'; x.fillRect(X + 5, Y + 2, 2, 2); x.fillStyle = '#5c5c68'; x.fillRect(X + 3, Y + 6, 7, 4); } else if (b === 'forest' || b === 'pine') { x.fillStyle = '#0003'; x.fillRect(X + 2 + i % 3, Y + 3, 4, 5); x.fillRect(X + 7, Y + 6 - i % 2, 3, 4); } }
-    if (w.river[i] && !wet && m !== 'civ') { const d = w.down[i]; x.strokeStyle = '#4888c8'; x.lineWidth = w.river[i] * 2; x.beginPath(); x.moveTo(X + 6, Y + 6); if (d >= 0) x.lineTo(d % WW * s + 6, ((d / WW) | 0) * s + 6); x.stroke(); } if (w.volc[i]) { x.fillStyle = '#ff6030'; x.fillRect(X + 4, Y + 4, 4, 4); } }
-  for (const q of w.sites) { const X = q.at % WW * s, Y = ((q.at / WW) | 0) * s; if (q.pop > 0) { x.fillStyle = '#100c14'; x.fillRect(X + 1, Y + 1, 10, 10); x.fillStyle = PEOPLES[w.civs[q.civ].p].c; const k = q.pop > 180 ? 8 : 6; x.fillRect(X + 6 - k / 2, Y + 6 - k / 2, k, k); } else { x.strokeStyle = '#c0b0b8'; x.lineWidth = 2; x.beginPath(); x.moveTo(X + 3, Y + 3); x.lineTo(X + 9, Y + 9); x.moveTo(X + 9, Y + 3); x.lineTo(X + 3, Y + 9); x.stroke(); } }
-  if (m === 'civ') { const l = Object.values(PEOPLES); x.textAlign = 'left'; x.font = 'bold 15px sans-serif'; l.forEach((p, k) => { x.fillStyle = '#100c14cc'; x.fillRect(6, 6 + k * 20, 120, 19); x.fillStyle = p.c; x.fillRect(10, 10 + k * 20, 11, 11); x.fillText(p.n, 26, 17 + k * 20); }); }
-  if (site && !wm.gen) { x.strokeStyle = '#ffe080'; x.lineWidth = 3; x.strokeRect(site.x * s - 3, site.y * s - 3, s + 6, s + 6); }
-}
-resize(); title(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+// ---------- title picture ----------
+app.drawLogo = c => {
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) x.drawImage(b ? ground('#8a6a4c', (a * 3 + b) % 8, 'soil') : wall('#7a5a40', a, 4, 'soil'), a * 16, b * 16 - 4);
+  x.drawImage(plant('caps', '#888888', 0, '#c84848'), 47, 12); x.drawImage(itemArt('lantern', '#a0a0b0'), 2, 12); x.drawImage(itemArt('drink', '#8a6236', '#f0b050'), 44, 24);
+  const o = { col: 0, hat: 2, tint: 0, tool: 'pick', fem: false };
+  x.drawImage(folkSprite({ ...o, sp: 'mole' }, false), 21, 13);
+};
+
+Object.assign(Setup.setup, { app });
+window.moldwarp = app;
+size();
+requestAnimationFrame(frame);
+Setup.title();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

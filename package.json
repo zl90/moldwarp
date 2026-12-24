@@ -1,11 +1,17 @@
 {
   "name": "moldwarp",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "An original mole-folk colony simulation for mobile browsers",
+  "description": "An original woodland colony simulation for mobile browsers",
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "test": "node --test test/*.test.js"
+    "lint": "eslint .",
+    "test": "node --test test/*.test.js",
+    "e2e": "node scripts/touch-check.cjs"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "playwright": "^1.66.1"
   }
 }

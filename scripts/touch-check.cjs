@@ -1,31 +1,121 @@
-// Dev check, needs Playwright and a running `npm start`. Screenshots go to /tmp/shots.
-// plays through real touch UI for set-up, then runs time forward
-const {chromium,devices}=require('playwright');(async()=>{const b=await chromium.launch();const c=await b.newContext({...devices['Pixel 7']});const p=await c.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.stack));p.on('console',m=>m.type()=='error'&&errs.push(m.text()));p.on('dialog',d=>d.accept());const O='/tmp/shots/';const cdp=await c.newCDPSession(p);
-const drag=async(x0,y0,x1,y1)=>{await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x0,y:y0}]});for(let k=1;k<=6;k++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x0+(x1-x0)*k/6,y:y0+(y1-y0)*k/6}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await p.waitForTimeout(80)};
-const pinch=async(k)=>{const m=[200,450];const t=(d)=>[{x:m[0]-d,y:m[1],id:0},{x:m[0]+d,y:m[1],id:1}];await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[t(60)[0]]});await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:t(60)});for(let q=1;q<=5;q++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:t(60+(60*k-60)*q/5)});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await p.waitForTimeout(80)};
-await p.goto('http://localhost:8080/');await p.tap('[data-a=new]');await p.fill('#seed','burrow');await p.tap('[data-a=gen]');await p.waitForSelector('[data-a=wleg]',{timeout:60000});
-await p.tap('[data-a=wleg]');await p.waitForTimeout(200);await p.tap('[data-a=ltab][data-k=c]');await p.locator('#sheet .li').first().tap();await p.waitForTimeout(100);await p.screenshot({path:O+'a1.png'});await p.tap('[data-a=close]');
-const pos=await p.evaluate(async()=>{const m=await import('/src/worldgen.js');const {get}=await import('/src/save.js');const w=await get('world');for(let i=1000;i<3000;i++){const s=m.siteInfo(w,i%64,(i/64)|0);if(s.ok&&s.biome=='forest'&&s.brook&&s.foe)return[s.x,s.y]}for(let i=1000;i<3000;i++){const s=m.siteInfo(w,i%64,(i/64)|0);if(s.ok&&s.biome=='forest'&&s.brook)return[s.x,s.y]}});
-const r=await p.locator('#wmap').boundingBox();await p.touchscreen.tap(r.x+(pos[0]+.5)/64*r.width,r.y+(pos[1]+.5)/48*r.height);await p.tap('[data-a=pick]');await p.tap('[data-a=go]');await p.waitForFunction(()=>window.G);await p.waitForTimeout(300);
-const css0=await p.evaluate(()=>[G.start%80,((G.start/80)|0)%80,(G.start/6400)|0]);
-// shaft via UI, 5 levels
-await p.tap('[data-k=dig][data-a=nav]');await p.tap('[data-a=tool][data-k=stair]');for(let i=0;i<4;i++)await p.tap('[data-a=dep][data-k="1"]');
-{const q=await p.evaluate(()=>{const r=devicePixelRatio,t=Math.round(26*r);for(let y=360;y<640;y+=26)for(let x=120;x<330;x+=26){const vx=G.start%80-innerWidth*r/t/2,vy=((G.start/80)|0)%80-innerHeight*r/t*.36;const a=Math.floor(x*r/t+vx),b=Math.floor(y*r/t+vy),i=a+b*80+((G.start/6400)|0)*6400;let ok=true;for(let d=-2;d<=2;d++)for(let e=-2;e<=2;e++)if(G.tile[i+d+e*80]!==2)ok=false;if(ok)return[x,y]}});await p.touchscreen.tap(q[0],q[1])}await p.waitForTimeout(100);console.log('shaft marks',await p.evaluate(()=>[...G.desig].map(([i,d])=>[i%80,((i/80)|0)%80,(i/6400)|0,d.t].join()).join(' ')));
-await p.tap('[data-a=tool][data-k=chop]');await drag(30,120,340,700);console.log('marks',await p.evaluate(()=>G.desig.size));await p.screenshot({path:O+'a2.png'});await p.tap('[data-a=done]');
-await p.tap('[data-a=down]');await p.tap('[data-a=down]');await p.tap('[data-k=dig][data-a=nav]');await p.tap('[data-a=tool][data-k=dig]');await drag(120,330,290,470);console.log('marks',await p.evaluate(()=>G.desig.size));await p.tap('[data-a=done]');await pinch(1.3);
-await p.tap('[data-a=pause]');await p.tap('[data-a=speed]');await p.tap('[data-a=speed]');await p.tap('[data-a=speed]');await p.waitForTimeout(14000);await p.screenshot({path:O+'a3.png'});
-console.log(await p.evaluate(()=>JSON.stringify([G.tick,G.stats,G.speed])));
-await p.tap('[data-a=nav][data-k=menu]');await p.tap('[data-k=settings]');await p.tap('[data-a=save]');await p.waitForTimeout(500);await p.reload();await p.waitForTimeout(800);await p.tap('[data-a=cont]');await p.waitForTimeout(500);console.log('reloaded',await p.evaluate(()=>G.tick));
-// legit scripted colony for a visual check of a mature burrow
-await p.evaluate(async()=>{const S=await import('/src/sim.js'),C=await import('/src/core.js');let x=G.start%80,y=((G.start/80)|0)%80,z=(G.start/6400)|0;const W=80,L=6400;const st=[...Array(115200).keys()].find(i=>G.tile[i]==4&&((i/L)|0)==z-2);x=st%80;y=((st/80)|0)%80;
-S.designate(G,'dig',x-8,y-7,x+8,y+8,z-2);S.designate(G,'dig',x-8,y-5,x+8,y-1,z-3);S.designate(G,'dig',x-8,y+1,x-1,y+6,z-3);S.designate(G,'dig',x,y,x,y,z-3);
-const run=n=>{for(let k=0;k<n;k++)S.tick(G)};run(4000);
-const P=(t,a,b,c)=>S.J.placeBuilding(G,t,x+a,y+b,z-2);window.B={};B.c=P('carpenter',-8,-7);B.m=P('mason',-4,-7);B.t=P('crafter',2,-7);B.s=P('still',6,-7);B.k=P('kitchen',6,-3);B.l=P('loom',-8,-3);B.sm=P('smelter',6,1);B.a=P('smithy',2,6-0-0);S.addZone(G,'farm',x-8,y+3,x-2,y+8,z-2);S.addZone(G,'stock',x-3,y-2,x+3,y-1,z-2);S.addZone(G,'hall',x-1,y+2,x+1,y+5,z-2);run(3000);
-const O=(b,r,m,n)=>b&&S.addOrder(G,b,r,m,n);O(B.c,'w_bed','n',7);O(B.c,'w_barrel','keep',4);O(B.m,'s_table','n',2);O(B.m,'s_chair','n',4);O(B.m,'s_statue','keep',3);O(B.m,'s_door','n',2);O(B.t,'c_stone','keep',12);O(B.s,'b_brew','keep',60);O(B.k,'k_meal','keep',40);run(5000);
-for(const[t,a,b]of[['table',3,3],['chair',2,3],['chair',4,3],['table',3,4],['chair',2,4],['chair',4,4],['statue',1,1],['statue',-1,1],['statue',5,5]])P(t,a,b);for(let k=0;k<7;k++)S.J.placeBuilding(G,'bed',x-8+k,y-5,z-3);S.J.placeBuilding(G,'bed',x+7,y-5,z-3);run(3500);window.XY=[x,y,z];console.log('x')});
-await p.waitForTimeout(500);const show=async(dz,f)=>{await p.evaluate(async([dz])=>{const[x,y,z]=XY;const e=G.log;e.push({t:G.tick,txt:'view',lvl:0,i:x+y*80+(z+dz)*6400})},[dz]);await p.tap('[data-a=nav][data-k=menu]');await p.tap('[data-a=menu][data-k=log]');await p.locator('.ev[data-a=goto]').first().tap();await p.waitForTimeout(400);await p.evaluate(()=>{document.querySelector('#toasts').innerHTML=''});await p.screenshot({path:O+f})};
-await show(-2,'a4.png');await p.tap('[data-a=ascii]');await p.waitForTimeout(400);await p.screenshot({path:O+'a5.png'});await p.tap('[data-a=ascii]');
-await p.tap('[data-a=nav][data-k=moles]');await p.waitForTimeout(300);await p.screenshot({path:O+'a6.png'});await p.locator('#sheet .li').first().tap();await p.waitForTimeout(400);await p.screenshot({path:O+'a7.png'});await p.tap('[data-a=close]');
-await p.tap('[data-a=nav][data-k=orders]');await p.waitForTimeout(200);await p.locator('#sheet .li').first().tap();await p.waitForTimeout(400);await p.screenshot({path:O+'a8.png'});
-console.log(await p.evaluate(()=>JSON.stringify([G.tick/600,G.stats,G.units.filter(u=>u.k=='mole').length,G.over,[...G.buildings.values()].filter(b=>!b.built).map(b=>b.type),G.log.slice(-8).map(l=>l.txt)])));
-console.log(errs.join('\n')||'no errors');await b.close()})().catch(e=>{console.error(e);process.exit(1)})
+// Plays the game through real touches on an emulated phone: set-up, digging, saving, trade, export, import,
+// retiring, resettling and playing offline. Needs `npm start` in another terminal and Chrome on the machine.
+//   node scripts/touch-check.cjs [address] [folder for screenshots]
+const { chromium, devices } = require('playwright');
+const { mkdirSync } = require('node:fs');
+const { join } = require('node:path');
+const { tmpdir } = require('node:os');
+const assert = require('node:assert/strict');
+
+const URL_ = process.argv[2] || 'http://localhost:8080/';
+const OUT = process.argv[3] || join(tmpdir(), 'moldwarp-shots');
+mkdirSync(OUT, { recursive: true });
+
+(async () => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  const ctx = await browser.newContext({ ...devices['Pixel 7'], acceptDownloads: true });
+  const p = await ctx.newPage(), errs = [];
+  p.on('pageerror', e => errs.push(e.stack));
+  const tap = s => p.locator(s).first().tap({ timeout: 8000 });
+  const shot = n => p.screenshot({ path: join(OUT, `${n}.png`) });
+  const wait = ms => p.waitForTimeout(ms);
+  const step = n => console.log(`ok  ${n}`);
+  const state = () => p.evaluate(() => { const G = window.moldwarp.G; return G && { tick: G.tick, name: G.name, folk: G.units.filter(u => u.k === 'mole').length, items: G.items.size, dug: G.stats.dug, marks: G.desig.size, shops: G.buildings.size }; });
+
+  await p.goto(URL_);
+  await tap('[data-a=new]');
+  await p.fill('#seed', 'burrow');
+  await tap('[data-a=wp][data-k=small]'); await tap('[data-a=wp][data-k="125"]'); await tap('[data-a=gen]');
+  await p.waitForSelector('[data-a=wleg]', { timeout: 90000 });
+  await shot('1-world');
+  step('a world and its history');
+
+  await tap('[data-a=wleg]'); await wait(200); await shot('2-legends'); await tap('#sheet [data-a=close]');
+  await tap('[data-a=finder]'); await tap('[data-a=want][data-k=water]'); await tap('[data-a=want][data-k=metal]'); await tap('[data-a=search]');
+  const spot = await p.evaluate(() => { const c = document.querySelector('#wmap').getBoundingClientRect(); return { x: c.x, y: c.y, w: c.width, h: c.height }; });
+  let ok = false;
+  for (let k = 0; k < 400 && !ok; k++) { // tap about until the land can be settled
+    await p.touchscreen.tap(spot.x + spot.w * (.1 + (k * .137) % .8), spot.y + spot.h * (.15 + (k * .211) % .7));
+    ok = await p.locator('[data-a=pick]').count() > 0;
+  }
+  assert.ok(ok, 'found no land to settle');
+  await tap('[data-a=pick]'); await tap('[data-a=embark]'); await wait(400); await tap('[data-a=begin]');
+  await p.waitForFunction(() => window.moldwarp.G.tick > 5);
+  assert.equal((await state()).folk, 7);
+  step('seven moles set out');
+
+  await tap('#nav [data-a=dig]'); await tap('[data-a=tpick][data-k=stair]');
+  for (let k = 0; k < 4; k++) await tap('[data-a=tdepth][data-k="1"]');
+  await p.touchscreen.tap(206, 400); await wait(100);
+  assert.ok((await state()).marks >= 4, 'the shaft was not marked');
+  await tap('[data-a=tdone]');
+  await tap('[data-a=speed]'); await tap('[data-a=speed]'); await tap('[data-a=speed]');
+  await p.evaluate(() => { window.moldwarp.paused = false; });
+  await p.waitForFunction(() => window.moldwarp.G.stats.dug > 2, null, { timeout: 60000 });
+  await shot('3-shaft');
+  step('a shaft is dug');
+
+  await p.evaluate(() => { window.moldwarp.paused = true; }); await wait(100);
+  await tap('#nav [data-a=more]'); await tap('[data-a=menu]'); await tap('[data-a=msave]'); await wait(600);
+  const before = await state();
+  await p.reload(); await wait(500); await tap('[data-a=cont]'); await p.waitForFunction(() => window.moldwarp.G);
+  assert.deepEqual(await state(), before);
+  step('save, reload and continue');
+
+  await tap('#nav [data-a=more]'); await tap('[data-a=menu]');
+  const [file] = await Promise.all([p.waitForEvent('download'), tap('[data-a=mexport]')]);
+  const path = join(OUT, file.suggestedFilename());
+  await file.saveAs(path);
+  await tap('[data-a=mleave]'); await p.waitForSelector('[data-a=import]');
+  const [pick] = await Promise.all([p.waitForEvent('filechooser'), tap('[data-a=import]')]);
+  await pick.setFiles(path);
+  await p.waitForFunction(() => window.moldwarp.G);
+  assert.deepEqual(await state(), before);
+  step(`export and import (${file.suggestedFilename()})`);
+
+  // a post, goods and a caravan, placed by script so that the check is quick, then a deal through the menus
+  await p.evaluate(async () => {
+    const G = window.moldwarp.G, C = await import('./src/sim/core.js'), S = await import('./src/sim/sim.js'), { canPlace, placeBuilding, complete } = await import('./src/sim/build.js'), { makeCaravan } = await import('./src/sim/visitors.js'), { M } = await import('./src/data.js');
+    let b = null;
+    for (let r = 2; r < 25 && !b; r++) for (let a = -r; a <= r && !b; a++) for (const [dx, dy] of [[a, r], [a, -r], [r, a], [-r, a]]) { const x = C.X(G.start) + dx, y = C.Y(G.start) + dy, z = C.Z(G.start); if (!b && canPlace(G, 'post', x, y, z).tiles) b = placeBuilding(G, 'post', x, y, z); }
+    complete(G, b);
+    for (let k = 0; k < 6; k++) C.addItem(G, 'trinket', M.gold, G.start, { q: 3 });
+    if (!G.site.traders.length) G.site.traders.push({ civ: G.world.civs.find(c => c.alive).id, d: 5 });
+    makeCaravan(G);
+    for (let k = 0; k < 4000 && !(G.caravan && G.caravan.here); k++) S.tick(G);
+  });
+  await tap('#nav [data-a=more]'); await tap('[data-a=trade]'); await wait(200); await shot('4-trade');
+  const items = (await state()).items;
+  await tap('[data-a=tbuy]'); await tap('[data-a=tcat][data-k=goods]'); await tap('[data-a=tsell][data-n="1000000"]'); await wait(100); await tap('[data-a=tdeal]'); await wait(200);
+  assert.ok(await p.evaluate(() => window.moldwarp.G.stats.trades > 0), 'the deal was not struck');
+  assert.notEqual((await state()).items, items);
+  step('a trade');
+
+  await p.evaluate(() => { document.querySelector('#sheet').hidden = true; });
+  await tap('#side [data-a=look]'); await wait(200); await shot('5-ascii'); await tap('#side [data-a=look]');
+  await tap('#nav [data-a=more]'); await tap('[data-a=menu]'); await tap('[data-a=mretire]'); await tap('[data-a=rejoin]');
+  await p.waitForSelector('[data-a=wleg]');
+  assert.equal(await state(), null);
+  assert.ok(await p.evaluate(async n => { const { get } = await import('./src/store.js'); const w = await get('world'); return w.sites.some(s => s.n === n && !s.player && s.pop > 0); }, before.name), 'the retired burrow is not on the map');
+  ok = false;
+  for (let k = 7; k < 400 && !ok; k++) { await p.touchscreen.tap(spot.x + spot.w * (.1 + (k * .137) % .8), spot.y + spot.h * (.15 + (k * .211) % .7)); ok = await p.locator('[data-a=pick]').count() > 0; }
+  await tap('[data-a=pick]'); await tap('[data-a=embark]'); await wait(400); await tap('[data-a=begin]');
+  await p.waitForFunction(() => window.moldwarp.G && window.moldwarp.G.tick > 5);
+  step('retire, then settle in the same world again');
+
+  await tap('#nav [data-a=more]'); await tap('[data-a=menu]'); await tap('[data-a=mquit]'); await tap('[data-a=rejoin]');
+  await p.waitForSelector('[data-a=wleg]');
+  step('abandon');
+
+  await p.evaluate(async () => { await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; });
+  await p.reload(); await wait(800);
+  await ctx.setOffline(true);
+  await p.reload(); await p.waitForSelector('[data-a=oldworld]');
+  await tap('[data-a=oldworld]'); await p.waitForSelector('[data-a=wleg]');
+  await shot('6-offline');
+  step('offline');
+
+  assert.deepEqual(errs, []);
+  await browser.close();
+  console.log(`No page errors. Screenshots are in ${OUT}`);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,5 +1,76 @@
 // Network first, cache as a fallback, so the game is playable offline and never stale online.
-const C = 'moldwarp-v1', FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', ...['main', 'ui', 'legends', 'render', 'sprites', 'audio', 'save', 'sim', 'jobs', 'combat', 'fluid', 'core', 'path', 'world', 'worldgen', 'rng', 'data'].map(f => `src/${f}.js`)];
-self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+// When you add or remove a file under src/, change this list. `npm test` compares it with the folder.
+const C = 'moldwarp-v2';
+const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+  'src/art/beasts.js',
+  'src/art/folk.js',
+  'src/art/paint.js',
+  'src/art/things.js',
+  'src/art/tiles.js',
+  'src/audio.js',
+  'src/data.js',
+  'src/data/biomes.js',
+  'src/data/buildings.js',
+  'src/data/consts.js',
+  'src/data/creatures.js',
+  'src/data/items.js',
+  'src/data/materials.js',
+  'src/data/names.js',
+  'src/data/persona.js',
+  'src/data/plants.js',
+  'src/data/recipes.js',
+  'src/data/skills.js',
+  'src/main.js',
+  'src/render/cell.js',
+  'src/render/frame.js',
+  'src/render/glyph.js',
+  'src/rng.js',
+  'src/sim/body.js',
+  'src/sim/build.js',
+  'src/sim/cavein.js',
+  'src/sim/combat.js',
+  'src/sim/core.js',
+  'src/sim/craft.js',
+  'src/sim/embark.js',
+  'src/sim/fluid.js',
+  'src/sim/foes.js',
+  'src/sim/folk.js',
+  'src/sim/jobs.js',
+  'src/sim/life.js',
+  'src/sim/match.js',
+  'src/sim/path.js',
+  'src/sim/sim.js',
+  'src/sim/site.js',
+  'src/sim/squads.js',
+  'src/sim/units.js',
+  'src/sim/visitors.js',
+  'src/sim/zones.js',
+  'src/store.js',
+  'src/ui/dom.js',
+  'src/ui/help.js',
+  'src/ui/hud.js',
+  'src/ui/icons.js',
+  'src/ui/legends.js',
+  'src/ui/look.js',
+  'src/ui/manage.js',
+  'src/ui/prepare.js',
+  'src/ui/setup.js',
+  'src/ui/state.js',
+  'src/ui/unit.js',
+  'src/ui/worldmap.js',
+  'src/world/dims.js',
+  'src/world/history.js',
+  'src/world/peoples.js',
+  'src/world/site.js',
+  'src/world/terrain.js',
+];
+self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('moldwarp-') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
-self.addEventListener('fetch', e => { if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return; e.respondWith(fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); caches.open(C).then(c => c.put(e.request, k)); } return r; }).catch(() => caches.match(e.request, { ignoreSearch: true }))); });
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  // no-cache asks the server each time, so files of two versions never mix
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
+    if (r.ok) { const k = r.clone(); caches.open(C).then(c => c.put(e.request, k)); }
+    return r;
+  }).catch(() => caches.match(e.request, { ignoreSearch: true })));
+});

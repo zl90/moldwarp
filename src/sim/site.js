@@ -1,0 +1,166 @@
+// Local site generation: 96x96 tiles, 32 levels. Surface, soils, stone, three caverns, the ember sea, and what lies under it.
+import { W, H, D, L, N, T, F, M, MATS, BASE, BIOMES } from '../data.js';
+import { makeRng, rnd, ri, pick, fbm, noise } from '../rng.js';
+
+export const CAVES = [{ z: 16, th: .55, tall: 1 }, { z: 11, th: .55, tall: 1 }, { z: 6, th: .56, tall: 1 }];
+export const EMBER_Z = [2, 3];
+const D8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+
+export function genSite(info) {
+  const B = BIOMES[info.biome], s = info.seed, rng = makeRng(s);
+  const S = {
+    B, s, rng, info, tile: new Uint8Array(N), mat: new Uint8Array(N), water: new Uint8Array(N), mag: new Uint8Array(N), seen: new Uint8Array(N), flag: new Uint16Array(N), surf: new Uint8Array(L), wood: new Uint8Array(L),
+  };
+  const stream = waterCourse(S);
+  shapeLand(S, stream);
+  fillStrata(S);
+  veins(S);
+  CAVES.forEach((c, k) => cavern(S, c, k));
+  emberSea(S);
+  if (info.volcano) fireMountain(S);
+  if (info.aquifer) aquifer(S);
+  cutStream(S, stream);
+  dressSurface(S);
+  revealSky(S);
+  return { tile: S.tile, mat: S.mat, water: S.water, mag: S.mag, seen: S.seen, flag: S.flag, surf: S.surf, wood: S.wood };
+}
+
+function waterCourse({ rng, s, info }) {
+  const vert = rnd(rng) < .5, bo = 22 + rnd(rng) * (W - 44), wide = [1.4, 1.9, 3.4][info.river || 0];
+  const line = t => bo + (noise(t * .06, 3.3, s + 5) - .5) * 30 + (noise(t * .2, 9, s + 6) - .5) * 6;
+  const sx = ri(rng, 30, W - 31), sy = ri(rng, 30, H - 31);
+  const off = (x, y) => {
+    if (info.brook) return Math.abs(vert ? x - line(y) : y - line(x)) - wide + 1.5;
+    return Math.hypot(x - sx, y - sy) - .8;
+  };
+  return { off, isWater: (x, y) => off(x, y) < 1.5 };
+}
+function shapeLand({ B, s, surf, info }, stream) {
+  const hilly = B.hilly || info.hills;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let h = fbm(x * .042, y * .042, s + 1) * (hilly ? 9 : 5.5) - (hilly ? 3.4 : 2.2);
+    h = Math.max(0, Math.min(4, Math.round(h)));
+    const o = stream.off(x, y);
+    if (o < 5) h = 0; else if (o < 8) h = Math.min(h, 1);
+    surf[x + y * W] = BASE + h;
+  }
+  // no step greater than one level
+  for (let pass = 0; pass < 5; pass++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let mn = 99;
+    for (const [dx, dy] of D8) if (inside(x + dx, y + dy)) mn = Math.min(mn, surf[x + dx + (y + dy) * W]);
+    if (surf[x + y * W] > mn + 1) surf[x + y * W] = mn + 1;
+  }
+}
+function fillStrata({ B, s, rng, info, tile, mat, flag, surf }) {
+  const upper = pick(rng, [M.chalk, M.limestone, M.sandstone]), mid = info.marble ? M.marble : M.limestone, low = pick(rng, [M.slate, M.schist]);
+  const bands = [[19, upper], [17, mid], [13, low], [10, pick(rng, [M.slate, M.granite, M.schist])], [5, M.granite], [0, M.basalt]];
+  const stoneAt = z => bands.find(b => z >= b[0])[1];
+  for (let z = 0; z < D; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = x + y * W + z * L, h = surf[x + y * W];
+    if (z > h) { tile[i] = T.AIR; flag[i] = F.OUTSIDE; continue; }
+    const thick = B.soil - (noise(x * .1, y * .1, s + 40) > .6 ? 1 : 0);
+    if (z === 0) mat[i] = M.rootrock;
+    else if (h - z <= thick) {
+      const n = noise(x * .09, y * .09, s + 41 + z);
+      mat[i] = M[B.sm];
+      if (n > .68 && info.clay) mat[i] = M['red clay'];
+      else if (n < .25 && info.sand) mat[i] = M.sand;
+    } else mat[i] = stoneAt(z + Math.round((noise(x * .05, y * .05, s + 43) - .5) * 2));
+    tile[i] = T.WALL;
+    if (z === h) { tile[i] = T.FLOOR; flag[i] = F.OUTSIDE | (mat[i] === M.sand ? 0 : F.GRASS); }
+  }
+}
+function veins({ rng, info, tile, mat }) {
+  const vein = (name, zlo, zhi, count, size) => {
+    for (let c = 0; c < count; c++) {
+      let x = ri(rng, 2, W - 3), y = ri(rng, 2, H - 3);
+      const z = ri(rng, zlo, zhi), dx = rnd(rng) - .5, dy = rnd(rng) - .5;
+      for (let k = 0; k < size; k++) {
+        const i = (x | 0) + (y | 0) * W + z * L;
+        if (tile[i] === T.WALL && MATS[mat[i]].k === 'stone') mat[i] = M[name];
+        x += dx * 2 + rnd(rng) - .5; y += dy * 2 + rnd(rng) - .5;
+        if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) break;
+      }
+    }
+  };
+  const R = { Rich: 1.7, Fair: 1.1, Poor: .55 }[info.metal];
+  vein('copper ore', 12, 21, 40 * R, 14); vein('tin ore', 12, 21, 26 * R, 11); vein('zinc ore', 10, 20, 16 * R, 10); vein('lead ore', 9, 20, 16 * R, 11); vein('coal', 9, 21, 38 * R, 15);
+  vein('iron ore', 5, 17, 46 * R, 13); vein('silver ore', 4, 14, 20 * R, 9); vein('gold ore', 4, 10, 17 * R, 8);
+  vein('garnet', 9, 21, 22, 3); vein('amber', 14, 21, 20, 3); vein('moss agate', 10, 20, 22, 3); vein('moonstone', 7, 14, 18, 3); vein('amethyst', 5, 13, 18, 3); vein('fire opal', 2, 6, 14, 3); vein('sapphire', 2, 8, 9, 2);
+}
+function cavern({ s, rng, tile, mat, water, flag }, { z, th, tall }, k) {
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const v = fbm(x * .055, y * .055, s + 60 + k * 11), i = x + y * W + z * L;
+    if (v <= th) continue;
+    tile[i] = T.FLOOR; flag[i] = F.MUD;
+    if (tall && v > th + .035) tile[i + L] = T.AIR;
+    if (v > th + .135 - k * .01) { water[i] = 7; continue; }
+    const r = rnd(rng);
+    if (r < .075) { tile[i] = T.FUNGUS; if (k === 2 && rnd(rng) < .5) mat[i] = M.bloodcap; } else if (r < .115) tile[i] = T.SHRUB; else if (r < .5) flag[i] |= F.GRASS;
+  }
+}
+function emberSea({ s, tile, mat, flag, rng }) {
+  for (const z of EMBER_Z) for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    if (fbm(x * .06, y * .06, s + 80) <= .46 + (z - 2) * .06) continue;
+    const i = x + y * W + z * L;
+    tile[i] = T.EMBER; mat[i] = M.basalt;
+  }
+  // heartsilver spires rise through the ember, and are hollow at the root
+  for (let c = 0; c < 6; c++) {
+    const x = ri(rng, 8, W - 9), y = ri(rng, 8, H - 9);
+    for (let z = 1; z <= 5; z++) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      const d = Math.hypot(dx, dy), i = x + dx + (y + dy) * W + z * L;
+      if (d > 2.3 || (z === 5 && d > 1.2) || (z > 3 && tile[i] !== T.WALL)) continue;
+      tile[i] = T.WALL; mat[i] = d < 1.5 ? M['heartsilver ore'] : M.basalt;
+      if (z === 1 && d < 1) { tile[i] = T.FLOOR; mat[i] = M.basalt; }
+    }
+  }
+  // the unlit halls
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const i = x + y * W + L;
+    if (fbm(x * .08, y * .08, s + 95) > .55 && mat[i] !== M['heartsilver ore']) { tile[i] = T.FLOOR; mat[i] = M.basalt; flag[i] |= F.SMOOTH; }
+  }
+}
+function fireMountain({ rng, tile, mat, flag, surf }) {
+  const cx = ri(rng, 14, W - 15), cy = ri(rng, 14, H - 15);
+  for (let z = 3; z < BASE + 5; z++) for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++) {
+    const x = cx + dx, y = cy + dy, d = Math.hypot(dx, dy), i = x + y * W + z * L, top = surf[x + y * W];
+    if (d > 4.2 || z > top) continue;
+    if (d < 2.6) { tile[i] = z === top ? T.AIR : T.EMBER; mat[i] = M.basalt; if (z === top) flag[i] = F.OUTSIDE; } else if (tile[i] !== T.FLOOR || z === top) { mat[i] = M.basalt; flag[i] &= ~F.GRASS; if (z < top) tile[i] = T.WALL; }
+  }
+}
+function aquifer({ s, tile, flag, surf }) {
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = x + y * W + (surf[x + y * W] - 4) * L;
+    if (tile[i] === T.WALL && noise(x * .05, y * .05, s + 77) > .42) flag[i] |= F.AQUIFER;
+  }
+}
+function cutStream({ tile, mat, water, flag, surf }, stream) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!stream.isWater(x, y)) continue;
+    const c = x + y * W, i = c + surf[c] * L, b = i - L;
+    if (tile[i] === T.EMBER || tile[b] === T.EMBER) continue;
+    tile[i] = T.AIR; flag[i] = F.OUTSIDE;
+    tile[b] = T.FLOOR; mat[b] = M.sand; water[b] = 7; flag[b] = F.SOURCE | F.OUTSIDE;
+    surf[c]--;
+  }
+}
+function dressSurface({ B, s, rng, tile, mat, flag, surf, wood }) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = x + y * W, h = surf[c], i = c + h * L;
+    if (flag[i] & F.SOURCE || tile[i] !== T.FLOOR) continue;
+    if (D8.some(([dx, dy]) => inside(x + dx, y + dy) && surf[x + dx + (y + dy) * W] > h)) { tile[i] = T.RAMP; continue; }
+    if (x < 1 || y < 1 || x > W - 2 || y > H - 2 || mat[i] === M.basalt) continue;
+    const r = rnd(rng), clump = noise(x * .12, y * .12, s + 20) * 1.8;
+    if (r < B.tree * clump) { tile[i] = T.TREE; wood[c] = M[pick(rng, B.wood)]; } else if (r > 1 - B.shrub) tile[i] = T.SHRUB;
+  }
+}
+function revealSky({ tile, flag, seen }) {
+  for (let i = 0; i < N; i++) if (flag[i] & F.OUTSIDE) seen[i] = 1;
+  for (let z = 1; z < D; z++) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = x + y * W + z * L;
+    if (tile[i] !== T.WALL) continue;
+    if (D8.some(([dx, dy]) => inside(x + dx, y + dy) && flag[i + dx + dy * W] & F.OUTSIDE)) seen[i] = 1;
+  }
+}
