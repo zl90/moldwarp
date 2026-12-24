@@ -3,7 +3,7 @@ import { W, H, L, N, T, F, M, MATS, ITEMS, UNITS, BIOMES, TPD, BUILD, itemName, 
 import { rnd, ri, pick } from '../rng.js';
 import { findPath, dist, near8, sees, oneStep } from './path.js';
 import { comps, day, say, free, addItem, moveItem, delItem, folk, hostile, chronicle, year, setTile, reveal, sound, fx, ofType, release, X, Y, Z } from './core.js';
-import { addUnit, step, think, first } from './units.js';
+import { an, addUnit, step, think, first } from './units.js';
 import { go } from './jobs.js';
 import { attack, shoot, breathe, strike, pickPart, weaponOf, line } from './combat.js';
 import { removeBuilding, signal } from './build.js';
@@ -129,7 +129,7 @@ function batter(G, u, d) {
   u.cd = 10; u.lunge = G.tick; u.face = door.tiles[0];
   fx(G, door.tiles[0], '!', '#ffcc40', 6);
   sound(G, 'hit');
-  if (door.hp <= 0) { say(G, `${u.name} has battered down a ${BUILD[door.type].n.toLowerCase()}!`, 2, u.i); removeBuilding(G, door, false); }
+  if (door.hp <= 0) { say(G, `${u.name} has battered down ${an(BUILD[door.type].n.toLowerCase())}!`, 2, u.i); removeBuilding(G, door, false); }
   return true;
 }
 function hunt(G, u, best) {

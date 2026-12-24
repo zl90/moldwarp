@@ -131,12 +131,14 @@ export class WorldMap {
     canvas.addEventListener('pointermove', e => this.move(e));
     for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => this.up(e));
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.2 : .83); }, { passive: false });
+    new ResizeObserver(() => { if (canvas.isConnected && canvas.clientWidth) this.resize(); }).observe(canvas); // the phone was turned
   }
   get dpr() { return Math.min(3, window.devicePixelRatio || 1); }
-  get fit() { return this.cv.clientWidth / (WW * C); }
+  get fit() { return Math.min(this.cv.clientWidth / (WW * C), this.cv.clientHeight / (WH * C)) || 1; }
   get scale() { return this.fit * this.zoom; }
   resize() {
-    const r = this.dpr;
+    const r = this.dpr, mid = this.half && [this.x + this.half[0], this.y + this.half[1]]; // keep the middle in the middle
+    if (mid) { this.x = mid[0] - this.cv.clientWidth / this.scale / 2; this.y = mid[1] - this.cv.clientHeight / this.scale / 2; }
     this.cv.width = Math.round(this.cv.clientWidth * r); this.cv.height = Math.round(this.cv.clientHeight * r);
     this.clamp(); this.draw();
   }
@@ -144,6 +146,7 @@ export class WorldMap {
     const s = this.scale, vw = this.cv.clientWidth / s, vh = this.cv.clientHeight / s, mw = WW * C, mh = WH * C;
     this.x = vw >= mw ? (mw - vw) / 2 : Math.max(0, Math.min(mw - vw, this.x));
     this.y = vh >= mh ? (mh - vh) / 2 : Math.max(0, Math.min(mh - vh, this.y));
+    this.half = [vw / 2, vh / 2];
   }
   zoomAt(px0, py0, f) {
     const s = this.scale, X = px0 / s + this.x, Y = py0 / s + this.y;

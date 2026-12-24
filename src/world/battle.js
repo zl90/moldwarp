@@ -110,7 +110,7 @@ function duels(w, x, A, B, odds) {
   for (let k = 0; k < 3; k++) {
     const p = a.filter(f => f.dead === null), q = b.filter(f => f.dead === null);
     if (!p.length || !q.length || rnd(r) > odds) continue;
-    const d = duel(w, pick(r, p), pick(r, q), pick(r, ['before the gates', 'in the mud', 'on the bridge', 'by torchlight', 'while everyone watched', 'knee-deep in the ford', '', '']));
+    const d = duel(w, pick(r, p), pick(r, q), pick(r, x.k === 'field' ? ['in the mud', 'on the bridge', 'while everyone watched', 'knee-deep in the ford', 'under the standard', '', ''] : ['before the gates', 'on the wall', 'by torchlight', 'in the breach', 'on the stair', '', '']));
     x.notes.push(d.t);
     if (d.beaten && rnd(r) < .3) take(w, x, d.lost, w.civs[d.win.civ]);
   }

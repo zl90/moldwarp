@@ -8,11 +8,14 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 
 ## What is in it
 
-- The world generator raises land, wears it down with rain, cuts rivers and lays out 16 kinds of country.
-- The history simulator plays up to 1,000 years of peoples, rulers, wars, faiths, beasts and relics. You can read, search, chart and replay it in Legends.
+- The world generator drifts plates of rock, raises land where they meet, and wears it down with rain. Rivers, winds, rock types and named landmarks follow from that.
+- The history simulator plays up to 1,000 years of peoples, rulers, faiths, beasts and relics.
+- Battles have generals, tactics, duels, sieges and prisoners. Peoples trade goods, pass laws, make discoveries, catch plagues and rebel.
+- Figures have jobs, friends, rivals, old wounds, journeys and oaths of revenge. You can read, search, chart and replay all of it in Legends.
 - The settlement site is 96×96 tiles and 32 levels deep, with soils, ores, three cavern layers and an ember sea.
 - 48 labors, 152 recipes and 71 buildings cover farming, cooking, brewing, cloth, metal, glass, pottery, books and siege engines.
-- Every creature has a body made of parts. Wounds bleed, break, fester and heal.
+- A mole has 57 body parts, from the skull and both kidneys to each claw. A wound goes through fur, muscle and bone, and can cut a nerve or an artery.
+- Fighters tire, aim, charge, parry, grapple, throw and drop their weapons. Wounds bleed, fester, heal and leave scars.
 - Folk have personalities, needs, memories, friends, families, faiths and moods.
 - Raids, thieves, beasts, ghosts, caravans, squads, missions, law and offices fill the calendar.
 - Water and emberflow move, and loose stone falls. Levers, pumps, mills and minecarts work.
@@ -30,7 +33,7 @@ You need Node 22 or later.
 
 The game has no build step and no runtime dependencies.
 
-To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome.
+To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at nine screen sizes and reports layout faults.
 
 When you push to `main`, GitHub Actions runs the lint and the tests, then deploys to GitHub Pages.
 

@@ -42,6 +42,8 @@ export function sheet(title, draw, o = {}) {
   el.className = o.tall ? 'tall' : '';
   el.innerHTML = `<header>${o.back ? btn('‹', o.back, { ...o.backData, aria: 'Back' }) : ''}<h2>${esc(title)}</h2>${o.head || ''}${btn('✕', 'close', { aria: 'Close' })}</header>${o.tabs ? `<div class="tabs">${o.tabs}</div>` : ''}<div class="body"></div>`;
   el.hidden = false;
+  const tab = el.querySelector('.tabs .on');
+  if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2;
   cur.draw();
 }
 export const redraw = () => { if (cur) cur.draw(); };
@@ -65,6 +67,7 @@ export function toast(t, lvl = 0, i = -1) {
   const e = document.createElement('div');
   e.className = `toast l${lvl}`;
   e.textContent = t;
+  if (i >= 0) e.classList.add('go');
   if (i >= 0) e.onclick = () => { if (toastTap) toastTap(i); e.remove(); };
   const b = $('#toasts');
   b.append(e);

@@ -51,7 +51,7 @@ const FB = {
   },
   beasts(G) {
     const l = G.units.filter(u => u.tamed && !u.gone), held = G.held;
-    return `${l.map(u => { const d = UNITS[u.k]; return uRow(u, `${esc(d.n)}${u.child ? ', young' : ''}, ${u.fem ? 'female' : 'male'}${u.pen ? ', penned' : ''}${u.cull ? ', for slaughter' : ''}`, u.warBeast ? '<em>war beast</em>' : ''); }).join('') || '<p class="dim">You own no beasts. Traders sell them.</p>'}${held.length ? `<h3>Caged</h3>${held.map(u => uRow(u, esc(UNITS[u.k].n))).join('')}` : ''}`;
+    return `${l.map(u => { const d = UNITS[u.k], plain = u.name.replace(/^an? /, '') === d.n; return uRow(plain ? { id: u.id, name: d.n } : u, `${plain ? '' : `${esc(d.n)}, `}${u.child ? 'young, ' : ''}${u.fem ? 'female' : 'male'}${u.pen ? ', penned' : ''}${u.cull ? ', for slaughter' : ''}`, u.warBeast ? '<em>war beast</em>' : ''); }).join('') || '<p class="dim">You own no beasts. Traders sell them.</p>'}${held.length ? `<h3>Caged</h3>${held.map(u => uRow(u, esc(UNITS[u.k].n))).join('')}` : ''}`;
   },
   ask(G) {
     return `${G.petitions.map(p => `<div class="box"><p>${esc(p.n)}</p><div class="row">${btn('Agree', 'pyes', { k: p.id, cls: 'pri' })}${btn('Refuse', 'pno', { k: p.id })}</div></div>`).join('') || '<p class="dim">Nobody is asking for anything.</p>'}${G.promises.length ? `<h3>Promises made</h3>${G.promises.map(p => `<p>${esc(p.n)} <span class="dim">${Math.max(0, Math.ceil((p.end - G.tick) / TPD))} days left.</span></p>`).join('')}` : ''}
@@ -88,6 +88,7 @@ function groups(G, cat) {
   }
   return [...m].sort((a, b) => b[1].n - a[1].n);
 }
+const daysOf = n => `${Math.floor(n)} day${Math.floor(n) === 1 ? '' : 's'}`;
 const SB = {
   stock(G) {
     if (st.cat) {
@@ -98,7 +99,7 @@ const SB = {
     let worth = 0;
     for (const it of G.items.values()) if (it.i < 0 || G.seen[it.i]) { const k = ITEMS[it.t].cat; c[k] = (c[k] || 0) + it.n; worth += itemValue(it); }
     const ms = folk(G).length;
-    return `${holder(G, 'ledger') ? '' : '<p class="ill">You have no ledger-keeper, so these counts are guesses.</p>'}${kv([['Food', `${rough(G, countFood(G))}, enough for ${Math.floor(countFood(G) / Math.max(1, ms) / .3)} days`], ['Drink', `${rough(G, countDrink(G))}, enough for ${Math.floor(countDrink(G) / Math.max(1, ms) / .4)} days`], ['Goods worth', num(worth)]])}<div class="grid gap">${Object.entries(CATS).map(([k, n]) => btn(`<b>${n}</b><small>${rough(G, c[k] || 0)}</small>`, 'scat', { k, cls: 'card' })).join('')}</div>`;
+    return `${holder(G, 'ledger') ? '' : '<p class="ill">You have no ledger-keeper, so these counts are guesses.</p>'}${kv([['Food', `${rough(G, countFood(G))}, enough for ${daysOf(countFood(G) / Math.max(1, ms) / .3)}`], ['Drink', `${rough(G, countDrink(G))}, enough for ${daysOf(countDrink(G) / Math.max(1, ms) / .4)}`], ['Goods worth', num(worth)]])}<div class="grid gap">${Object.entries(CATS).map(([k, n]) => btn(`<b>${n}</b><small>${rough(G, c[k] || 0)}</small>`, 'scat', { k, cls: 'card' })).join('')}</div>`;
   },
   orders(G) {
     const s = holder(G, 'steward');
@@ -179,7 +180,7 @@ const totals = (G, c) => [picked().reduce((a, id) => a + offerOf(G, G.items.get(
 function world() {
   sheet('Wide world', () => {
     const G = G_(), w = G.world, L = targets(G);
-    return `${G.away.length ? `<h3>Away now</h3>${G.away.map(m => `<p>${m.men.length} went to ${esc(w.sites[m.site].n)}. Back in ${Math.max(0, Math.ceil((m.back - G.tick) / TPD))} days.</p>`).join('')}` : ''}${G.taken.length ? `<p class="ill">Stolen away: ${esc(G.taken.map(t => t.u.name).join(', '))}. Free them from a raider camp.</p>` : ''}<h3>Within reach</h3>${L.map(t => { const c = w.civs[t.s.civ]; return btn(`<i class="dot" style="background:${PEOPLES[c.p].c}"></i><span class="grow"><b>${esc(cap(t.s.n))}</b><small class="${t.foe ? 'ill' : ''}">${t.s.pop > 0 ? `${esc(PEOPLES[c.p].n)}, ${esc(t.s.kind)}` : 'a ruin'}, ${Math.ceil(1.5 + t.d * .22)} days there and back${t.relics.length ? `. They say ${esc(t.relics[0].n)} lies here` : ''}</small></span>`, 'wsite', { k: t.s.id, cls: 'li' }); }).join('') || '<p class="dim">Nobody lives near enough.</p>'}`;
+    return `${G.away.length ? `<h3>Away now</h3>${G.away.map(m => `<p>${m.men.length} went to ${esc(w.sites[m.site].n)}. Back in ${daysOf(Math.max(0, Math.ceil((m.back - G.tick) / TPD)))}.</p>`).join('')}` : ''}${G.taken.length ? `<p class="ill">Stolen away: ${esc(G.taken.map(t => t.u.name).join(', '))}. Free them from a raider camp.</p>` : ''}<h3>Within reach</h3>${L.map(t => { const c = w.civs[t.s.civ]; return btn(`<i class="dot" style="background:${PEOPLES[c.p].c}"></i><span class="grow"><b>${esc(cap(t.s.n))}</b><small class="${t.foe ? 'ill' : ''}">${t.s.pop > 0 ? `${esc(PEOPLES[c.p].n)}, ${esc(t.s.kind)}` : 'a ruin'}, ${Math.ceil(1.5 + t.d * .22)} days there and back${t.relics.length ? `. They say ${esc(t.relics[0].n)} lies here` : ''}</small></span>`, 'wsite', { k: t.s.id, cls: 'li' }); }).join('') || '<p class="dim">Nobody lives near enough.</p>'}`;
   }, { ...back, live: 1, tall: 1 });
 }
 function siteTarget(id) {
@@ -189,7 +190,7 @@ function siteTarget(id) {
 }
 function summary() {
   const G = G_(), s = G.stats, r = G.world.relics.filter(a => a.at === G.home);
-  sheet(G.name, () => `${kv([['Founded', `year ${G.y0}`], ['Today', dateStr(G)], ['Age', `${year(G)} year${year(G) === 1 ? '' : 's'}`], ['Folk', folk(G).length], ['Wealth', `${num(G.wealth)} acorns`], ['Tiles dug', num(s.dug)], ['Things made', num(s.made)], ['Crops reaped', num(s.crops)], ['Traded', num(s.trades)], ['Newcomers', num(s.migrants)], ['Foes slain', num(s.slain)], ['Deaths', num(s.deaths)]])}${r.length ? `<h3>Relics here</h3>${r.map(a => `<p><b>${esc(a.n)}</b> ${esc(a.desc || '')}</p>`).join('')}` : ''}${Object.keys(G.found).length ? `<h3>Found below</h3><p>${esc(cap(list(Object.keys(G.found))))}.</p>` : ''}`, { ...back, tall: 1 });
+  sheet(G.name, () => `${kv([['Founded', `year ${G.y0}`], ['Today', dateStr(G)], ['Age', `${year(G)} year${year(G) === 1 ? '' : 's'}`], ['Folk', folk(G).length], ['Wealth', `${num(G.wealth)} acorns`], ['Tiles dug', num(s.dug)], ['Things made', num(s.made)], ['Crops reaped', num(s.crops)], ['Traded', num(s.trades)], ['Newcomers', num(s.migrants)], ['Foes slain', num(s.slain)], ['Deaths', num(s.deaths)]])}${r.length ? `<h3>Relics here</h3>${r.map(a => `<p><b>${esc(cap(a.n))}.</b> ${esc(a.desc || '')}</p>`).join('')}` : ''}${Object.keys(G.found).length ? `<h3>Found below</h3><p>${esc(cap(list(Object.keys(G.found))))}.</p>` : ''}`, { ...back, tall: 1 });
 }
 const W_ = d => G_().work.find(o => o.id === +d.k);
 const onW = fn => d => { const o = W_(d); if (o) fn(o, d, G_()); redraw(); };

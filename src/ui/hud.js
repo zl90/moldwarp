@@ -4,6 +4,7 @@ import { designate, addZone, shrink, DEFAULT_CATS } from '../sim/zones.js';
 import { canPlace, placeBuilding, sizeOfB } from '../sim/build.js';
 import { folk, dateStr, hour, ofType } from '../sim/core.js';
 import { countFood, countDrink } from '../sim/match.js';
+import { an } from '../sim/units.js';
 import { weatherName } from '../sim/life.js';
 import { $, esc, btn, on, sheet, card, toast, hideSheet, closeSheet } from './dom.js';
 import { app, V, num } from './state.js';
@@ -30,7 +31,7 @@ export function tickHud(force) {
   const key = [stat, h, G.weather.k, lev, app.paused, G.speed, G.alarm, V.ascii, V.zones, G.over].join();
   if (key === last && !force) return;
   last = key;
-  $('#hname').textContent = `${G.name} · ${dateStr(G)} · ${h}:00 · ${weatherName(G)}`;
+  $('#hname').innerHTML = `<b>${esc(G.name)}</b><span>${dateStr(G)} · ${h}:00 · ${weatherName(G)}</span>`;
   $('#hstat').innerHTML = stat;
   $('#hz').textContent = lev;
   $('#top [data-a=pause]').textContent = app.paused ? '▶' : 'II';
@@ -74,7 +75,7 @@ function toolPanel(t) {
   return `<p class="hint"><b>${esc(t.title)}</b> ${esc(t.hint)}</p><div class="row gap"><span class="grow"></span>${done}</div>`;
 }
 const WORDS = { any: 'any stone, block or log', rock: 'stone or blocks', metal: 'a metal bar', boltthrower: 'ballista parts', stonethrower: 'catapult parts', gear: 'a cogset', log: 'a log', cage: 'a cage', quern: 'a quern', weapon: 'a weapon', boulder: 'a boulder' };
-export const needWord = n => WORDS[n[0]] || `a ${n[0]}`;
+export const needWord = n => WORDS[n[0]] || an(n[0]);
 const matWord = m => { if (!m) return 'Any material'; return m[0].toUpperCase() + m.slice(1); };
 const CH = new Set(['gate', 'lever', 'plate', 'drawbridge', 'spikes', 'stop', 'cog']);
 export function drawDock() {

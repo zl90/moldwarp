@@ -27,7 +27,7 @@ function chart(u) {
 const key = () => `<div class="key">${NAME.map((n, k) => `<span><i style="background:${TINT[k]}"></i>${n}</span>`).join('')}</div>`;
 function abilities(G, u) {
   const P = partsOf(u), l = [];
-  if (u.paws === 0) l.push('cannot hold anything'); else if (P.some((p, k) => p.f.includes('g') && !works(u, k))) l.push('has lost a grip');
+  if (u.paws === 0) l.push('cannot hold anything'); else if (P.some((p, k) => p.f.includes('g') && !works(u, k))) l.push('has the use of only one forepaw');
   if (u.legs === 0) l.push('cannot stand'); else if (u.legs < 1) l.push('walks badly');
   if (u.blind) l.push('is blind'); else if (u.eyes < 1) l.push('sees with one eye');
   if (u.lung < 1) l.push('is short of breath');

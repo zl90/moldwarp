@@ -3,7 +3,7 @@ import { M, MATS, ITEMS, RECIPES, CROPS, UNITS, F, itemValue, itemName } from '.
 import { rnd, ri, pick } from '../rng.js';
 
 import { say, addItem, delItem, moveItem, takeOne, carried, jobDone, chronicle, folk, ofType, itemsOn, fx } from './core.js';
-import { skill, bonus, think, dreamed, meet, train } from './units.js';
+import { an, skill, bonus, think, dreamed, meet, train } from './units.js';
 
 import { mid } from './build.js';
 import { relicName, relicType, makeBook, DISHES } from '../world/peoples.js';
@@ -142,14 +142,14 @@ export function makeRelic(G, u, j, b) {
   const mats = [...new Set(its.map(i => (ITEMS[i.t].nomat ? ITEMS[i.t].n : MATS[i.m].n)))];
   const type = relicType(R), name = relicName(R), big = w.events.filter(e => e.big && e.k !== 'fort'), ev = pick(R, big.length ? big : w.events);
   const where = pick(R, ['It bears an image of this scene:', 'Around the rim is written:', 'Inlaid upon it is a memory:']), odd = pick(R, ['It is warm to the touch.', 'It hums faintly at dusk.', 'No one can agree on its colour.', 'It is slightly heavier than it ought to be.', 'It smells of rain.', 'It casts two shadows.']);
-  const desc = `A ${type} of ${mats.join(', ')}. ${where} ${plain(w, ev.t)} ${odd}`;
+  const desc = `${an(type).replace('a', 'A')} of ${mats.length > 1 ? `${mats.slice(0, -1).join(', ')} and ${mats.at(-1)}` : mats[0]}. ${where} ${plain(w, ev.t)} ${odd}`;
   its.forEach(it => delItem(G, it));
   const it = addItem(G, 'relic', its[0] ? its[0].m : 0, at, { name, desc, val, q: 5, by: u.name });
   const id = w.relics.length;
   w.relics.push({ id, n: name, type, maker: null, made: w.year, at: G.home, state: 'held at', desc });
   it.rid = id;
-  chronicle(G, `${u.name} heard the Hum and made {a${id}}, a ${type}, at {s${G.home}}.`);
-  say(G, `${u.name} has created ${name}, a ${type}!`, 2, at);
+  chronicle(G, `${u.name} heard the Hum and made {a${id}}, ${an(type)}, at {s${G.home}}.`);
+  say(G, `${u.name} has created ${name}, ${an(type)}!`, 2, at);
   u.hum = null; b.hum = 0; b.w = 0; u.relic = 2;
   train(G, u, j.lab, u.humKind === 'borrowed' ? 0 : 1800);
   think(G, u, 'relic', 'made a relic and is deeply content', 45, 60);

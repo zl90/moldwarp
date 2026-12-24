@@ -124,19 +124,20 @@ const warmWord = t => { if (t < .25) return 'freezing'; if (t < .4) return 'cold
 const soilWord = s => { if (s > 3) return 'deep'; return s > 2 ? 'good' : 'thin'; };
 const waterWord = s => { if (s.river === 2) return 'a great river'; if (s.river) return 'a river'; return s.brook ? 'a brook' : 'a small spring'; };
 const DANGER = { High: 'ill', Low: 'good', Moderate: '' };
+const says = l => l.filter(Boolean).map(([k, v, c]) => [k, cap(v), c]);
 function pickSite(x, y) {
   const w = setup.world, s = setup.site = siteInfo(w, x, y), B = BIOMES[s.biome];
   setup.map.sel = s.i; setup.map.draw();
   const extra = [s.volcano && 'fire-mountain', s.clay && 'clay', s.sand && 'sand', s.aquifer && 'wet stone', s.marble && 'marble', s.hills && 'hills'].filter(Boolean);
   const trade = s.traders.filter(t => t.d < 40).sort((a, b) => a.d - b.d).slice(0, 3).map(near).join('; ');
   const go = s.ok ? btn('Settle here', 'pick', { cls: 'pri wide' }) : '<p class="dim">Moles can’t settle here. Try open land.</p>';
-  $('#below').innerHTML = `${go}<h3>${esc(cap(s.region))}</h3>${kv([
+  $('#below').innerHTML = `${go}<h3>${esc(cap(s.region))}</h3>${kv(says([
     ['Land', `${B.n}, ${warmWord(s.temp)}`], ['Mood', `${s.mood}`, s.align === 'blight' ? 'ill' : ''],
     s.taken !== undefined && ['Here stands', rich(w, `{s${s.taken}}`)],
     s.ok && ['Water', waterWord(s)], s.ok && ['Soil', soilWord(s.soil)], s.ok && s.rock && ['Rock', `${ROCKS[s.rock].n.toLowerCase()}, ${ROCKS[s.rock].d}`], s.mark !== null && ['Landmark', `${rich(w, `{l${s.mark}}`)}, ${an(MARK[w.marks[s.mark].k])}`], s.ok && ['Metals', s.metal.toLowerCase()], s.ok && ['Also', extra.join(', ') || 'nothing unusual'],
     s.ok && ['Danger', s.danger.toLowerCase(), DANGER[s.danger]], s.ok && ['Raiders', near(s.foe)], s.ok && ['Kin', near(s.home)], s.ok && ['Traders', trade || 'none in reach'],
     s.beast !== null && s.beastD < 15 && ['Beast', `${rich(w, `{b${s.beast}}`)}, ${far(s.beastD)}`, 'ill'], s.spire && ['Spire', `${rich(w, `{s${s.spire.id}}`)}, ${far(s.spire.d)}`, 'ill'],
-  ])}`;
+  ]))}`;
   $('#below').scrollTop = 0;
 }
 function finder() {

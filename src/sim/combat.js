@@ -4,7 +4,7 @@ import { rnd, pick } from '../rng.js';
 import { say, fx, addItem, release, moveItem, delItem, folk, hostile, sound, chronicle, ofType, near8, Z } from './core.js';
 import { sees, dist } from './path.js';
 import { partsOf, partLevel, addWound, tough, sizeOf, downed, lost, works, refresh, stamina, spend, health, LAMED, NUMBED, ARTERY, LODGED } from './body.js';
-import { skill, train, think, dreamed, first, meet, bond } from './units.js';
+import { an, skill, train, think, dreamed, first, meet, bond } from './units.js';
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 export function line(G, txt, a, b) {
@@ -200,7 +200,7 @@ function styleOf(G, a, b, sk) {
   if (n < 3 + Math.min(1, sk * .1)) return STYLE.quick;
   return n < 3 + Math.min(3, sk * .3) && !UNITS[a.k].undead ? STYLE.aimed : STYLE.plain;
 }
-const their = a => (a.k === 'mole' ? 'their' : 'a');
+const their = (a, what) => (a.k === 'mole' ? `their ${what}` : an(what));
 export function attack(G, a, b, answer) {
   const w = weaponOf(G, a), W = w && ITEMS[w.t];
   if (!answer) { a.cd = 8 + (w && w.t === 'maul' ? 2 : 0); a.tg = b.id; a.tgT = G.tick; }
@@ -232,7 +232,7 @@ function blow(G, a, b, sk, w, W, answer) {
     if (alt) { verb = pick(R, alt[2]); end = alt[3]; }
     force = Math.max(force, W.pw * (alt ? alt[1] : 1) * (kind === 'blunt' ? .6 + (m.wt || 1) * .7 : m.edge || .55) * (1 + (w.q || 0) * .08));
   }
-  const withW = W ? ` with ${end}${their(a)} ${MATS[w.m].n} ${W.n}` : '';
+  const withW = W ? ` with ${end}${their(a, `${MATS[w.m].n} ${W.n}`)}` : '';
   if (!answer) { a.cd = Math.max(5, a.cd + st.cd); if (spend(G, a, st.cost + (W && W.kind === 'blunt' ? 1.5 : 0) + (a.eq.plate ? .8 : 0) + (a.eq.mail ? .5 : 0))) line(G, `${a.name} is gasping for breath.`, a); }
   const miss = avoid(G, a, b, sk, false, st.ease);
   if (miss) { line(G, `${a.name} strikes at ${b.name}, who ${miss}.`, a, b); if (!answer) riposte(G, a, b, miss, st); return; }

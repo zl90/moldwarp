@@ -11,6 +11,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - A tile index is `x + y * 96 + z * 9216`. Level 23 is ordinary ground.
 - Jobs live on the creature (`u.job`). Always end a job through `release(G, u)` or `jobDone(u)`, so that reserved goods and workers become free.
 - To move a creature by one tile, choose from `oneStep(G, i)`. It follows the same rules as a path.
+- Saved wounds refer to a body part by its position. Add new parts only at the end of a list in `src/data/bodies.js`.
+- `upgrade(w)` in `src/world/history.js` adds missing fields to worlds from older versions. Extend it when you add a field to the world.
 - When you add a file under `src/`, add it to the list in `sw.js`. A test compares the list with the folder.
 - Never write a nested ternary. ESLint rejects it.
 
@@ -19,6 +21,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
+- `npm run audit` presses each kind of control at nine screen sizes. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
+- To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`.
 
 ## Limits
 

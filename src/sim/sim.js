@@ -234,7 +234,7 @@ function turnYear(G) {
 }
 function newcomers(G, ms, R) {
   if (ms.length >= G.cap || G.raid) return;
-  if (countFood(G) < ms.length) { say(G, 'Word has spread that the larders here are bare. No newcomers will come.', 1); return; }
+  if (countFood(G) < ms.length * 2) { say(G, 'Word has spread that the larders here are bare. No newcomers will come.', 1); return; }
   const mood = ms.reduce((a, u) => a + u.mood, 0) / ms.length, n = Math.round((1.5 + rnd(R) * 3 + Math.min(7, G.wealth / 3500)) * (mood > 35 ? 1 : .3));
   if (n > 0 && G.stats.deaths < ms.length + 8) Vis.migrants(G, Math.min(n, G.cap - ms.length));
 }

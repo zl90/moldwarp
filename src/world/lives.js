@@ -50,7 +50,7 @@ function company(w, c, f) {
   }
 }
 // ---- journeys: to landmarks nobody has climbed or crossed, and to far peoples ----
-const FEAT = { peak: 'was the first to stand on the top of', volcano: 'looked over the rim of', river: 'followed to its source', lake: 'crossed, in a borrowed tub,', isle: 'was the first to land on', stones: 'slept a night among', falls: 'climbed the wet rocks behind', spring: 'bathed in, and wrote rudely about,', chasm: 'was lowered on a rope into', oak: 'counted the rings of a fallen bough of', cave: 'walked for three days inside' };
+const FEAT = { peak: 'was the first to stand on the top of', volcano: 'looked over the rim of', river: 'walked every bend of', lake: 'crossed, in a borrowed tub,', isle: 'was the first to land on', stones: 'slept a night among', falls: 'climbed the wet rocks behind', spring: 'bathed in, and wrote rudely about,', chasm: 'was lowered on a rope into', oak: 'counted the rings of a fallen bough of', cave: 'walked for three days inside' };
 function journey(w, c, f) {
   const r = w.rng, home = w.sites[f.site ?? c.sites[0]];
   if (!home || age(w, f) > 65) return;

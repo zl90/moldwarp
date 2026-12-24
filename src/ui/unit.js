@@ -30,7 +30,7 @@ export function doing(G, u) {
   if (downed(G, u)) return u.out > G.tick ? 'Out cold' : 'Cannot stand';
   const j = u.job;
   if (j) return j.type === 'act' ? ACT[j.k] || ACT[j.kind] || ACT[j.need] || 'At leisure' : (DOES[j.type] || (() => 'Busy'))(j);
-  if (u.hum) return u.hum.lack ? `Waits for ${needWord([u.hum.lack]).replace(/^a a /, 'a ')}` : 'Hearing the Hum';
+  if (u.hum) return u.hum.lack ? `Waits for ${/^an? /.test(u.hum.lack) ? u.hum.lack : needWord([u.hum.lack])}` : 'Hearing the Hum';
   if (u.gloom > G.tick) return 'Sunk in gloom';
   if (u.abed) return 'Resting in bed';
   if (u.child) return 'Playing';

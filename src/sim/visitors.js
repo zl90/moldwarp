@@ -257,7 +257,7 @@ const RESULT = {
     if (!a) return;
     a.at = G.home;
     addItem(G, 'relic', pick(G.rng, ['gold', 'silver', 'steel', 'marble']), e, { name: a.n, desc: a.desc || `A ${a.type} made in ${a.made}.`, val: 2400, q: 5, rid: a.id });
-    say(G, `${name} brought home ${a.n}, a ${a.type}!${tail}`, 2, e); chronicle(G, `Warriors of {s${G.home}} carried {a${a.id}} home from {s${s.id}}.`);
+    say(G, `${name} brought home ${a.n}, ${an(a.type)}!${tail}`, 2, e); chronicle(G, `Warriors of {s${G.home}} carried {a${a.id}} home from {s${s.id}}.`);
   },
   treaty(G, m, s, e, name) { G.goodwill = (G.goodwill || 0) + 6; const c = s.civ; if (!G.site.traders.some(t => t.civ === c)) G.site.traders.push({ civ: c, site: s.id, d: m.d }); say(G, `${name} were made welcome at ${s.n}. Their traders will visit.`, 1, e); },
 };

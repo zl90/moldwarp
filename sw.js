@@ -1,6 +1,6 @@
 // Network first, cache as a fallback, so the game is playable offline and never stale online.
 // When you add or remove a file under src/, change this list. `npm test` compares it with the folder.
-const C = 'moldwarp-v2';
+const C = 'moldwarp-v3';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/art/beasts.js',
   'src/art/folk.js',

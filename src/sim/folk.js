@@ -3,7 +3,7 @@ import { F, MATS, ITEMS, BUILD, NEEDS, TPD, itemName } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { dist, near8, near4, sees, oneStep } from './path.js';
 import { comps, say, free, moveItem, release, assign, jobDone, folk, hostile, ofType, zonesOf, inZone, fx, year, carried, chronicle, Z } from './core.js';
-import { skill, train, think, step, meet, bond, friendly, first, ageOf } from './units.js';
+import { an, skill, train, think, step, meet, bond, friendly, first, ageOf } from './units.js';
 import { findItem, builts, edible, allowed } from './match.js';
 import { findWork, runJob, go, SPECIAL, shoreFor, fetching, consume, freeBed } from './jobs.js';
 import { roomValue, removeBuilding, mid } from './build.js';
@@ -91,7 +91,7 @@ function breakdown(G, u) {
     say(G, `${u.name} is throwing a tantrum!`, 1, u.i);
     const near1 = folk(G).filter(o => o !== u && dist(o.i, u.i) < 6), b = [...G.buildings.values()].filter(q => q.built && BUILD[q.type].grp === 'Furniture' && dist(q.tiles[0], u.i) < 25);
     if (near1.length && rnd(R) < .5) brawl(G, u, pick(R, near1));
-    else if (b.length) { const x = pick(R, b); say(G, `${u.name} smashed a ${BUILD[x.type].n.toLowerCase()}.`, 0, u.i); removeBuilding(G, x, false); G.crimes.push({ t: G.tick, who: u.id, k: 'damage', n: `smashing a ${BUILD[x.type].n.toLowerCase()}`, state: 'open' }); }
+    else if (b.length) { const x = pick(R, b); say(G, `${u.name} smashed ${an(BUILD[x.type].n.toLowerCase())}.`, 0, u.i); removeBuilding(G, x, false); G.crimes.push({ t: G.tick, who: u.id, k: 'damage', n: `smashing a ${BUILD[x.type].n.toLowerCase()}`, state: 'open' }); }
   } else { u.gloom = G.tick + TPD * 1.5; say(G, `${u.name} has sunk into gloom and will not work.`, 1, u.i); }
   u.stress -= 32;
   think(G, u, 'vent', 'let it all out', 12, 4);
@@ -415,7 +415,7 @@ function courting(G, u, o) {
 }
 function admire(G, u) {
   const b = near8(u.i).map(k => G.buildings.get(G.bAt[k])).find(q => q && q.built && ['statue', 'pedestal', 'lantern', 'window', 'altar'].includes(q.type));
-  if (b) { think(G, u, 'art', b.type === 'pedestal' ? 'gazed at a treasure' : `admired a ${BUILD[b.type].n.toLowerCase()}`, 3 + Math.min(9, (b.q || 0) * 2), 2); meet(u, 'art', 40); }
+  if (b) { think(G, u, 'art', b.type === 'pedestal' ? 'gazed at a treasure' : `admired ${an(BUILD[b.type].n.toLowerCase())}`, 3 + Math.min(9, (b.q || 0) * 2), 2); meet(u, 'art', 40); }
   if (G.flag[u.i] & F.ENGRAVED) { think(G, u, 'eng', 'admired an engraving', 5, 2); meet(u, 'art', 30); }
 }
 // ---- the young ----
@@ -430,7 +430,7 @@ function childTick(G, u) {
     return undefined;
   }
   if (need(G, u)) return undefined;
-  if (rnd(G.rng) < .003) { const toy = findItem(G, u, ['toy']); if (toy) think(G, u, 'toy', `played with a ${itemName(toy)}`, 8, 3); const o = folk(G).find(q => q !== u && q.child && dist(q.i, u.i) < 8); if (o) { bond(G, u, o, 15); think(G, u, 'play', `played with ${first(o)}`, 6, 2); } }
+  if (rnd(G.rng) < .003) { const toy = findItem(G, u, ['toy']); if (toy) think(G, u, 'toy', `played with ${an(itemName(toy))}`, 8, 3); const o = folk(G).find(q => q !== u && q.child && dist(q.i, u.i) < 8); if (o) { bond(G, u, o, 15); think(G, u, 'play', `played with ${first(o)}`, 6, 2); } }
   if (rnd(G.rng) < .01) { const p = u.parents.map(i => G.unitById.get(i)).find(q => q && !q.gone); if (p && dist(p.i, u.i) > 5 && comps(G)[p.i] === G.comp[u.i]) { u.job = { type: 'act', k: 'rest', at: p.i, end: G.tick + 80, items: [], f: 0 }; return undefined; } }
   return idle(G, u);
 }
@@ -459,7 +459,7 @@ export function startHum(G, u) {
   release(G, u);
   u.hum = { shop: h[0], lab: h[1], needs, end: G.tick + TPD * 9, kind };
   u.humKind = kind;
-  say(G, `${u.name} ${KINDS[kind]}. They need a ${BUILD[h[0]].n.toLowerCase()}.`, 2, u.i);
+  say(G, `${u.name} ${KINDS[kind]}. They need ${an(BUILD[h[0]].n.toLowerCase())}.`, 2, u.i);
 }
 function humTick(G, u) {
   const h = u.hum;
@@ -472,7 +472,7 @@ function humTick(G, u) {
   }
   if (!b) {
     b = builts(G, h.shop).find(q => !q.w && !q.hum && comps(G)[mid(q)] === comps(G)[u.i]);
-    if (!b) { h.lack = `a ${BUILD[h.shop].n.toLowerCase()}`; return wander(G, u, .05); }
+    if (!b) { h.lack = an(BUILD[h.shop].n.toLowerCase()); return wander(G, u, .05); }
     b.hum = u.id;
     say(G, `${u.name} has claimed the ${BUILD[h.shop].n.toLowerCase()}.`, 1, mid(b));
   }

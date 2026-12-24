@@ -105,7 +105,7 @@ export function buildingSheet(id) {
   }, { live: 1, tall: Bd.shop && b.built });
 }
 const MODE = { n: o => `make ${o.n}`, keep: o => `keep ${o.n} in store`, inf: () => 'for ever' };
-export const lackWord = l => needWord([l]).replace(/^a /, '');
+export const lackWord = l => needWord([l]).replace(/^an? /, '');
 function shopBody(G, b) {
   const who = b.w && G.unitById.get(b.w), j = who && who.job, hum = b.hum && G.unitById.get(b.hum), master = b.master && G.unitById.get(b.master);
   let h = '';

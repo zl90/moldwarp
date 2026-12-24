@@ -39,7 +39,7 @@ function size() {
 }
 const hold = (v, view, max, a, b) => (view > max + a + b ? (max - view) / 2 : Math.max(-a, Math.min(max - view + b, v)));
 function clamp() { V.x = hold(V.x, V.w / V.ts, W, 4, 6); V.y = hold(V.y, V.h / V.ts, H, 6, 10); }
-addEventListener('resize', () => { size(); if (Setup.setup.map && $('#wmap')) Setup.setup.map.resize(); });
+addEventListener('resize', size);
 function zoomTo(css, px, py) { // keep the point under the fingers still
   const wx = V.x + px / V.ts, wy = V.y + py / V.ts;
   V.css = Math.max(9, Math.min(64, css)); V.ts = Math.max(8, Math.round(V.css * dpr()));
@@ -262,8 +262,8 @@ app.rich = l => l.map(e => `<div class="ev"><b>${e.y}</b>${rich(app.G.world, e.t
 function mapSheet() {
   const G = app.G, w = G.world;
   let layer = 'biome';
-  sheet(w.name[0].toUpperCase() + w.name.slice(1), () => `<canvas id="gmap" class="wmap"></canvas><div class="row scroll layers">${LAYERS.map(([k, n]) => btn(n, 'glayer', { k })).join('')}</div><p class="dim">Your burrow is marked with a box. Pinch to zoom.</p>`, { back: 'more', tall: 1, after: () => { const m = mapSheet.m = new WorldMap($('#gmap'), w); m.ascii = V.ascii; m.layer = layer; m.sel = G.site.i; m.resize(); m.zoom = 3; m.centre(G.site.i); } });
-  on({ glayer: d => { layer = d.k; mapSheet.m.layer = d.k; mapSheet.m.draw(); } });
+  sheet(w.name[0].toUpperCase() + w.name.slice(1), () => `<canvas id="gmap" class="wmap"></canvas><div class="row scroll layers">${LAYERS.map(([k, n]) => btn(n, 'glayer', { k, cls: k === layer ? 'on' : '' })).join('')}</div><p class="dim">Your burrow is marked with a box. Pinch to zoom.</p>`, { back: 'more', tall: 1, after: () => { const m = mapSheet.m = new WorldMap($('#gmap'), w); m.ascii = V.ascii; m.layer = layer; m.sel = G.site.i; m.resize(); m.zoom = 3; m.centre(G.site.i); } });
+  on({ glayer: d => { layer = d.k; mapSheet.m.layer = d.k; mapSheet.m.draw(); document.querySelectorAll('[data-a=glayer]').forEach(b => b.classList.toggle('on', b.dataset.k === d.k)); } });
 }
 on({
   cont: d => load(d.k), import: bringIn, begin: () => { hideSheet(); app.paused = false; tickHud(true); },
