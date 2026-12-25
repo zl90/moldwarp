@@ -83,6 +83,12 @@ test('the offline file list matches the source folder', () => {
   const listed = [...readFileSync(new URL('sw.js', root), 'utf8').matchAll(/'(src\/[^']+)'/g)].map(m => m[1]).sort();
   assert.deepEqual(listed, walk('src/').filter(f => f.endsWith('.js')).sort());
 });
+test('every offline file exists and is copied by the deploy job', () => {
+  const root = new URL('..', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8');
+  const list = read('sw.js').match(/FILES = \[([\s\S]*?)\];/)[1], copied = read('.github/workflows/deploy.yml').match(/cp -r (.*) _site\//)[1].split(' ');
+  for (const [, f] of list.matchAll(/'([^']+)'/g)) { if (f === './') continue; assert.ok(statSync(new URL(f, root)).size > 0, f); assert.ok(copied.includes(f.split('/')[0]), `${f} is not deployed`); }
+  for (const [, f] of read('style.css').matchAll(/url\((fonts\/[^)]+)\)/g)) assert.ok(list.includes(f), `${f} is not kept for offline play`);
+});
 test('the land has plates, rock, soil and landmarks', () => {
   const w = makeWorld(7, 10, 'medium');
   assert.ok(new Set(w.plate).size > 4 && new Set(w.rock).size >= 5);
