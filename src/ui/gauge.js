@@ -1,5 +1,5 @@
 // Two instruments of the status display. The sky glass shows the hour, the season and the weather. The core sample shows
-// every level of the hill, coloured by what has been seen there, with the galleries, the folk and any foes marked on it.
+// every level of the hill, coloured by what has been seen there, with the galleries, the folk, any foes and any marked work shown beside it.
 import { W, H, D, L, T, F, MATS, BASE } from '../data.js';
 import { hostile, season, hour } from '../sim/core.js';
 import { shade, blend } from '../art/paint.js';
@@ -59,7 +59,8 @@ export function drawCore(cv, G, z, force) {
   const now = performance.now(), x = cv.getContext('2d'), r = (a, b, w, h, c) => { x.fillStyle = c; x.fillRect(a, b, w, h); };
   if (!strata || force === 'new' || now - at > 1800) { strata = survey(G); at = now; }
   x.clearRect(0, 0, cv.width, cv.height);
-  const folk = new Uint8Array(D), foes = new Uint8Array(D);
+  const folk = new Uint8Array(D), foes = new Uint8Array(D), work = new Uint8Array(D);
+  for (const i of G.desig.keys()) work[(i / L) | 0] = 1;
   for (const u of G.units) { if (u.gone) continue; const q = (u.i / L) | 0; if (u.k === 'mole') folk[q]++; else if (hostile(u) && G.seen[u.i]) foes[q]++; }
   for (let q = 0; q < D; q++) {
     const y = (D - 1 - q) * ROW, s = strata[q];
@@ -69,7 +70,8 @@ export function drawCore(cv, G, z, force) {
       if (s.open) { const w = Math.min(11, 2 + Math.round(Math.sqrt(s.open))); r(13 - (w >> 1), y + 1, w, 3, '#17110e'); r(13, y + 2, 1, 1, '#ffcf70'); }
     }
     if (folk[q]) r(22, y + 1, folk[q] > 9 ? 4 : 2, 3, '#efe8d8');
-    if (foes[q]) r(27, y + 1, 3, 3, '#ff5a48');
+    if (foes[q]) r(27, y + 1, 2, 3, '#ff5a48');
+    if (work[q]) r(30, y + 1, 2, 3, '#ffd860');
   }
   r(5, 0, 1, D * ROW, '#0c0908'); r(20, 0, 1, D * ROW, '#0c0908');
   const y = (D - 1 - z) * ROW;

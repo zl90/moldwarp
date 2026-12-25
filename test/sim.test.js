@@ -15,6 +15,7 @@ import { startHum } from '../src/sim/folk.js';
 import { newSquad, enlist } from '../src/sim/squads.js';
 import { retire } from '../src/sim/sim.js';
 import { Bot, start } from './bot.js';
+import { cellKey } from '../src/render/cell.js';
 import { game, run, give, rect, yard, build, comfort, check } from './helpers.js';
 
 const at = (x, y, z) => x + y * W + z * L;
@@ -255,3 +256,22 @@ for (const seed of [1, 3, 8]) {
     check(G);
   });
 }
+
+test('marks on ground that nobody has seen change the picture of the tile', () => {
+  const G = game(), y = yard(G), x = y.x0 + 5, r = y.y0 + 5, z = y.z - 4, i = at(x, r, z), V = { z, ascii: false, zones: false };
+  const key = () => cellKey(G, V, i, x, r, 0, 0), seen = new Set([key()]);
+  assert.equal(G.seen[i], 0, 'the tile must be out of sight');
+  for (const tool of ['dig', 'stair', 'ramp', 'pit']) {
+    assert.ok(designate(G, tool, rect(x, r, x, r), z) || tool === 'pit', tool);
+    if (!G.desig.has(i)) continue;
+    assert.ok(!seen.has(key()), `${tool} looks the same as something else`);
+    seen.add(key());
+    designate(G, 'cancel', rect(x, r, x, r), z);
+  }
+  designate(G, 'dig', rect(x, r, x, r), z);
+  const lone = key();
+  designate(G, 'dig', rect(x + 1, r, x + 1, r), z);
+  assert.notEqual(key(), lone, 'the border must follow the marked area');
+  designate(G, 'cancel', rect(x, r, x + 1, r), z);
+  assert.equal(key(), [...seen][0], 'rubbing out a mark must bring the dark back');
+});

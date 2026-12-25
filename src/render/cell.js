@@ -35,7 +35,7 @@ export function sink(G, i) {
 const mix = (h, v) => { h = Math.imul(h ^ v, 0x5bd1e995); return h ^ (h >>> 15); };
 // A number that changes whenever the picture of tile i would change.
 export function cellKey(G, V, i, x, y, ph, blink) {
-  if (!G.seen[i]) return 1;
+  if (!G.seen[i]) return G.desig.has(i) ? markKey(G, i, blink, mix(1, rim(G, i))) : 1;
   const [k, d] = sink(G, i);
   let h = mix(7919, k);
   h = mix(h, G.tile[k] | (G.mat[k] << 4) | (d << 14) | (G.water[k] << 18) | (G.mag[k] << 22));
@@ -50,11 +50,37 @@ export function cellKey(G, V, i, x, y, ph, blink) {
   if (a) { const it = G.items.get(a[a.length - 1]); if (it) h = mix(mix(h, it.id * 8 + (it.forbid ? 1 : 0) + (it.mark ? 2 : 0) + (it.melt ? 4 : 0)), a.length + (it.t === 'relic' ? blink * 1000 : 0)); }
   const f = G.farm.get(k);
   if (f) h = mix(h, 97 + (f.crop ? M[f.crop] * 8 + (f.ripe ? 3 : (f.g / (CROPS[f.crop].days * TPD) * 2.99) | 0) : 0));
-  const q = G.desig.get(i);
-  if (q) h = mix(h, q.t.charCodeAt(0) * 9 + q.t.length + (q.w || blink ? 1000 : 0) + (q.p || 0) * 5000);
+  h = markKey(G, i, blink, h);
+  if (k !== i) h = markKey(G, k, blink, h);
   if (V.zones) h = mix(h, zoneSum(G, V, i));
   else if (G.zAt[i]) h = mix(h, G.zAt[i]);
   return h | 0;
+}
+function markKey(G, i, blink, h) {
+  const q = G.desig.get(i);
+  return q ? mix(h, q.t.charCodeAt(0) * 9 + q.t.length + (q.w || blink ? 1000 : 0) + (q.p || 0) * 5000) : h;
+}
+// Which sides of a marked tile have no mark beside them.
+const rim = (G, i) => [i - W, i + 1, i + W, i - 1].reduce((m, j, k) => m | (G.desig.has(j) ? 0 : 1 << k), 0);
+function mark(P, i) {
+  const q = P.G.desig.get(i);
+  if (!q || !MARK[q.t]) return;
+  const [col, g] = MARK[q.t];
+  P.fill(col + (P.blink || q.w ? '66' : '3c'));
+  P.ch(g, col);
+  if (q.p) P.fill(q.p > 0 ? '#80a0ff' : '#ff5050', .78, .06, .16, .16);
+}
+// Ground that nobody has seen shows nothing of what is there, but it must show the player's own marks.
+function unseen(P, i) {
+  const { G, V, x, y } = P;
+  if (!V.ascii && hash2(x, y, V.z) > .93) P.fill('#14111a', .3, .4, .12, .12);
+  if (!G.desig.has(i)) return;
+  mark(P, i);
+  const m = rim(G, i), w = Math.max(1, P.s >> 4) / P.s, col = MARK[G.desig.get(i).t][0];
+  if (m & 1) P.fill(col, 0, 0, 1, w);
+  if (m & 2) P.fill(col, 1 - w, 0, w, 1);
+  if (m & 4) P.fill(col, 0, 1 - w, 1, w);
+  if (m & 8) P.fill(col, 0, 0, w, 1);
 }
 function zoneSum(G, V, i) { let n = 3; for (const z of G.zones) if (G.zset.get(z.id).has(i)) n = n * 31 + z.id; return n + (V.zone || 0) * 7; }
 
@@ -63,16 +89,16 @@ export function paintCell(c, G, V, i, x, y, X, Y, ph, blink) {
   const s = V.ts;
   const P = { c, G, V, s, X, Y, ph, blink, x, y, asc: V.ascii, put: (img, dx = 0, dy = 0, z = 1) => c.drawImage(img, X + dx * s, Y + dy * s, s * z, s * z), fill: (col, a = 0, b = 0, w = 1, h = 1) => { c.fillStyle = col; c.fillRect(X + a * s, Y + b * s, w * s, h * s); }, ch: (g, col, bg) => { if (bg) { c.fillStyle = bg; c.fillRect(X, Y, s, s); } c.drawImage(glyph(g, col, s), X, Y); } };
   P.fill('#08070b');
-  if (!G.seen[i]) { if (!V.ascii && hash2(x, y, V.z) > .93) P.fill('#14111a', .3, .4, .12, .12); return; }
+  if (!G.seen[i]) { unseen(P, i); return; }
   const [k, d] = sink(G, i);
   if (d && !G.seen[k]) P.fill('#0c1018'); else {
     if (P.asc) asciiLand(P, k); else land(P, k);
     farm(P, k); building(P, k); item(P, k);
+    if (d) mark(P, k);
     if (d) { if (P.asc) P.fill(`rgba(8,10,20,${Math.min(.82, .25 + d * .14)})`); else P.fill(`rgba(12,18,34,${Math.min(.8, .16 + d * .14)})`); }
   }
   zones(P, i);
-  const q = G.desig.get(i);
-  if (q && MARK[q.t]) { const [col, g] = MARK[q.t]; P.fill(col + (blink || q.w ? '66' : '3c')); P.ch(g, col); if (q.p) P.fill(q.p > 0 ? '#80a0ff' : '#ff5050', .78, .06, .16, .16); }
+  mark(P, i);
 }
 const grassColour = (G, i) => {
   if (!(G.flag[i] & F.OUTSIDE)) return '#3c6c64';

@@ -2,7 +2,7 @@
 import { L, T, F, MATS, ITEMS, UNITS, BUILD, ZONES, CATS, CHANNELS, RECIPES, CROPS, SEASONS, QUAL, SKILLS, TPD, itemName, itemValue } from '../data.js';
 import { itemsOn, folk, ofType, free, season, refreshWalk, wake, X, Y, Z } from '../sim/core.js';
 import { removeBuilding, roomValue, roomWord, addOrder, recipesFor, freeCage, unshow, unrested, honour, mid } from '../sim/build.js';
-import { cropsFor, delZone } from '../sim/zones.js';
+import { cropsFor, delZone, designate } from '../sim/zones.js';
 import { skill, tradeOf } from '../sim/units.js';
 import { KINDS, matches } from '../sim/match.js';
 import { sink } from '../render/cell.js';
@@ -20,7 +20,7 @@ const Z_ = id => app.G.zones.find(z => z.id === +id);
 // ---------- tap ----------
 export function inspect(i, near) {
   const G = G_();
-  if (!G.seen[i]) { hideSheet(); return; }
+  if (!G.seen[i]) { if (G.desig.has(i)) tileSheet(i); else hideSheet(); return; }
   const [k] = sink(G, i), us = near.length ? near : G.units.filter(u => !u.gone && u.i === k);
   if (us.length === 1) { unitSheet(us[0].id); return; }
   if (us.length) { tileSheet(k); return; }
@@ -47,8 +47,9 @@ export function tileSheet(i) {
   const G = G_();
   V.mark = { i, t: performance.now() + 900 };
   sheet(`Tile ${X(i)}, ${Y(i)}`, () => {
+    if (!G.seen[i]) return `<p>Nobody has seen what lies here.</p>${marked(G, i)}`;
     const us = G.units.filter(u => !u.gone && u.i === i), its = itemsOn(G, i), b = B_(G.bAt[i]), zs = G.zones.filter(z => G.zset.get(z.id).has(i)), d = G.desig.get(i), en = G.engr.get(i);
-    let h = kv([[GROUND[G.tile[i]] || 'Ground', esc(groundText(G, i)) || 'nothing'], G.water[i] && ['Water', `${G.water[i]} of 7 deep`], G.mag[i] && ['Emberflow', `${G.mag[i]} of 7 deep`, 'ill'], ['Sky', G.flag[i] & F.OUTSIDE ? 'open to the sky' : 'under cover'], d && ['Marked', DES[d.t]]]);
+    let h = kv([[GROUND[G.tile[i]] || 'Ground', esc(groundText(G, i)) || 'nothing'], G.water[i] && ['Water', `${G.water[i]} of 7 deep`], G.mag[i] && ['Emberflow', `${G.mag[i]} of 7 deep`, 'ill'], ['Sky', G.flag[i] & F.OUTSIDE ? 'open to the sky' : 'under cover']]) + (d ? marked(G, i) : '');
     if (en) h += `<p>${esc(en)}</p>`;
     if (us.length) h += `<h3>Here</h3>${us.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b><small>${esc(u.k === 'mole' ? tradeOf(u) : UNITS[u.k].n)}</small></span>`, 'unit', { k: u.id, cls: 'li' })).join('')}`;
     if (b) h += `<h3>Building</h3>${bRow(b)}`;
@@ -56,6 +57,12 @@ export function tileSheet(i) {
     if (its.length) h += `<h3>Goods</h3>${its.slice(0, 40).map(iRow).join('')}`;
     return h;
   }, { live: 1 });
+}
+function marked(G, i) {
+  const d = G.desig.get(i);
+  if (!d) return '';
+  const who = d.w && G.unitById.get(d.w);
+  return `<h3>Marked</h3><p>This tile is ${DES[d.t]}. ${who ? `${esc(who.name)} is on the way.` : 'Nobody has taken the work yet.'}</p><div class="row">${btn('Rub out this mark', 'unmark', { k: i })}</div>`;
 }
 const DES = { dig: 'to be dug out', stair: 'for a climbing shaft', ramp: 'for a ramp', pit: 'for a pit', chop: 'to be felled', pick: 'to be gathered', smooth: 'to be smoothed', engrave: 'to be engraved', unmake: 'to be taken down' };
 export const bRow = b => btn(`${pic(`b:${b.type}`)}<span class="grow"><b>${esc(BUILD[b.type].n)}</b><small>${esc(bState(b))}</small></span>`, 'bld', { k: b.id, cls: 'li' });
@@ -218,7 +225,7 @@ const onI = fn => d => { const it = G_().items.get(+d.k); if (it) fn(it); redraw
 export const stepN = (n, by) => (n === 1 && by === 10 ? 10 : Math.max(1, Math.min(500, n + by)));
 function chooser(title, list, act, extra, back) { sheet(title, () => list.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}</small></span>`, act, { ...extra, u: u.id, cls: 'li' })).join(''), { tall: 1, back: back[0], backData: back[1] }); }
 on({
-  tile: d => tileSheet(+d.k), bld: d => buildingSheet(+d.k), zone: d => zoneSheet(+d.k), item: d => itemSheet(+d.k), goto: d => { hideSheet(); app.goto(+d.k); },
+  tile: d => tileSheet(+d.k), unmark: d => { const i = +d.k, G = G_(); designate(G, 'cancel', { x0: X(i), y0: Y(i), x1: X(i), y1: Y(i) }, Z(i)); if (G.seen[i]) redraw(); else hideSheet(); }, bld: d => buildingSheet(+d.k), zone: d => zoneSheet(+d.k), item: d => itemSheet(+d.k), goto: d => { hideSheet(); app.goto(+d.k); },
   iforbid: onI(it => flip(it, 'forbid')), idump: onI(it => { it.mark = it.mark ? 0 : 'dump'; it.forbid = 0; }), imelt: onI(it => flip(it, 'melt')),
   bcancel: d => { const b = B_(d.k); hideSheet(); if (b && !b.built) removeBuilding(G_(), b, false); },
   bundo: onB(b => { b.undo = !b.undo; b.w = 0; }),

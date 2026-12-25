@@ -48,6 +48,17 @@ mkdirSync(OUT, { recursive: true });
   for (let k = 0; k < 4; k++) await tap('[data-a=tdepth][data-k="1"]');
   await p.touchscreen.tap(206, 400); await wait(100);
   assert.ok((await state()).marks >= 4, 'the shaft was not marked');
+  await tap('[data-a=zdown]'); await tap('[data-a=zdown]'); await wait(500); await shot('3-marks-in-the-dark');
+  const glow = await p.evaluate(() => { // count the pixels of the shaft colour on a level that nobody has seen
+    const { V, G } = window.moldwarp, c = document.querySelector('#map'), i = [...G.desig.keys()].find(k => ((k / 9216) | 0) === V.z), x = i % 96, y = ((i / 96) | 0) % 96;
+    const d = c.getContext('2d').getImageData(Math.round((x - V.x) * V.ts), Math.round((y - V.y) * V.ts), V.ts, V.ts).data;
+    let n = 0;
+    for (let k = 0; k < d.length; k += 4) if (d[k + 1] > 150 && d[k + 2] > 150) n++;
+    return [G.seen[i], n];
+  });
+  assert.equal(glow[0], 0); assert.ok(glow[1] > 20, 'a mark on unseen ground does not show');
+  await tap('[data-a=zup]'); await tap('[data-a=zup]');
+  step('marks show on unseen ground');
   await tap('[data-a=tdone]');
   await tap('[data-a=speed]'); await tap('[data-a=speed]'); await tap('[data-a=speed]');
   await p.evaluate(() => { window.moldwarp.paused = false; });
