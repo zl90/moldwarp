@@ -1,10 +1,10 @@
 // Work: finding it, walking to it, doing it, finishing it.
 import { L, N, T, F, M, MATS, ITEMS, RECIPES, BUILD, CROPS, UNITS, WILD_PLANTS, QUAL, TPD, itemValue, itemName } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
-import { findPath, dist, near8, near4, sees } from './path.js';
+import { findPath, dist, range, near8, near4, sees } from './path.js';
 import { SPECIAL, comps, season, say, setTile, addItem, moveItem, delItem, takeOne, carried, itemsOn, ofType, free, release, assign, jobDone, reveal, folk, sound, fx, chronicle, inZone, zonesOf, Z } from './core.js';
 import { skill, train, think, step, bonus, meet, first } from './units.js';
-import { findItem, gather, allowed, builts, near, countFood, edible } from './match.js';
+import { findItem, gather, allowed, builts, near, countFood, countDrink, edible } from './match.js';
 import { complete, removeBuilding, signal, unmake, mid, unshow } from './build.js';
 import { make, makeRelic, needsOf, orderSel, stockOf, landHas, addSeeds, qualityRoll } from './craft.js';
 import { attack, shoot, bestBolts, weaponOf, crush, die, strike, pickPart, line } from './combat.js';
@@ -33,6 +33,18 @@ export function go(G, u, goals, lvl = 1) { // 1 arrived, 0 moving, -1 impossible
   step(G, u, n);
   return goals.includes(u.i) ? 1 : 0;
 }
+// A scaffold reaches up two levels, if there is open air above the worker's head.
+function ladders(G, i, o) {
+  const w = G.walk, t = G.tile, bare = j => t[j] === T.AIR && !w[j];
+  let own = t[i] === T.AIR, nb = near8(i).filter(bare);
+  for (let j = i - L, d = 1; d < 3 && j >= 0; d++, j -= L) {
+    if (own && w[j] === 1) o.push(j);
+    own = own && bare(j);
+    nb = nb.map(q => q - L);
+    for (const q of nb) if (w[q] === 1) o.push(q);
+    nb = nb.filter(bare);
+  }
+}
 // Where can a worker stand to work on tile i?
 export function spots(G, i, kind) {
   const w = G.walk, t = G.tile, o = near8(i).filter(j => w[j] === 1);
@@ -40,11 +52,15 @@ export function spots(G, i, kind) {
     if (i + L < N && t[i + L] === T.STAIR && w[i + L] === 1) o.push(i + L);
     if (i >= L && t[i - L] === T.STAIR && w[i - L] === 1) o.push(i - L);
   }
-  if (kind === 'ramp') for (const j of near8(i)) if (i + L < N && t[i + L] === T.AIR && w[j + L] === 1) o.push(j + L);
+  if ((kind === 'ramp' || kind === 'wall') && i + L < N && t[i + L] === T.AIR) for (const j of near8(i)) if (w[j + L] === 1) o.push(j + L); // from the rim of a hollow
+  if (kind === 'chop' && i >= L) for (const j of near8(i - L)) if (t[j] === T.RAMP && w[j] === 1) o.push(j); // a tree on a knoll
+  if (kind === 'wall' || kind === 'unmake') ladders(G, i, o);
   const onTop = w[i] === 1 && kind !== 'wall' && (kind !== 'pit' || !o.length);
   if (onTop) o.push(i);
   return o;
 }
+// Walls go up from a ladder, and so do things that hang high. Everything else needs a floor beside it.
+export const footing = type => (BUILD[type].cons || type === 'pane' || type === 'banner' ? 'wall' : 'any');
 const DLAB = { dig: 'dig', stair: 'dig', ramp: 'dig', pit: 'dig', chop: 'chop', pick: 'gather', smooth: 'engrave', engrave: 'engrave', unmake: 'build' };
 
 // ---- choosing work ----
@@ -54,7 +70,15 @@ class Hunt {
   reach(list) { for (const j of list) if (this.c[j] === this.me) return true; return false; }
   bid(cost, fn) { this.cost = cost; this.go = fn; }
 }
+// An offer can fall through, for example when a part is missing. Then the next best offer gets its chance at once.
+// After four of those, there is still fishing and the like.
 export function findWork(G, u) {
+  for (let k = 0; k < 4; k++) { const r = tryWork(G, u); if (r !== 'fell through') return r; }
+  const h = new Hunt(G, u);
+  seekSpare(h, u.lab);
+  return !!h.go && h.go() !== false && !!u.job;
+}
+function tryWork(G, u) {
   const h = new Hunt(G, u), lab = u.lab;
   if (h.me === 0) return false;
   if (lab.dig || lab.chop || lab.gather || lab.engrave || lab.build) seekMarks(h, lab);
@@ -67,7 +91,7 @@ export function findWork(G, u) {
   if (h.cost > 60) seekSpare(h, lab);
   if (!h.go) return false;
   const ok = h.go();
-  if (ok === false) return false;
+  if (ok === false && !u.job) return 'fell through';
   return !!u.job;
 }
 function seekMarks(h, lab) {
@@ -84,10 +108,28 @@ function buildSel(b) {
   if (!b.mat) return null;
   return (n, x) => {
     if (n[0] !== 'any' && n[0] !== 'rock') return true;
+    if (b.mat === 'blocks') return x.t === 'block';
     if (b.mat === 'wood') return x.t === 'log' || MATS[x.m].k === 'wood';
     if (b.mat === 'stone') return MATS[x.m].k !== 'wood';
     return MATS[x.m].n === b.mat;
   };
+}
+// A great work takes a share of the folk, and fewer when food or drink runs short. More may join when they have nothing else to do.
+export const HANDS = [['A few', .15], ['Some', .35], ['Most', .8]];
+const hungry = G => folk(G).length * 9 + 20;
+function crewCost(h, b) {
+  const { G } = h;
+  if (h.crew === undefined) {
+    const l = folk(G).filter(u => !u.child);
+    h.crew = l.filter(u => u.job && u.job.type === 'build' && (G.buildings.get(u.job.b) || {}).wk).length;
+    const food = countFood(G);
+    h.short = food < l.length * 3 || countDrink(G) < l.length;
+    h.plenty = food >= hungry(G);
+    h.all = l.length;
+  }
+  const w = G.works.find(q => q.id === b.wk), share = h.short ? HANDS[0][1] : HANDS[w && w.hands !== undefined ? w.hands : 1][1];
+  if (h.crew < Math.max(1, Math.ceil(h.all * share))) return 4;
+  return h.plenty ? 55 : 1e9; // while food is low, idle folk had better go fishing
 }
 function seekBuildings(h, lab) {
   const { G, u } = h;
@@ -97,7 +139,8 @@ function seekBuildings(h, lab) {
     if (base - 25 >= h.cost || !allowed(G, u, at)) continue;
     if (b.undo) { if (lab.build && base + 4 < h.cost && h.reach(spots(G, at, 'any'))) h.bid(base + 4, () => { b.w = u.id; assign(G, u, { type: 'undo', b: b.id, at, lab: 'build' }); }); continue; }
     if (!b.built) {
-      if (lab.build && base + 4 < h.cost && h.reach(spots(G, at, B.cons ? 'wall' : 'any'))) h.bid(base + 4, () => startBuild(G, u, b, B, at));
+      const cost = base + (b.wk && lab.build ? crewCost(h, b) : 4);
+      if (lab.build && cost < h.cost && h.reach(spots(G, at, footing(b.type)))) h.bid(cost, () => startBuild(G, u, b, B, at));
       continue;
     }
     if (b.type === 'trap' && b.sprung && (lab.mechanic || lab.build) && base + 9 < h.cost && h.reach([at])) h.bid(base + 9, () => fetchTo(G, u, b, [['boulder']], { type: 'reload', b: b.id, at, lab: 'mechanic' }));
@@ -114,7 +157,11 @@ const takeB = (G, u, b, j) => { b.w = u.id; assign(G, u, j); };
 function startBuild(G, u, b, B, at) {
   let r = b.type === 'cage' ? gather(G, u, [['fullcage']]) : { miss: 1 };
   if (r.miss) r = gather(G, u, B.need, buildSel(b));
-  if (r.miss) { b.wait = G.tick + 90; b.lack = r.miss[0]; return false; }
+  if (r.miss) {
+    // The other tiles of the same work want the same thing, so nobody needs to ask for each one.
+    for (const o of b.wk ? G.buildings.values() : [b]) if (o === b || (o.wk === b.wk && o.type === b.type && !o.built && !o.w)) { o.wait = G.tick + 90; o.lack = r.miss[0]; }
+    return false;
+  }
   b.lack = null; b.w = u.id;
   assign(G, u, { type: 'build', b: b.id, at, lab: 'build' }, r.got);
   return true;
@@ -183,14 +230,14 @@ export function computeLoose(G) {
   for (const z of S) for (const c in z.cats) if (z.cats[c] && !open[c]) open[c] = z.tiles.some(i => room(G, z, i, c) > 0);
   const binZone = S.some(z => wantsBin(G, z) !== undefined);
   for (const it of G.items.values()) {
-    if (G.loose.length > 500) break;
     if (!free(it) || !G.seen[it.i]) continue;
     if (it.mark === 'dump') { if (dump.length) G.loose.push(it.id); continue; }
     if (it.mole) { if (coffins) G.loose.push(it.id); continue; }
     const cat = ITEMS[it.t].cat, zi = G.zAt[it.i], z = zi && S.find(q => q.id === zi);
     if (it.t === 'bin' && binZone && !(z && wantsBinHere(z))) { G.loose.push(it.id); continue; }
     if (!open[cat] || (z && accepts(z, it))) continue;
-    G.loose.push(it.id);
+    // A field of loose stone does not hide the food from the haulers.
+    if (URGENT[cat] || G.loose.length < 500) G.loose.push(it.id);
   }
 }
 const wantsBinHere = z => Object.keys(z.cats).some(c => z.cats[c] && BINNED.has(c));
@@ -306,7 +353,7 @@ function seekSpare(h, lab) {
     const prey = near(G, u, G.units.filter(p => !p.gone && !p.tamed && (UNITS[p.k].prey || p.k === 'boar') && G.seen[p.i] && dist(u.i, p.i) < 50 && allowed(G, u, p.i)), p => p.i);
     if (prey) { h.bid(80, () => { assign(G, u, { type: 'hunt', who: prey.id, at: prey.i, lab: 'hunt', end: G.tick + 600 }); }); return; }
   }
-  if (lab.fish && G.shore.length && rnd(R) < .3 && countFood(G) < folk(G).length * 9 + 20) { const s = shoreFor(G, u, true); if (s >= 0) h.bid(90, () => { assign(G, u, { type: 'fish', at: s, lab: 'fish' }); }); }
+  if (lab.fish && G.shore.length && rnd(R) < .3 && countFood(G) < hungry(G)) { const s = shoreFor(G, u, true); if (s >= 0) h.bid(90, () => { assign(G, u, { type: 'fish', at: s, lab: 'fish' }); }); }
 }
 const pondLow = (G, i) => { let k = i; while (k >= L && G.tile[k] === T.AIR) k -= L; return k !== i && G.water[k] < 4 && G.walk[k] !== 0; };
 export function shoreFor(G, u, fishing) {
@@ -373,7 +420,7 @@ export const consume = (G, it, i) => { if (it.part) delItem(G, it); else takeOne
 const ON_WHO = new Set(['tend', 'feed', 'slaughter', 'milk', 'shear', 'pasture', 'drill']);
 function goals(G, u, j, b) {
   if (j.type === 'desig') return spots(G, j.at, j.k);
-  if (j.type === 'build') return spots(G, j.at, BUILD[b.type].cons ? 'wall' : 'any');
+  if (j.type === 'build') return spots(G, j.at, footing(b.type));
   if (['undo', 'pull', 'crank', 'tame'].includes(j.type)) return spots(G, j.at, 'any');
   if (ON_WHO.has(j.type)) {
     const p = G.unitById.get(j.who);
@@ -593,7 +640,7 @@ function fireEngine(G, u, j, b) {
   const its = carried(G, u), at = mid(b), bolt = b.type === 'ballista', s = skill(u, 'siege');
   b.w = 0;
   jobDone(u);
-  const f = G.foes.filter(q => !q.gone && Z(q.i) === Z(at) && dist(q.i, at) > (bolt ? 1 : 6) && dist(q.i, at) < 45 && (bolt ? sees(G, at, q.i) : true)).sort((p, q) => dist(p.i, at) - dist(q.i, at))[0];
+  const f = G.foes.filter(q => !q.gone && range(q.i, at) > (bolt ? 1 : 6) && range(q.i, at) < 45 && (bolt || Z(q.i) !== Z(at) ? sees(G, at, q.i) : true)).sort((p, q) => dist(p.i, at) - dist(q.i, at))[0];
   if (!f || !its.length) { its.forEach(it => moveItem(G, it, at)); b.wait = G.tick + 20; return; }
   const m = its[0].m;
   its.forEach(it => delItem(G, it));

@@ -1,9 +1,10 @@
 // Cave-ins. Any block of the world cut loose from its surroundings falls.
 import { T, F, L, N, W, H, MATS } from '../data.js';
 import { X, Y, near4 } from './path.js';
-import { setTile, say, fx, addItem, sound, itemsOn, delItem } from './core.js';
+import { setTile, say, fx, addItem, sound, itemsOn, delItem, sky } from './core.js';
+import { removeBuilding } from './build.js';
 const solid = t => t !== T.AIR;
-const carries = t => t === T.WALL || t === T.STAIR || t === T.BUILT;
+const carries = t => t === T.WALL || t === T.STAIR || t === T.FORT;
 const LIMIT = 1400;
 
 function linked(G, i, f) {
@@ -16,7 +17,7 @@ const anchored = i => i < L || X(i) === 0 || Y(i) === 0 || X(i) === W - 1 || Y(i
 // Call after tile i stops holding things up. hurt(G, unit, force) is passed in to avoid an import loop.
 export function settle(G, i, crush) {
   const starts = near4(i);
-  if (i + L < N) starts.push(i + L);
+  if (i + L < N) starts.push(i + L, ...near4(i + L)); // the top of a wall may be gone already, with a floor still beside it
   const ok = new Set();
   let fell = 0;
   for (const s of starts) {
@@ -36,7 +37,8 @@ export function settle(G, i, crush) {
 function collapse(G, set, crush) {
   const L0 = [...set].sort((a, b) => a - b);
   for (const c of L0) {
-    const t = G.tile[c], m = G.mat[c], wall = t === T.WALL;
+    const t = G.tile[c], m = G.mat[c], wall = t === T.WALL, cap = G.flag[c] & F.CAP, b = G.bAt[c] && G.buildings.get(G.bAt[c]);
+    if (b) removeBuilding(G, b, true);
     setTile(G, c, T.AIR);
     let to = c;
     while (to >= L && G.tile[to] === T.AIR) to -= L;
@@ -45,8 +47,9 @@ function collapse(G, set, crush) {
     if (wall && c - to >= L && G.tile[to] !== T.WALL && G.tile[to] !== T.EMBER) {
       for (const it of itemsOn(G, to)) if (it.t !== 'relic') delItem(G, it);
       setTile(G, to, T.WALL, m);
-    } else if (MATS[m].k === 'stone') addItem(G, 'boulder', m, to);
+    } else if (MATS[m].k === 'stone' && !cap) addItem(G, 'boulder', m, to);
     G.flag[c] &= ~F.BUILT;
+    sky(G, c);
   }
   G.compDirty = true;
   return L0.length;

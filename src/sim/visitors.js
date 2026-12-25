@@ -2,7 +2,7 @@
 import { M, MATS, ITEMS, UNITS, FOLK, LABORS, TPD, itemValue, CATS } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { dist } from './path.js';
-import { comps, say, addItem, delItem, folk, chronicle, year, free, zonesOf, release, worldYear, inZone } from './core.js';
+import { comps, meeting, say, addItem, delItem, folk, chronicle, year, free, zonesOf, release, worldYear, inZone } from './core.js';
 import { addUnit, addFolk, think, train, skill, an, first, bond } from './units.js';
 import { go } from './jobs.js';
 import { builts } from './match.js';
@@ -230,7 +230,7 @@ export function missions(G) {
 }
 function strength(G, u) { const w = G.items.get(u.eq.weapon); let s = 4 + skill(u, 'fight') + (w ? (MATS[w.m].edge || .6) * 3 + skill(u, ITEMS[w.t].skill) : 0); for (const k of ['mail', 'helm', 'shield', 'plate']) if (u.eq[k]) s += 2; return s; }
 function comeHome(G, m) {
-  const R = G.rng, w = G.world, s = w.sites[m.site], foe = PEOPLES[w.civs[s.civ].p].foe && s.pop > 0, e = Math.max(edge(G), G.start), sq = G.squads.find(q => q.id === m.squad), name = sq ? sq.n : 'The party';
+  const R = G.rng, w = G.world, s = w.sites[m.site], foe = PEOPLES[w.civs[s.civ].p].foe && s.pop > 0, e = Math.max(edge(G), meeting(G)), sq = G.squads.find(q => q.id === m.squad), name = sq ? sq.n : 'The party';
   const ours = m.men.reduce((a, u) => a + strength(G, u), 0), theirs = foe ? 10 + s.pop * .35 : 6 + rnd(R) * 12, win = ours * (.6 + rnd(R) * .8) > theirs * (m.k === 'scout' ? .3 : 1);
   const lost = [];
   for (const u of m.men) {

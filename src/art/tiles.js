@@ -10,6 +10,7 @@ const GROUND = {
   smooth(r, c, v, d, l) { r(0, 0, 16, 1, l); r(0, 0, 1, 16, l); r(15, 0, 1, 16, d); r(0, 15, 16, 1, d); r(3 + v, 6, 3, 1, shade(c, .06)); },
   paved(r, c, v, d, l) { for (let y = 0; y < 16; y += 4) for (let x = (y / 4) % 2 ? -4 : 0; x < 16; x += 8) { r(x, y, 8, 4, (x + y + v) % 3 ? c : shade(c, .07)); r(x, y + 3, 8, 1, d); r(x + 7, y, 1, 4, d); r(x, y, 7, 1, l); } },
   planks(r, c, v, d, l) { for (let y = 0; y < 16; y += 4) { r(0, y, 16, 4, (y / 4 + v) % 2 ? c : shade(c, -.07)); r(0, y + 3, 16, 1, d); r((y * 3 + v * 2) % 14, y, 1, 3, d); r((y * 5 + v) % 12, y + 1, 3, 1, l); } },
+  tiles(r, c, v, d, l) { const k = shade(c, -.42); for (let y = 0; y < 16; y += 4) for (let x = (y / 4) % 2 ? -3 : 0; x < 16; x += 5) { r(x, y, 5, 4, (x + y + v) % 4 ? c : shade(c, .09)); r(x, y, 4, 1, l); r(x + 4, y, 1, 3, d); r(x, y + 3, 5, 1, k); r(x + 1, y + 2, 3, 1, d); } },
   snow(r, c, v) { speck(r, v, 12, ['#ffffff', '#c4d4e4']); r(3 + v, 8, 4, 1, '#ffffff'); r(8, 3 + v, 5, 1, '#ccdae8'); },
   ice(r, c, v) { r(2 + v, 3, 5, 1, '#e8f8ff'); r(3 + v, 4, 1, 3, '#e8f8ff'); r(8, 10, 6, 1, '#94c4e0'); },
   rock(r, c, v, d, l) { speck(r, v, 18, [d, l]); r(2 + v, 4 + v % 3, 3, 1, d); r(9, 12 - v % 4, 4, 1, d); if (v % 3 === 0) { r(5, 9, 2, 2, shade(c, .07)); r(5, 11, 2, 1, d); } },
@@ -35,6 +36,19 @@ export const wall = (c, v, mask, kind, ore, gem) => sprite(`w${c}${v}${mask}${ki
   if (mask & 64 && !(mask & 12)) r(0, 14, 2, 2, rim);
   if (ore) for (const [x, y] of ORES) { r(x, y, 2, 2, ore); r(x, y, 1, 1, shade(ore, .5)); r(x + 1, y + 1, 1, 1, shade(ore, -.3)); if (gem) r(x + 1, y - 1, 1, 1, '#ffffff'); }
   if (kind === 'engraved') { const g = shade(c, .4); r(3, 8, 10, 1, g); r(3, 13, 10, 1, g); r(4 + v % 3, 9, 2, 4, g); r(9, 10, 3, 2, g); r(8, 9, 1, 1, g); }
+});
+// A parapet with notches. run: which neighbours carry it on (N1 E2 S4 W8).
+export const parapet = (c, run) => sprite(`bt${c}${run}`, r => {
+  const t = shade(c, .2), f = shade(c, -.16), d = shade(c, -.5), low = shade(c, -.3), tooth = (x, y, w, h) => { r(x, y, w, h, t); r(x, y, w, 1, shade(c, .42)); r(x + w - 1, y, 1, h, f); r(x, y + h, w, 2, d); };
+  r(0, 0, 16, 16, shade(c, -.38)); r(0, 0, 16, 1, low); r(0, 0, 1, 16, low);
+  const ns = run & 5, ew = run & 10;
+  if (ns && !ew) { r(3, 0, 10, 16, low); tooth(3, 0, 10, 4); tooth(3, 8, 10, 4); return; }
+  if (ew && !ns) { r(0, 3, 16, 10, low); tooth(0, 3, 5, 8); tooth(8, 3, 5, 8); return; }
+  r(2, 2, 12, 12, low); tooth(2, 2, 12, 10);
+});
+export const slitMark = south => sprite(`sl${south}`, r => {
+  if (south) { r(6, 7, 4, 8, 'rgba(0,0,0,.35)'); r(7, 7, 2, 8, '#120c10'); r(5, 10, 6, 1, '#120c10'); return; }
+  r(6, 6, 4, 4, '#120c10'); r(7, 3, 2, 10, '#120c10');
 });
 export const shadow = m => sprite(`sh${m}`, r => {
   if (m & 1) { r(0, 0, 16, 2, 'rgba(0,0,0,.34)'); r(0, 2, 16, 2, 'rgba(0,0,0,.2)'); r(0, 4, 16, 1, 'rgba(0,0,0,.1)'); }

@@ -23,6 +23,7 @@ import { helpWatch, allyTick } from './bell.js';
 import { riddleDay, riddleTick } from './riddle.js';
 import { lordDay, siegeWatch } from './warlord.js';
 import { tapestryWatch } from './tapestry.js';
+import { worksTick } from './works.js';
 import { GOODS } from './embark.js';
 import { stepYear, refName, plain } from '../world/history.js';
 import { useWorld } from '../world/dims.js';
@@ -89,7 +90,7 @@ export function tick(G) {
   const t = ++G.tick;
   fluidTick(G);
   machines(G);
-  if (t % 20 === 0) { computeLoose(G); if (G.shoreDirty) shores(G); }
+  if (t % 20 === 0) { computeLoose(G); if (G.shoreDirty) shores(G); if (G.works.length) worksTick(G); }
   if (t % 10 === 0) { Life.farmTick(G); if (G.deepAt) { const i = G.deepAt; G.deepAt = 0; Foe.heart(G, i); } }
   if (G.fx.length && t % 4 === 0) G.fx = G.fx.filter(f => t - f.t < f.life);
   if (G.shots.length && t % 4 === 0) G.shots = G.shots.filter(s => t - s.t < s.n);

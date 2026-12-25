@@ -1,6 +1,6 @@
 // The heads-up display: status bar, level buttons, main menu, and the panel for the tool in use.
 import { BUILD, ZONES, CHANNELS, CATS, BASE, D, MATS } from '../data.js';
-import { designate, addZone, shrink, DEFAULT_CATS } from '../sim/zones.js';
+import { designate, rect, addZone, shrink, DEFAULT_CATS } from '../sim/zones.js';
 import { canPlace, placeBuilding, sizeOfB } from '../sim/build.js';
 import { folk, dateStr, hour, season, ofType } from '../sim/core.js';
 import { countFood, countDrink } from '../sim/match.js';
@@ -10,6 +10,8 @@ import { $, esc, btn, on, sheet, picCard, toast, hideSheet, closeSheet } from '.
 import { app, V, num } from './state.js';
 import { pic, paintAll } from './icons.js';
 import { ic } from './glyphs.js';
+import { planList, planPanel, planDrag, planDrop, runRow, layRun, RUNS } from './plans.js';
+import { leaveOut } from '../sim/works.js';
 import { drawSky, drawCore, coreTouch, coreSize } from './gauge.js';
 import { wearSeason, acorn, face } from './skin.js';
 
@@ -83,6 +85,7 @@ const PRESET = {
 const catsOf = p => Object.fromEntries(Object.keys(CATS).map(c => [c, PRESET[p][1](c) ? 1 : 0]));
 export const isDesig = t => t && t.k === 'desig';
 function toolPanel(t) {
+  if (t.k === 'plan') return planPanel(t, matWord);
   const done = btn('Done', 'tdone', { cls: 'pri' });
   if (t.k === 'desig') {
     return `<p class="hint"><b>${TOOLS.find(q => q[0] === t.t)[1]}</b> ${HINT[t.t]}</p><div class="row scroll kit">${TOOLS.map(([k, n, s]) => btn(signOf(s) + n, 'tpick', { k, cls: k === t.t ? 'on' : '' })).join('')}</div>
@@ -92,7 +95,7 @@ function toolPanel(t) {
     const B = BUILD[t.type], need = B.need.map(n => needWord(n)).join(', ');
     const ch = CH.has(t.type) ? `<div class="row scroll">${CHANNELS.map((c, k) => btn('', 'tchan', { k, cls: `sw ${t.ch === k ? 'on' : ''}`, aria: `Channel ${k + 1}`, c })).join('')}</div>` : '';
     const mat = B.need.some(n => n[0] === 'any' || n[0] === 'rock') ? btn(matWord(t.mat), 'tmat') : '';
-    return `<p class="hint"><b>${esc(B.n)}</b> ${esc(B.d)} Needs ${need}.</p>${ch}<div class="row gap">${btn(`${ic('left')} Others`, 'build')}${mat}${B.turn ? btn('Turn', 'tturn') : ''}<span class="grow"></span>${done}</div>`;
+    return `<p class="hint"><b>${esc(B.n)}</b> ${esc(B.d)} Needs ${need}.</p>${ch}<div class="row gap">${btn(`${ic('left')} Others`, 'build')}${mat}${B.turn ? btn('Turn', 'tturn') : ''}${runRow(t)}<span class="grow"></span>${done}</div>`;
   }
   if (t.k === 'zone') {
     const Z = ZONES[t.type], pre = t.type === 'stock' && !t.fixed ? `<div class="row scroll">${Object.entries(PRESET).map(([k, p]) => btn(p[0], 'tpre', { k, cls: t.pre === k ? 'on' : '' })).join('')}</div>` : '';
@@ -103,8 +106,8 @@ function toolPanel(t) {
 }
 const WORDS = { any: 'any stone, block or log', rock: 'stone or blocks', metal: 'a metal bar', boltthrower: 'ballista parts', stonethrower: 'catapult parts', gear: 'a cogset', log: 'a log', cage: 'a cage', quern: 'a quern', weapon: 'a weapon', boulder: 'a boulder' };
 export const needWord = n => WORDS[n[0]] || an(n[0]);
-const matWord = m => { if (!m) return 'Any material'; return m[0].toUpperCase() + m.slice(1); };
-const CH = new Set(['gate', 'lever', 'plate', 'drawbridge', 'spikes', 'stop', 'cog']);
+const matWord = m => { if (m === 'blocks') return 'Blocks only'; if (m === 'stone') return 'Any stone'; if (!m) return 'Any material'; return m[0].toUpperCase() + m.slice(1); };
+const CH = new Set(['gate', 'portcullis', 'banner', 'lever', 'plate', 'drawbridge', 'spikes', 'stop', 'cog']);
 export function drawDock() {
   const d = $('#dock');
   if (!d) return;
@@ -125,6 +128,7 @@ app.setTool = setTool;
 
 // ---------- applying a tool to the map ----------
 export function previewRect(t, a, b) { // a and b are {x, y}
+  if (t.k === 'plan') { planDrag(t, a, b); return null; }
   if (t.k !== 'build') return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
   const [w, h] = sizeOfB(t.type, t.turn);
   if (w * h > 1) { const x = b.x - (w >> 1), y = b.y - (h >> 1); return { x0: x, y0: y, x1: x + w - 1, y1: y + h - 1, bad: !canPlace(app.G, t.type, x, y, V.z, t.turn).tiles }; }
@@ -132,16 +136,23 @@ export function previewRect(t, a, b) { // a and b are {x, y}
   return { x0: a.x, y0: a.y, x1: b.x, y1: b.y, bad: one && !canPlace(app.G, t.type, b.x, b.y, V.z, t.turn).tiles };
 }
 export function applyTool(t, a, b) {
+  if (t.k === 'plan') { planDrop(t, a, b); return; }
   const G = app.G, r = previewRect(t, a, b);
   if (t.k === 'aim') { t.fn(b.x, b.y, V.z); return; }
   if (t.k === 'desig') {
-    const n = designate(G, t.t, r, V.z, t.depth, t.prio);
+    const n = designate(G, t.t, r, V.z, t.depth, t.prio) + (t.t === 'cancel' || t.t === 'unmake' ? skip(G, r, t.t === 'unmake') : 0);
     if (!n) toast(NONE[t.t] || 'Nothing here to mark.');
     return;
   }
   if (t.k === 'erase') { if (!shrink(G, r, V.z)) toast('No area here.'); return; }
   if (t.k === 'zone') { paintZone(G, t, r); return; }
   raise(G, t, r);
+}
+// A tile that the player rubs out, or takes down, is no longer part of any plan.
+function skip(G, r, standing) {
+  let n = 0;
+  if (G.works.length) for (const i of rect(r.x0, r.y0, r.x1, r.y1, V.z)) n += leaveOut(G, i, standing);
+  return n;
 }
 const NONE = { dig: 'There is no rock here to dig.', chop: 'No trees here.', pick: 'No wild plants here.', smooth: 'Only bare stone can be smoothed.', unmake: 'Nothing built here.', cancel: 'No marks here.', dump: 'No goods here.', forbid: 'No goods here.', claim: 'No goods here.', melt: 'No metal goods here.' };
 const NOZONE = { farm: 'Farms need soil or mud, clear of other areas.', pond: 'A pond needs a dug pit. Look at the level above the hole.' };
@@ -160,6 +171,7 @@ function raise(G, t, r) {
     lackOf(G, B);
     return;
   }
+  if (RUNS.has(t.type) && (t.high > 1 || t.ring)) { layRun(G, t, r); return; }
   let n = 0, why = '';
   const x0 = Math.min(r.x0, r.x1), y0 = Math.min(r.y0, r.y1), x1 = Math.max(r.x0, r.x1), y1 = Math.max(r.y0, r.y1);
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
@@ -174,11 +186,15 @@ function lackOf(G, B) { // warn when a needed part is not in store
   if (m) toast(`Placed. It waits for ${needWord(m)}, and there is none in store.`, 1);
 }
 // ---------- menus ----------
-const GROUPS = ['Workshops', 'Furniture', 'Structures', 'Defence', 'Machines', 'Farm'];
+const GROUPS = ['Plans', 'Workshops', 'Furniture', 'Structures', 'Castle', 'Defence', 'Machines', 'Farm'];
 let grp = 'Workshops';
 function buildMenu() {
-  const list = () => Object.entries(BUILD).filter(([, b]) => b.grp === grp).map(([k, b]) => btn(`${pic(`b:${k}`)}<span class="grow"><b>${esc(b.n)}</b><small>${esc(b.d)}</small></span>`, 'place', { k, cls: 'li' })).join('');
-  sheet('Build', list, { tall: 1, tabs: GROUPS.map(g => btn(g, 'bgrp', { k: g, cls: g === grp ? 'on' : '' })).join('') });
+  const list = () => (grp === 'Plans' ? planList() : partsOf(grp));
+  sheet('Build', list, { tall: 1, live: grp === 'Plans', tabs: GROUPS.map(g => btn(g, 'bgrp', { k: g, cls: g === grp ? 'on' : '' })).join('') });
+}
+const ALSO = { Castle: ['wall', 'floor', 'stair', 'support'] }; // a few parts are listed twice
+function partsOf(g) {
+  return Object.entries(BUILD).filter(([k, b]) => b.grp === g || (ALSO[g] || []).includes(k)).map(([k, b]) => btn(`${pic(`b:${k}`)}<span class="grow"><b>${esc(b.n)}</b><small>${esc(b.d)}</small></span>`, 'place', { k, cls: 'li' })).join('');
 }
 const AREA = { stock: 'i:bin:#a87c48', farm: 'p:crop2:#e0c060', hall: 'b:table', hospital: 'i:splint:#d8c8a0', tavern: 'i:mug:#c0a070', temple: 'b:altar', library: 'b:bookcase', barracks: 'b:dummy', range: 'b:target', pasture: 'p:bush', pond: 'i:bucket:#a87c48', dump: 'i:bone', jail: 'i:cage:#a0a0ac', fishing: 'i:fish:#80a8c0', tomb: 'b:coffin', museum: 'b:pedestal', guild: 'i:idol:#d8a840', burrow: 'b:door' };
 function areaMenu() {
@@ -187,7 +203,7 @@ function areaMenu() {
 function matMenu() {
   const G = app.G, seen = {};
   for (const t of ['boulder', 'block', 'log']) for (const it of ofType(G, t)) if (!it.res) { const n = MATS[it.m].n; seen[n] = (seen[n] || 0) + 1; }
-  const opts = [['', 'Any'], ['wood', 'Any wood'], ['stone', 'Any stone'], ...Object.entries(seen).sort((a, b) => b[1] - a[1]).map(([n, c]) => [n, `${n} (${c})`])];
+  const opts = [['', 'Any'], ['wood', 'Any wood'], ['stone', 'Any stone'], ['blocks', 'Blocks only'], ...Object.entries(seen).sort((a, b) => b[1] - a[1]).map(([n, c]) => [n, `${n} (${c})`])];
   sheet('Build it from', () => `<div class="chips">${opts.map(([k, n]) => btn(esc(n), 'setmat', { k, cls: (V.tool && V.tool.mat || '') === k ? 'on' : '' })).join('')}</div>`);
 }
 const place = k => setTool({ k: 'build', type: k, turn: 0, mat: null, ch: 0 });
@@ -195,7 +211,7 @@ const desig = t => setTool({ k: 'desig', t, depth: 1, prio: 0 });
 const edit = fn => () => { if (V.tool) { fn(V.tool); drawDock(); } };
 on({
   dig: () => desig('dig'), build: () => { if (V.tool) setTool(null); buildMenu(); }, areas: () => { if (V.tool) setTool(null); areaMenu(); },
-  bgrp: d => { grp = d.k; buildMenu(); }, place: d => place(d.k),
+  plans: () => { if (V.tool) setTool(null); grp = 'Plans'; buildMenu(); }, bgrp: d => { grp = d.k; buildMenu(); }, place: d => place(d.k),
   area: d => setTool({ k: 'zone', type: d.k, pre: 'mixed', into: 0 }), erase: () => setTool({ k: 'erase' }),
   tpick: d => { V.tool.t = d.k; if (!['stair', 'dig', 'pit'].includes(d.k)) V.tool.depth = 1; const s = $('#tool .scroll').scrollLeft; drawDock(); $('#tool .scroll').scrollLeft = s; },
   tdepth: d => { V.tool.depth = Math.max(1, Math.min(20, V.tool.depth + +d.k)); drawDock(); },

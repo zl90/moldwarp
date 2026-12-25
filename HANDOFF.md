@@ -17,6 +17,14 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - Drawing code must never use `G.rng`, because the same save must always continue in the same way.
 - Put handlers for special jobs into `SPECIAL` from `src/sim/core.js`. The simulation modules import each other, so a handler table elsewhere can load too late.
 - `sceneOf` in `src/sim/tapestry.js` chooses a picture from the words of an event. When you add a kind of event, add a rule there and a picture in `src/art/panels.js`.
+- `src/sim/plans.js` draws whole buildings, one grid for each storey. `src/sim/works.js` turns a plan into a great work, `G.works`, and hands it to the builders one stage at a time.
+- The cells of a work are `[tile, part, stage, left out]`. The first stage cuts away higher ground, and the last stage holds the furniture.
+- A built wall gets a floor on its top (`F.CAP`). The floor goes when the wall goes. A battlement gets none.
+- `sky` in `src/sim/core.js` decides which tiles lie under a roof. Call it when you change a tile above the ground.
+- Builders work on walls from a ladder: `footing` and `spots` in `src/sim/jobs.js` say where they can stand.
+- A plan claims the ground outside each of its doors, so that no later plan shuts somebody in.
+- `crewCost` in `src/sim/jobs.js` limits the share of folk that a work takes. Without the limit, a castle starves its burrow.
+- `G.start` never changes, because the riddle counts its steps from there. For a place that folk can reach, use `meeting(G)`.
 - When you add a file under `src/`, add it to the list in `sw.js`. A test compares the list with the folder.
 - Never write a nested ternary. ESLint rejects it.
 
@@ -24,6 +32,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
 - `test/tales.test.js` covers the five stories. `tell(G)` in `test/tell.js` starts all of them at once for the browser checks.
+- `test/castle.test.js` covers the plans, the works and fighting from walls. `setDown` and `rush` in `test/tell.js` raise a building at once.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
@@ -33,6 +42,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 
 - Nobody has tested the game on iOS.
 - The scripted player tests balance for about three game years.
+- A floor or a roof reaches only a few tiles from its wall or pillar, so wide halls need pillars above the ground too.
 
 ## How the interface looks
 

@@ -11,8 +11,8 @@ export function calcWalk(G, i) {
     if (b.type === 'hatch') return b.locked ? 2 : 1;
     if (b.type === 'drawbridge') return bridgeWalk(b, i);
     if (b.type === 'door' && b.locked) return 2;
-    if (b.type === 'gate' && !b.open) return 0;
-    if (b.type === 'well') return 0;
+    if ((b.type === 'gate' || b.type === 'portcullis') && !b.open) return 0;
+    if (b.type === 'well' || b.type === 'pane') return 0;
   }
   if (t !== T.FLOOR && t !== T.RAMP && t !== T.STAIR && t !== T.SHRUB) return 0;
   return G.water[i] >= 5 || G.mag[i] ? 0 : 1;
@@ -129,17 +129,27 @@ export function near4(i) {
   for (let k = 0; k < 4; k++) { const a = x + DX[k], b = y + DY[k]; if (a >= 0 && b >= 0 && a < W && b < H) o.push(i + DX[k] + DY[k] * W); }
   return o;
 }
-// Straight line of sight on one level. Walls and shut doors block it.
+// How far a shot flies. Height counts for less than it does on foot.
+export const range = (a, b) => Math.max(Math.abs(X(a) - X(b)), Math.abs(Y(a) - Y(b))) + Math.abs(Z(a) - Z(b));
+function blocks(G, i) {
+  const t = G.tile[i];
+  if (t === T.WALL || t === T.TREE || t === T.FUNGUS || G.walk[i] === 2) return true;
+  const o = G.bAt[i] ? G.buildings.get(G.bAt[i]) : null;
+  return !!(o && o.built && (o.type === 'pane' || (o.type === 'gate' && !o.open)));
+}
+// Straight line of sight. Walls, shut doors and glass block it, and battlements and arrow slits do not.
+// Between levels the line leaves the higher end flat and comes down through open air.
 export function sees(G, a, b) {
-  if (Z(a) !== Z(b)) return false;
-  let x = X(a), y = Y(a);
-  const x1 = X(b), y1 = Y(b), z = Z(a), n = Math.max(Math.abs(x1 - x), Math.abs(y1 - y)), sx = (x1 - x) / (n || 1), sy = (y1 - y) / (n || 1);
-  for (let k = 1; k < n; k++) {
+  if (Z(a) < Z(b)) return sees(G, b, a);
+  let x = X(a), y = Y(a), z = Z(a);
+  const x1 = X(b), y1 = Y(b), drop = z - Z(b), low = Z(b), n = Math.max(Math.abs(x1 - x), Math.abs(y1 - y)), sx = (x1 - x) / (n || 1), sy = (y1 - y) / (n || 1);
+  if (drop > 6 || (drop && !n)) return false;
+  for (let k = 1; k <= n; k++) {
     x += sx; y += sy;
-    const i = at(Math.round(x), Math.round(y), z), t = G.tile[i];
-    if (t === T.WALL || t === T.TREE || t === T.FUNGUS || G.walk[i] === 2) return false;
-    const o = G.bAt[i] ? G.buildings.get(G.bAt[i]) : null;
-    if (o && o.built && (o.type === 'gate' && !o.open)) return false;
+    const last = k === n, to = last ? low : low + Math.max(1, Math.ceil(drop * (1 - k / n))), c = Math.round(x) + Math.round(y) * W;
+    if (!drop) { if (!last && blocks(G, c + z * L)) return false; continue; }
+    if (blocks(G, c + z * L)) return false;
+    while (z > to) { if (G.tile[c + z * L] !== T.AIR || G.walk[c + z * L]) return false; z--; if (!last && blocks(G, c + z * L)) return false; }
   }
   return true;
 }

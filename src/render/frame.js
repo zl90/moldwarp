@@ -8,6 +8,7 @@ import { itemArt } from '../art/things.js';
 import { canvas, shade } from '../art/paint.js';
 import { hash2 } from '../rng.js';
 import { cellKey, paintCell, itemColour } from './cell.js';
+import { doneAt } from '../sim/works.js';
 import { glyph } from './glyph.js';
 
 // The land lives in a wrap-around buffer a little larger than the screen, so panning repaints only new tiles.
@@ -88,6 +89,17 @@ function asciiUnit(ctx, G, V, { u, X, Y }, now, blink) {
   ctx.fillRect(X, Y, ts, ts);
   ctx.drawImage(glyph(g, hurt ? '#ff4040' : c, ts), X, Y);
 }
+// A creature on a lower level is darker, like the ground that it stands on.
+const dims = new WeakMap();
+function dimmed(img) {
+  let c = dims.get(img);
+  if (c) return c;
+  c = canvas(img.width, img.height);
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = .4; x.fillStyle = '#0c1222'; x.fillRect(0, 0, c.width, c.height);
+  dims.set(img, c);
+  return c;
+}
 function spriteUnit(ctx, G, V, { u, X, Y, ux, uy, p, low }, now) {
   const { ts } = V, two = TWO_LEGS.has(u.k), k = (SCALE[u.k] || 1) * (u.peo === 'badger' ? 1.15 : 1) * (u.child && !two ? .65 : 1), w = ts * (two ? 1.25 : 1.35) * k, h = ts * (two ? 1.5 : 1.35) * k;
   let dy = 0;
@@ -98,10 +110,9 @@ function spriteUnit(ctx, G, V, { u, X, Y, ux, uy, p, low }, now) {
   const deep = G.water[u.i] > 3;
   ctx.fillStyle = 'rgba(0,0,0,.28)';
   if (u.k !== 'ghost' && !deep) { ctx.beginPath(); ctx.ellipse(X + ts / 2, Y + ts * .93, w * .33, ts * .09, 0, 0, 7); ctx.fill(); }
-  const img = two ? folkSprite(lookOf(G, u), u.flip) : beastSprite(u, u.flip), out = (u.out > G.tick || u.prone > G.tick) && !u.asleep;
+  const art = two ? folkSprite(lookOf(G, u), u.flip) : beastSprite(u, u.flip), img = low ? dimmed(art) : art, out = (u.out > G.tick || u.prone > G.tick) && !u.asleep;
   if (out) { ctx.save(); ctx.translate(X + ts / 2, Y + ts * .7); ctx.rotate(u.flip ? -1.45 : 1.45); ctx.drawImage(img, -w / 2, -h * .6, w, h); ctx.restore(); } else if (deep) ctx.drawImage(img, 0, 0, img.width, img.height * .6, X + ts / 2 - w / 2, Y + ts * .95 - h * .6, w, h * .6); else ctx.drawImage(img, X + ts / 2 - w / 2, Y + ts - h + dy, w, h);
   if (u.carry.length) { const it = G.items.get(u.carry[u.carry.length - 1]); if (it) ctx.drawImage(itemArt(it.t, itemColour(it), '#f0b050'), X + ts * .2, Y - ts * .5 + dy, ts * .62, ts * .62); }
-  if (low) { ctx.globalAlpha = .3; ctx.fillStyle = '#0c1222'; ctx.fillRect(X, Y, ts, ts); ctx.globalAlpha = 1; }
 }
 function marks(ctx, G, V, u, X, Y, blink) {
   const { ts } = V, over = Y - ts * (V.ascii ? .1 : .42), hp = health(u), foe = hostile(u);
@@ -121,7 +132,7 @@ function drawFx(ctx, G, V, now, px, py) {
   }
   ctx.globalAlpha = 1;
   for (const s of G.shots) {
-    if (((s.a / L) | 0) !== z) continue;
+    if (((s.a / L) | 0) !== z && ((s.b / L) | 0) !== z) continue;
     const p = Math.min(1, (G.tick + (V.frac || 0) - s.t) / s.n), ax = s.a % W, ay = ((s.a / W) | 0) % H, bx = s.b % W, by = ((s.b / W) | 0) % H;
     const X = px(ax + (bx - ax) * p) + ts / 2, Y = py(ay + (by - ay) * p) + ts / 2;
     ctx.save(); ctx.translate(X, Y); ctx.rotate(Math.atan2(by - ay, bx - ax)); ctx.drawImage(glyph(s.ch, '#f0e8d0', ts), -ts / 2, -ts / 2); ctx.restore();
@@ -181,6 +192,34 @@ function drawTool(ctx, G, V, now, px, py) {
   }
   if (V.mark && now < V.mark.t && ((V.mark.i / L) | 0) === V.z) { const s = ts * (1 + ((V.mark.t - now) % 600) / 600), X = px(V.mark.i % W) + ts / 2, Y = py(((V.mark.i / W) | 0) % H) + ts / 2; ctx.strokeStyle = '#ffe080'; ctx.lineWidth = 2; ctx.strokeRect(X - s / 2, Y - s / 2, s, s); }
 }
+// The parts of a great work that are still to come, or of a plan that the player holds over the map.
+const GHOST = { wall: ['#e0c89c', '▓'], support: ['#e0c89c', 'I'], slit: ['#e0c89c', '¦'], battlement: ['#e0c89c', 'Π'], stair: ['#60e0ff', 'X'], ramp: ['#c8b090', '▲'], floor: ['#c8b090', '·'], roof: ['#e88868', '≈'], open: ['#90c878', '·'], yard: ['#90c878', ' '] };
+function ghosts(ctx, V, px, py, list, bad) {
+  const { ts } = V;
+  for (const [x, y, part] of list) {
+    const X = px(x), Y = py(y);
+    if (X < -ts || Y < -ts || X > V.w || Y > V.h) continue;
+    const [c, g] = GHOST[part] || ['#ffd860', '+'], wrong = bad && bad.has(x + y * W);
+    ctx.fillStyle = wrong ? 'rgba(255,70,70,.55)' : `${c}${part === 'yard' || part === 'open' ? '22' : '4c'}`;
+    ctx.fillRect(X, Y, ts, ts);
+    if (g !== ' ' || wrong) ctx.drawImage(glyph(wrong ? '×' : g, wrong ? '#ffd0c8' : c, ts), X, Y);
+  }
+}
+function drawWorks(ctx, G, V, px, py) {
+  for (const w of G.works) {
+    if (w.done) continue;
+    const [x0, y0, z, a, b, n] = w.size;
+    if (V.z < z - 1 || V.z >= z + n || px(x0) > V.w || py(y0) > V.h || px(x0 + a) < 0 || py(y0 + b) < 0) continue;
+    const l = [];
+    for (const c of w.cells) if (((c[0] / L) | 0) === V.z && !c[3] && !G.bAt[c[0]] && !G.desig.has(c[0]) && c[1] !== 'yard' && c[1] !== 'cut' && !doneAt(G, c)) l.push([c[0] % W, ((c[0] / W) | 0) % H, c[1]]);
+    ghosts(ctx, V, px, py, l);
+  }
+  const p = V.plan;
+  if (!p) return;
+  ghosts(ctx, V, px, py, p.at(V.z), p.bad);
+  ctx.strokeStyle = p.why ? '#ff6060' : '#ffe080'; ctx.lineWidth = Math.max(2, V.ts / 14);
+  ctx.strokeRect(px(p.x0), py(p.y0), p.w * V.ts, p.h * V.ts);
+}
 export function drawMap(ctx, G, V, now) {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#08070b'; ctx.fillRect(0, 0, V.w, V.h);
@@ -190,5 +229,6 @@ export function drawMap(ctx, G, V, now) {
   drawFx(ctx, G, V, now, px, py);
   drawLight(ctx, G, V, now, px, py);
   drawWeather(ctx, G, V, now);
+  drawWorks(ctx, G, V, px, py);
   drawTool(ctx, G, V, now, px, py);
 }

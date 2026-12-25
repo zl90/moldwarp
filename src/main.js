@@ -47,6 +47,7 @@ function zoomTo(css, px, py) { // keep the point under the fingers still
 }
 app.level = d => { V.z = Math.max(0, Math.min(D - 1, V.z + d)); tickHud(true); };
 app.at = at;
+app.zoom = css => zoomTo(css, V.w / 2, V.h * .42);
 app.look = () => { drawDock(); tickHud(true); };
 app.goto = (i, soft) => {
   V.z = (i / L) | 0; V.x = i % W + .5 - V.w / V.ts / 2; V.y = ((i / W) | 0) % H + .5 - V.h / V.ts * (soft ? .3 : .42);
@@ -178,7 +179,7 @@ addEventListener('keydown', e => {
 // ---------- starting, saving, leaving ----------
 function enter(G) {
   app.G = G; app.paused = true; lost = false; bank = 0;
-  V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = null;
+  V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = V.plan = null;
   useWorld(G.world); setLegendWorld(G.world);
   G.onAlert = alert_; G.onSound = Audio.play;
   Setup.clearScreen(); hideSheet(); forget();

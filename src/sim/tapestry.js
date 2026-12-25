@@ -10,7 +10,7 @@ import { plain } from '../world/history.js';
 export const ROOM = 12; // panels on one tapestry
 // Which picture tells an event. The first rule that fits wins.
 const RULES = [
-  [/broke ground/, 'found'], [/three old verses/, 'blade'], [/marched on|who led the/, 'lord'], [/swore an oath|answered the bell/, 'oath'], [/ held the /, 'feast'], [/attacked/, 'raid'], [/heard the Hum|\{a\d+\} home|\{a\d+\} was stolen/, 'relic'], [/\{b\d+\}/, 'beast'], [/were wed/, 'wed'], [/was born/, 'birth'],
+  [/broke ground/, 'found'], [/\} raised /, 'build'], [/three old verses/, 'blade'], [/marched on|who led the/, 'lord'], [/swore an oath|answered the bell/, 'oath'], [/ held the /, 'feast'], [/attacked/, 'raid'], [/heard the Hum|\{a\d+\} home|\{a\d+\} was stolen/, 'relic'], [/\{b\d+\}/, 'beast'], [/were wed/, 'wed'], [/was born/, 'birth'],
   [/stood against|driven off|raided/, 'war'], [/ wrote /, 'book'], [/caverns|heartsilver|unlit/, 'deep'], [/ became /, 'office'], [/brought home|as a child/, 'child'], [/counted|carried on|fell silent/, 'year'],
 ];
 export const sceneOf = t => { const r = RULES.find(q => q[0].test(t)); return r ? r[1] : 'grave'; };

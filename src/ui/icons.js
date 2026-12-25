@@ -4,6 +4,9 @@ import { itemArt, partArt, shopArt, wheelArt, shopColours } from '../art/things.
 import { folkSprite } from '../art/folk.js';
 import { plant } from '../art/tiles.js';
 import { panelArt, panelGlyphs, tapestryArt } from '../art/panels.js';
+import { planModel, plot, workModel } from '../art/model.js';
+import { draft, firstSizes } from '../sim/plans.js';
+import { workOf } from '../sim/works.js';
 import { portrait, unitGlyph, LETTER } from '../render/frame.js';
 import { glyph } from '../render/glyph.js';
 import { app, V } from './state.js';
@@ -20,6 +23,8 @@ function panelOf(a, b) {
 }
 function source(code) {
   const [k, a, b] = code.split(':');
+  if (k === 'k') { const [w, d, f, turn, pave] = (b || '').split(',').map(n => +n || undefined), P = draft(a, b ? { a: w, b: d, f, turn, pave } : firstSizes(a)); return [V.ascii ? plot(P) : planModel(P, code)]; }
+  if (k === 'w') { const w = workOf(app.G, a); return w ? [workModel(app.G, w, V.ascii)] : null; }
   if (k === 'u') { const u = find(+a); if (!u) return null; const [g, c] = unitGlyph(u); return [portrait(app.G, u), g, c]; }
   if (k === 'f') return [folkSprite({ ...PLAIN, sp: a, col: +b || 0 }, false), a[0], FOLK[a].fur[0]];
   if (k === 'v') return [folkSprite({ ...PLAIN, sp: a, hat: 0, vermin: true, lord: 1, mail: true, tool: 'sword' }, false), 'Y', '#ff5a4a'];

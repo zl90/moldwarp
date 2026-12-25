@@ -2,7 +2,7 @@
 import { W, H, L, T, F, FOLK, ITEMS, MATS, M, TPD } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { near8, dist } from './path.js';
-import { SPECIAL, comps, day, say, setTile, addItem, moveItem, folk, chronicle, fx, sound, release, jobDone, refreshWalk, X, Y, Z } from './core.js';
+import { SPECIAL, comps, meeting, day, say, setTile, addItem, moveItem, folk, chronicle, fx, sound, release, jobDone, refreshWalk, X, Y, Z } from './core.js';
 import { an, skill, think, train } from './units.js';
 import { go } from './jobs.js';
 import { wear } from './folk.js';
@@ -29,7 +29,7 @@ const JUNK = ['an old boot, with a family of beetles in it', 'a very ordinary sp
 export const BOON = 1.45;
 
 // ---- laying the trail ----
-const openGround = (G, i) => i >= 0 && G.walk[i] === 1 && G.flag[i] & F.OUTSIDE && G.tile[i] === T.FLOOR && !G.bAt[i] && !G.zAt[i] && G.seen[i] && !G.water[i] && !(G.flag[i] & (F.ICE | F.SOURCE));
+const openGround = (G, i) => i >= 0 && G.walk[i] === 1 && G.flag[i] & F.OUTSIDE && G.tile[i] === T.FLOOR && !G.bAt[i] && !G.zAt[i] && G.seen[i] && !G.water[i] && !(G.flag[i] & (F.ICE | F.SOURCE | F.BUILT | F.CAP));
 const surf = (G, x, y) => (x < 4 || y < 4 || x > W - 5 || y > H - 5 ? -1 : x + y * W + G.surf[x + y * W] * L);
 function lookOfPlace(G, i) {
   let wet = 0, wood = 0;
@@ -50,7 +50,7 @@ function solidRock(G, i) {
 }
 const step = (i, d, n) => i + DIR[d][0] * n + DIR[d][1] * n * W;
 function trail(G) {
-  const R = G.rng, c = comps(G), sx = X(G.start), sy = Y(G.start), home = c[G.start];
+  const R = G.rng, c = comps(G), sx = X(G.start), sy = Y(G.start), home = c[meeting(G)];
   for (let t = 0; t < 900; t++) {
     const stone = surf(G, ri(R, 5, W - 6), ri(R, 5, H - 6)), d = stone < 0 ? 0 : Math.hypot(X(stone) - sx, Y(stone) - sy);
     if (!openGround(G, stone) || c[stone] !== home || d < 14 || d > 46 || near8(stone).filter(j => G.walk[j] === 1).length < 6) continue;

@@ -132,16 +132,17 @@ function look() {
       if (!G.site.traders.length) G.site.traders.push({ civ: G.world.civs.find(c => c.alive).id, d: 5 });
       if (!G.caravan) V.makeCaravan(G);
       for (let k = 0; k < 4000 && !(G.caravan && G.caravan.here); k++) S.tick(G);
-      (await import('./test/tell.js')).tell(G);
+      const T = await import('./test/tell.js');
+      T.tell(G); T.works(G);
       window.moldwarp.enter(G); window.bot = bot;
       return Object.keys(U).length;
     });
     await check('burrow');
     // walk through the menus: press each kind of control once, and look again after each press
-    const LEAVE = ['mretire', 'mquit', 'rejoin', 'delyes', 'mexport', 'import', 'mleave', 'title', 'msave', 'lsave', 'close', 'thelp', 'goto', 'lmap', 'begin'];
+    const LEAVE = ['mretire', 'mquit', 'rejoin', 'delyes', 'mexport', 'import', 'mleave', 'title', 'msave', 'lsave', 'close', 'thelp', 'goto', 'lmap', 'begin', 'wdrop'];
     await p.evaluate(leave => {
       window.trod = new Set();
-      window.sig = e => { const k = e.dataset.k || ''; return `${e.dataset.a}|${/^\d+$/.test(k) || /^[a-z]\d+$/.test(k) ? k.replace(/\d+/, '#') : k}|${e.dataset.p || ''}`; };
+      window.sig = e => { const k = e.dataset.k || ''; return `${e.dataset.a}|${/^\d+$/.test(k) || /^[a-z]\d+$/.test(k) ? k.replace(/\d+/, '#') : k}|${e.dataset.p || e.dataset.v || ''}`; };
       window.next = () => {
         const top = document.querySelector('#sheet:not([hidden])') || document.querySelector('#hud');
         const e = [...top.querySelectorAll('[data-a]')].find(q => !q.disabled && q.offsetParent !== null && !leave.includes(q.dataset.a) && !window.trod.has(window.sig(q)));
@@ -153,7 +154,7 @@ function look() {
       };
     }, LEAVE);
     const roots = ['dig', 'build', 'areas', 'folk', 'stores', 'news', 'more'];
-    const things = await p.evaluate(() => { const G = window.moldwarp.G, o = []; const t = {}; for (const b of G.buildings.values()) if (!t[b.type]) { t[b.type] = 1; o.push(['bld', b.id]); } for (const z of G.zones) if (!t[`z${z.type}`]) { t[`z${z.type}`] = 1; o.push(['zone', z.id]); } const u = {}; for (const q of G.units) if (!q.gone && !u[q.k]) { u[q.k] = 1; o.push(['unit', q.id]); } return o; });
+    const things = await p.evaluate(() => { const G = window.moldwarp.G, o = []; const t = {}; for (const b of G.buildings.values()) if (!t[b.type]) { t[b.type] = 1; o.push(['bld', b.id]); } for (const z of G.zones) if (!t[`z${z.type}`]) { t[`z${z.type}`] = 1; o.push(['zone', z.id]); } const u = {}; for (const q of G.units) if (!q.gone && !u[q.k]) { u[q.k] = 1; o.push(['unit', q.id]); } for (const w of G.works) o.push(['work', w.id]); for (const k of ['Workshops', 'Furniture', 'Structures', 'Castle', 'Defence', 'Machines']) o.push(['bgrp', k]); for (const k of ['house', 'curtain', 'church', 'castle', 'abbey']) o.push(['plan', k]); return o; });
     const open = async (a, k) => { await p.evaluate(async ([b, c]) => { const D = await import('./src/ui/dom.js'); if (window.moldwarp.V.tool) window.moldwarp.setTool(null); D.hideSheet(); window.moldwarp.paused = true; D.fire({ dataset: { a: b, k: c }, value: '' }); }, [a, k]); };
     for (const r of [...roots.map(a => [a]), ...things]) {
       await open(...r); await check(r.join(' '));

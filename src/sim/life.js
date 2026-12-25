@@ -193,7 +193,7 @@ export function landDay(G) { // plants spread, grass returns, trees grow
   const R = G.rng, B = BIOMES[G.biome], s = season(G);
   for (let k = 0; k < 90; k++) {
     const c = ri(R, 1, W - 2) + ri(R, 1, H - 2) * W, i = c + G.surf[c] * L;
-    if (G.tile[i] !== T.FLOOR || G.bAt[i] || G.flag[i] & (F.BUILT | F.SMOOTH | F.ICE | F.TRACK) || MATS[G.mat[i]].k !== 'soil' || G.mat[i] === M.sand) continue;
+    if (G.tile[i] !== T.FLOOR || !(G.flag[i] & F.OUTSIDE) || G.bAt[i] || G.flag[i] & (F.BUILT | F.SMOOTH | F.ICE | F.TRACK) || MATS[G.mat[i]].k !== 'soil' || G.mat[i] === M.sand) continue;
     if (!(G.flag[i] & F.GRASS)) { if (s < 3 && !G.farm.has(i) && near4(i).some(j => G.flag[j] & F.GRASS)) { G.flag[i] |= F.GRASS; G.redraw = true; } continue; }
     if (s > 2 || G.zAt[i] || G.itemsAt.has(i) || dist(i, G.start) < 5 || G.units.some(u => u.i === i)) continue;
     const r = rnd(R);
@@ -238,7 +238,7 @@ export function wealthOf(G) {
   let v = 0;
   for (const it of G.items.values()) v += it.t === 'boulder' ? 0 : itemValue(it);
   for (const b of G.buildings.values()) if (b.built) v += b.v || 1;
-  return Math.round(v + G.stats.dug * .5 + G.engr.size * 12);
+  return Math.round(v + G.stats.dug * .5 + (G.stats.raised || 0) * .5 + G.engr.size * 12);
 }
 export function healDay(G) {
   const doc = holder(G, 'physician') ? 1.25 : 1;

@@ -1,8 +1,8 @@
 // Everything that is not a neighbour: wildlife, thieves, raiders, sieges, dreads, ghosts and the unlit.
 import { W, H, L, N, T, F, M, MATS, ITEMS, UNITS, BIOMES, TPD, BUILD, itemName, itemValue } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
-import { findPath, dist, near8, sees, oneStep } from './path.js';
-import { comps, day, say, free, addItem, moveItem, delItem, folk, hostile, chronicle, year, setTile, reveal, sound, fx, ofType, release, X, Y, Z } from './core.js';
+import { findPath, dist, range, near8, sees, oneStep } from './path.js';
+import { comps, meeting, day, say, free, addItem, moveItem, delItem, folk, hostile, chronicle, year, setTile, reveal, sound, fx, ofType, release, X, Y, Z } from './core.js';
 import { an, addUnit, step, think, first } from './units.js';
 import { go } from './jobs.js';
 import { attack, shoot, breathe, strike, pickPart, weaponOf, line } from './combat.js';
@@ -16,7 +16,7 @@ import { bladeName } from './riddle.js';
 
 // ---- where things come from ----
 export function edge(G) {
-  const R = G.rng, c = comps(G)[G.start];
+  const R = G.rng, c = comps(G)[meeting(G)];
   for (let t = 0; t < 160; t++) {
     const s = ri(R, 0, 3);
     let x = ri(R, 0, W - 1), y = ri(R, 0, H - 1);
@@ -102,10 +102,10 @@ export function foeTick(G, u) {
   const best = quarry(G, u);
   if (!best) return wander(G, u, .1);
   const bd = dist(u.i, best.i);
-  if (u.power && u.power !== 'none' && bd < 6 && !(u.breath > t) && sees(G, u.i, best.i)) return breathe(G, u, best);
-  if (d.web && bd > 1 && bd < 6 && !(u.breath > t) && sees(G, u.i, best.i)) { u.breath = t + 260; best.webbed = t + 70; best.out = Math.max(best.out, t + 25); G.flag[best.i] |= F.WEB; line(G, `${u.name} throws a web over ${best.name}!`, u, best); return undefined; }
+  if (u.power && u.power !== 'none' && bd < 6 && !(u.breath > t) && Z(u.i) === Z(best.i) && sees(G, u.i, best.i)) return breathe(G, u, best);
+  if (d.web && bd > 1 && bd < 6 && !(u.breath > t) && Z(u.i) === Z(best.i) && sees(G, u.i, best.i)) { u.breath = t + 260; best.webbed = t + 70; best.out = Math.max(best.out, t + 25); G.flag[best.i] |= F.WEB; line(G, `${u.name} throws a web over ${best.name}!`, u, best); return undefined; }
   const w = weaponOf(G, u);
-  if (w && w.t === 'bow' && bd > 1 && bd <= 12 && u.ammo > 0 && sees(G, u.i, best.i)) { u.ammo--; const b = { id: 0, t: 'bolt', m: w.m, n: 99 }; shoot(G, u, best, w, b); u.cd += 8; u.path = null; return undefined; }
+  if (w && w.t === 'bow' && bd > 1 && range(u.i, best.i) <= 12 && u.ammo > 0 && sees(G, u.i, best.i)) { u.ammo--; const b = { id: 0, t: 'bolt', m: w.m, n: 99 }; shoot(G, u, best, w, b); u.cd += 8; u.path = null; return undefined; }
   if (bd <= 1) { u.path = null; u.last = best.id; return attack(G, u, best); }
   if (d.cave && bd > 14) return wander(G, u, .05);
   if (batter(G, u, d)) return undefined;

@@ -1,5 +1,5 @@
 // Game state container and low-level changes: tiles, items, units, the log.
-import { L, N, T, F, M, UNITS, TPD, DPS, DPY, SEASONS, itemName } from '../data.js';
+import { W, H, D, L, N, T, F, M, UNITS, TPD, DPS, DPY, SEASONS, itemName } from '../data.js';
 import { calcWalk, calcComp, steps, near8, near4, X, Y, Z } from './path.js';
 export const SPECIAL = {}; // jobs that run themselves, filled in by the other modules
 
@@ -33,11 +33,13 @@ export function strip(G) {
   for (const k in G) if (!skip.has(k) && typeof G[k] !== 'function') o[k] = G[k];
   return o;
 }
-// The tales that a burrow may live through. Saves from before version 2.3 have none of these.
-export const newTales = () => ({ feasts: [], riddle: null, blades: 0, lord: null, coming: [], pacts: null });
+// The tales that a burrow may live through, and its great works. Older saves lack some of these.
+export const newTales = () => ({ feasts: [], riddle: null, blades: 0, lord: null, coming: [], pacts: null, works: [] });
 export function revive(o) {
   const n = newTales();
+  const old = o.works === undefined; // before version 2.4 a roof gave no shelter
   for (const k in n) if (o[k] === undefined) o[k] = n[k];
+  if (old) for (let i = 0; i < N; i++) if (o.flag[i] & F.BUILT) sky(o, i);
   initRuntime(o);
   return o;
 }
@@ -69,6 +71,20 @@ export function comps(G) {
   if (G.compDirty && G.tick - G.lastComp >= 5) { calcComp(G); G.lastComp = G.tick; }
   return G.comp;
 }
+// Folk gather where they first arrived. If a wall stands there now, they gather on the nearest ground most of them can reach.
+export function meeting(G) {
+  if (G.walk[G.start] === 1) return G.start;
+  if (G.meet >= 0 && G.walk[G.meet] === 1) return G.meet;
+  const c = comps(G), n = {};
+  for (const u of folk(G)) n[c[u.i]] = (n[c[u.i]] || 0) + 1;
+  const main = +Object.keys(n).sort((a, b) => n[b] - n[a])[0], x = X(G.start), y = Y(G.start);
+  let best = G.start, near = 1e9;
+  for (let k = 0; main && k < W * H; k++) {
+    const i = k + G.surf[k] * L, d = Math.max(Math.abs(X(k) - x), Math.abs(Y(k) - y));
+    if (d < near && G.walk[i] === 1 && c[i] === main) { best = i; near = d; }
+  }
+  return G.meet = best;
+}
 export const reach = (G, a, b) => { const c = comps(G); return c[a] === c[b] && c[a] > 0; };
 export function refreshWalk(G, i) {
   const o = G.walk[i], n = G.walk[i] = calcWalk(G, i);
@@ -84,6 +100,7 @@ export function refreshWalk(G, i) {
 }
 export function setTile(G, i, t, m) {
   G.tile[i] = t;
+  G.flag[i] &= ~(F.CAP | F.SLIT | F.ROOF);
   if (m !== undefined) G.mat[i] = m;
   if (t !== T.FLOOR) G.flag[i] &= ~(F.SMOOTH | F.ENGRAVED | F.GRASS | F.TRACK);
   refreshWalk(G, i);
@@ -91,6 +108,16 @@ export function setTile(G, i, t, m) {
   wake(G, i);
   G.shoreDirty = true;
   if (t === T.AIR) dropAll(G, i);
+}
+// Which tiles of a column lie open to the sky, from the top down to the old surface.
+const covers = (G, i) => { const t = G.tile[i]; return t === T.WALL || t === T.FLOOR || t === T.STAIR || t === T.RAMP || (t === T.FORT && !!(G.flag[i] & F.SLIT)); };
+export function sky(G, i) {
+  const c = i % L;
+  let open = true;
+  for (let j = c + (D - 1) * L; j >= c + G.surf[c] * L; j -= L) {
+    if (open) G.flag[j] |= F.OUTSIDE; else G.flag[j] &= ~F.OUTSIDE;
+    if (covers(G, j)) open = false;
+  }
 }
 export function wake(G, i) {
   const touch = j => { if (G.water[j]) G.active.add(j); if (G.mag[j] || G.tile[j] === T.EMBER) G.activeM.add(j); };

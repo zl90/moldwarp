@@ -10,6 +10,7 @@ function open(G, i) {
   const b = G.bAt[i] ? G.buildings.get(G.bAt[i]) : null;
   if (!b || !b.built) return true;
   if (b.type === 'gate') return b.open;
+  if (b.type === 'pane') return false;
   if (b.type === 'door') return !b.locked;
   if (b.type === 'drawbridge' && b.up) return i !== b.tiles[0];
   return true;

@@ -139,6 +139,52 @@ mkdirSync(OUT, { recursive: true });
   assert.deepEqual(told, { step: 0, plan: 'march' }, 'the tales are not in the save');
   step('riddle, warlord, bell, tapestry and table by touch');
 
+  // a whole building: choose the plan, drag it, change its size, turn it, set it down, and watch it rise
+  await tap('#sheet [data-a=close]');
+  await tap('#nav [data-a=build]'); await tap('[data-a=bgrp][data-k=Plans]'); await wait(200); await shot('12-plans');
+  await tap('[data-a=plan][data-k=tower]'); await wait(300);
+  const plan = () => p.evaluate(() => { const { V } = window.moldwarp, q = V.plan; return q && { x: q.x0, y: q.y0, w: q.w, why: q.why, px: [(q.x0 + q.w / 2 - V.x) * V.ts, (q.y0 + q.h / 2 - V.y) * V.ts].map(v => v * V.css / V.ts) }; });
+  let q = await plan();
+  assert.ok(q && !q.why, 'no room was found for a tower');
+  const [mx, my] = q.px, box = await p.locator('#map').boundingBox(), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await touch('touchStart', box.x + mx, box.y + my); for (let k = 1; k < 7; k++) await touch('touchMove', box.x + mx - k * 12, box.y + my - k * 6); await touch('touchEnd'); await wait(150);
+  const moved = await plan();
+  assert.ok(moved.x < q.x, `the plan did not follow the finger: ${JSON.stringify([q, moved])}`);
+  await tap('[data-a=psize][data-k=a][data-v="1"]'); await wait(100); assert.equal((await plan()).w, q.w + 2);
+  await tap('[data-a=psize][data-k=a][data-v="-1"]'); await tap('[data-a=pturn]'); await tap('[data-a=pfind]'); await wait(200);
+  assert.equal((await plan()).why, ''); await shot('13-tower-plan');
+  await tap('[data-a=pbuild]'); await wait(200);
+  assert.equal(await G_('G.works.filter(w => w.kind === "tower").length'), 1);
+  await tap('#nav [data-a=build]'); await tap('[data-a=bgrp][data-k=Plans]'); await tap('[data-a=work]'); await wait(200); await shot('14-work');
+  await tap('#sheet [data-a=whold]'); assert.ok(await G_('G.works[0].paused'), 'the work did not pause');
+  await tap('#sheet [data-a=whold]'); assert.ok(!await G_('G.works[0].paused'));
+  await tap('#sheet [data-a=whands][data-k="2"]'); assert.equal(await G_('G.works[0].hands'), 2);
+  await p.fill('#wname', 'The Heron Tower'); await p.locator('#wname').blur(); await wait(150);
+  assert.equal(await G_('G.works[0].name'), 'The Heron Tower'); await tap('#sheet [data-a=close]');
+  // the folk raise it with their own paws, and the clock runs fast so that the check stays short
+  const raised = await p.evaluate(async () => {
+    const G = window.moldwarp.G, C = await import('./src/sim/core.js'), S = await import('./src/sim/sim.js'), K = await import('./src/sim/works.js'), at = C.meeting(G);
+    G.peace = true;
+    for (let k = 0; k < 260; k++) C.addItem(G, 'block', 'granite', at);
+    for (const [t, m] of [['door', 'oak'], ['cloth', 'linen'], ['lantern', 'iron'], ['chest', 'oak'], ['bed', 'oak']]) for (let k = 0; k < 4; k++) C.addItem(G, t, m, at);
+    for (const u of C.folk(G)) { u.sk.build = 9000; u.lab.build = 1; }
+    const w = G.works[0];
+    for (let k = 0; k < 30000 && !w.done; k++) { if (k % 40 === 0) for (const u of C.folk(G)) { u.hu = u.th2 = u.ti = u.stress = 0; u.asleep = false; } S.tick(G); }
+    window.moldwarp.goto(w.at);
+    return { done: !!w.done, block: w.block, stage: w.stage, ...K.progress(G, w) };
+  });
+  assert.ok(raised.done, `the folk did not finish the tower: ${JSON.stringify(raised)}`);
+  await wait(300); await shot('15-tower');
+  await tap('#side [data-a=zup]'); await wait(200); await shot('16-tower-top');
+  // a run of wall, three levels high and round the edge only
+  await tap('#nav [data-a=build]'); await tap('[data-a=bgrp][data-k=Castle]'); await wait(150); await shot('17-castle-tab');
+  await tap('[data-a=place][data-k=wall]'); await tap('[data-a=thigh][data-k="1"]'); await tap('[data-a=thigh][data-k="1"]'); await tap('[data-a=tring]'); await wait(150); await shot('18-wall-run');
+  assert.deepEqual(await p.evaluate(() => { const t = window.moldwarp.V.tool; return [t.type, t.high, !!t.ring]; }), ['wall', 3, true]);
+  await tap('[data-a=tdone]');
+  await tap('#nav [data-a=more]'); await tap('[data-a=menu]'); await tap('[data-a=msave]'); await wait(500);
+  assert.equal(await p.evaluate(async () => { const { listSaves, get } = await import('./src/store.js'); const l = await listSaves(), o = await get(l[0].id) || await get(`save:${l[0].id}`); return o.works[0].name; }), 'The Heron Tower');
+  step('a tower planned, moved, turned, built, named and saved by touch');
+
   await p.evaluate(() => { document.querySelector('#sheet').hidden = true; });
   await tap('#side [data-a=look]'); await wait(200); await shot('5-ascii'); await tap('#side [data-a=look]');
   await tap('#nav [data-a=more]'); await tap('[data-a=menu]'); await tap('[data-a=mretire]'); await tap('[data-a=rejoin]');

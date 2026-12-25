@@ -13,6 +13,8 @@ import { ic } from './glyphs.js';
 import { needWord } from './hud.js';
 import { unitSheet } from './unit.js';
 import { panelRows, pacesFrom } from './tales.js';
+import { pending, leaveOut } from '../sim/works.js';
+import { workLink, plannedHere } from './plans.js';
 import { ROOM } from '../sim/tapestry.js';
 
 const G_ = () => app.G;
@@ -26,11 +28,17 @@ export function inspect(i, near) {
   const [k] = sink(G, i), us = near.length ? near : G.units.filter(u => !u.gone && u.i === k);
   if (us.length === 1) { unitSheet(us[0].id); return; }
   if (us.length) { tileSheet(k); return; }
+  if (!G.bAt[i] && pending(G, i)) { tileSheet(i); return; }
   if (G.bAt[k]) { buildingSheet(G.bAt[k]); return; }
   if (G.zAt[k] && !(G.itemsAt.get(k) || []).length) { zoneSheet(G.zAt[k]); return; }
   tileSheet(k);
 }
-const GROUND = { [T.AIR]: 'Open air', [T.WALL]: 'Solid', [T.FLOOR]: 'Floor', [T.RAMP]: 'Ramp', [T.STAIR]: 'Climbing shaft', [T.TREE]: 'Tree', [T.SHRUB]: 'Wild plant', [T.EMBER]: 'Emberflow', [T.FUNGUS]: 'Giant fungus' };
+const GROUND = { [T.AIR]: 'Open air', [T.WALL]: 'Solid', [T.FLOOR]: 'Floor', [T.RAMP]: 'Ramp', [T.STAIR]: 'Climbing shaft', [T.TREE]: 'Tree', [T.SHRUB]: 'Wild plant', [T.EMBER]: 'Emberflow', [T.FUNGUS]: 'Giant fungus', [T.FORT]: 'Battlement' };
+function groundName(G, i) {
+  if (G.flag[i] & F.SLIT) return 'Arrow slit';
+  if (G.flag[i] & F.ROOF) return 'Roof';
+  return G.flag[i] & F.CAP ? 'Top of a wall' : GROUND[G.tile[i]] || 'Ground';
+}
 function groundText(G, i) {
   const t = G.tile[i], f = G.flag[i], m = MATS[G.mat[i]], bits = [];
   if (t === T.TREE) bits.push(cap(MATS[G.wood[i % L]].n));
@@ -49,9 +57,9 @@ export function tileSheet(i) {
   const G = G_();
   V.mark = { i, t: performance.now() + 900 };
   sheet(`Tile ${X(i)}, ${Y(i)}`, () => {
-    if (!G.seen[i]) return `<p>Nobody has seen what lies here.</p>${marked(G, i)}${searching(G, i)}`;
+    if (!G.seen[i]) return `<p>Nobody has seen what lies here.</p>${marked(G, i)}${plannedHere(G, i)}${searching(G, i)}`;
     const us = G.units.filter(u => !u.gone && u.i === i), its = itemsOn(G, i), b = B_(G.bAt[i]), zs = G.zones.filter(z => G.zset.get(z.id).has(i)), d = G.desig.get(i), en = G.engr.get(i);
-    let h = kv([[GROUND[G.tile[i]] || 'Ground', esc(groundText(G, i)) || 'nothing'], G.water[i] && ['Water', `${G.water[i]} of 7 deep`], G.mag[i] && ['Emberflow', `${G.mag[i]} of 7 deep`, 'ill'], ['Sky', G.flag[i] & F.OUTSIDE ? 'open to the sky' : 'under cover']]) + (d ? marked(G, i) : '');
+    let h = kv([[groundName(G, i), esc(groundText(G, i)) || 'nothing'], G.water[i] && ['Water', `${G.water[i]} of 7 deep`], G.mag[i] && ['Emberflow', `${G.mag[i]} of 7 deep`, 'ill'], ['Sky', G.flag[i] & F.OUTSIDE ? 'open to the sky' : 'under cover']]) + (d ? marked(G, i) : '') + plannedHere(G, i);
     if (en) h += `<p>${esc(en)}</p>`;
     if (us.length) h += `<h3>Here</h3>${us.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b><small>${esc(u.k === 'mole' ? tradeOf(u) : UNITS[u.k].n)}</small></span>`, 'unit', { k: u.id, cls: 'li' })).join('')}`;
     if (b) h += `<h3>Building</h3>${bRow(b)}`;
@@ -99,7 +107,7 @@ function bState(b) {
   if (b.undo) return 'to be taken down';
   if (!b.built) return b.lack ? `waits for ${needWord([b.lack])}` : 'waits for a builder';
   if (b.type === 'door' || b.type === 'hatch') return b.locked ? 'locked' : 'unlocked';
-  if (b.type === 'gate') return b.open ? 'open' : 'closed';
+  if (b.type === 'gate' || b.type === 'portcullis') return b.open ? 'open' : 'closed';
   if (b.type === 'drawbridge') return b.up ? 'raised' : 'lowered';
   if (b.sprung) return 'sprung, needs resetting';
   if (b.type === 'bed') { const u = folk(app.G).find(q => q.bed === b.id); return u ? `${u.name}’s bed` : 'free'; }
@@ -116,7 +124,7 @@ export function buildingSheet(id) {
     if (!G.buildings.has(b.id)) return '<p>It is gone.</p>';
     let h = `<div class="who">${pic(`b:${b.type}`, 'big')}<div class="grow"><p>${esc(Bd.d)}</p><p class="dim">${esc(cap(bState(b)))}${b.hot ? ', heated by the emberflow' : ''}</p></div></div>`;
     if (b.built && !b.undo) h += Bd.shop ? shopBody(G, b) : partBody(G, b);
-    h += `<div class="row wrap gap">${btn('What lies here', 'tile', { k: b.tiles[0] })}${!b.built ? btn('Cancel building', 'bcancel', { k: b.id, cls: 'bad' }) : undoBtn(b)}</div>`;
+    h += `<div class="row wrap gap">${btn('What lies here', 'tile', { k: b.tiles[0] })}${workLink(b)}${!b.built ? btn('Cancel building', 'bcancel', { k: b.id, cls: 'bad' }) : undoBtn(b)}</div>`;
     return h;
   }, { live: 1, tall: Bd.shop && b.built });
 }
@@ -172,7 +180,7 @@ function common(G, b) {
   return kv([used && ['Made from', esc(itemName({ ...used, n: 1, i: -1 }))], b.v && ['Value', num(b.v)], !(G.flag[b.tiles[0]] & F.OUTSIDE) && BUILD[b.type].grp === 'Furniture' && ['Room', `${roomWord(v)} (${num(v)})`]]);
 }
 const chan = b => `<h3>Channel</h3><div class="row wrap">${CHANNELS.map((c, k) => `<button data-a="bchan" data-k="${b.id}" data-c="${k}" class="sw ${b.ch === k ? 'on' : ''}" style="background:${c}" aria-label="Channel ${k + 1}"></button>`).join('')}</div>`;
-const linked = (G, b) => [...G.buildings.values()].filter(o => o !== b && o.ch === b.ch && o.built && ['gate', 'drawbridge', 'spikes', 'cog'].includes(o.type));
+const linked = (G, b) => [...G.buildings.values()].filter(o => o !== b && o.ch === b.ch && o.built && ['gate', 'portcullis', 'drawbridge', 'spikes', 'cog'].includes(o.type));
 const links = (G, b) => { const l = linked(G, b); return `<p class="dim">${l.length ? `Works: ${l.map(o => BUILD[o.type].n.toLowerCase()).join(', ')}.` : 'Nothing else is on this channel yet.'}</p>`; };
 const power = (G, b) => kv([['Power', b.net ? `${b.net[0]} made, ${b.net[1]} needed` : 'not joined'], ['Turning', b.on ? 'yes' : 'no', b.on ? 'good' : 'ill']]);
 const lock = (G, b) => common(G, b) + btn(b.locked ? 'Unlock' : 'Lock', 'block', { k: b.id });
@@ -183,7 +191,7 @@ const PART = {
   tapestry: (G, b) => `<p>${(b.panels || []).length} of ${ROOM} panels hang here.</p>${panelRows(b)}<div class="row wrap gap">${btn('Order a panel', 'ttap', { cls: 'pri' })}</div>${common(G, b)}`,
   waystone: (G, b) => oldStone(G, b, 'stone', 0, 'Scrape off the moss', 'The moss is gone. The verse is under More, then The old riddle.'),
   cairn: (G, b) => oldStone(G, b, 'tomb', 2, 'Open the tomb', 'The tomb is open and empty.'),
-  gate: (G, b) => chan(b), drawbridge: (G, b) => chan(b), spikes: (G, b) => chan(b),
+  gate: (G, b) => chan(b), portcullis: (G, b) => `<p class="dim">Set a lever to the same channel to drop it or raise it.</p>${chan(b)}`, banner: (G, b) => chan(b).replace('Channel', 'Colour') + common(G, b), drawbridge: (G, b) => chan(b), spikes: (G, b) => chan(b),
   lever: (G, b) => btn(b.pull ? 'Waiting for somebody to pull it' : 'Pull the lever', 'bpull', { k: b.id, cls: 'pri', off: b.pull }) + chan(b) + links(G, b),
   plate: (G, b) => btn(b.all ? 'Set off by anyone' : 'Set off by foes only', 'bplate', { k: b.id }) + chan(b) + links(G, b),
   cog: (G, b) => power(G, b) + chan(b), axle: power, waterwheel: power, windmill: power, millstone: power,
@@ -244,10 +252,10 @@ const onI = fn => d => { const it = G_().items.get(+d.k); if (it) fn(it); redraw
 export const stepN = (n, by) => (n === 1 && by === 10 ? 10 : Math.max(1, Math.min(500, n + by)));
 function chooser(title, list, act, extra, back) { sheet(title, () => list.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}</small></span>`, act, { ...extra, u: u.id, cls: 'li' })).join(''), { tall: 1, back: back[0], backData: back[1] }); }
 on({
-  tile: d => tileSheet(+d.k), unmark: d => { const i = +d.k, G = G_(); designate(G, 'cancel', { x0: X(i), y0: Y(i), x1: X(i), y1: Y(i) }, Z(i)); if (G.seen[i]) redraw(); else hideSheet(); }, bld: d => buildingSheet(+d.k), zone: d => zoneSheet(+d.k), item: d => itemSheet(+d.k), goto: d => { hideSheet(); app.goto(+d.k); },
+  tile: d => tileSheet(+d.k), unmark: d => { const i = +d.k, G = G_(); designate(G, 'cancel', { x0: X(i), y0: Y(i), x1: X(i), y1: Y(i) }, Z(i)); leaveOut(G, i); if (G.seen[i]) redraw(); else hideSheet(); }, bld: d => buildingSheet(+d.k), zone: d => zoneSheet(+d.k), item: d => itemSheet(+d.k), goto: d => { hideSheet(); app.goto(+d.k); },
   iforbid: onI(it => flip(it, 'forbid')), idump: onI(it => { it.mark = it.mark ? 0 : 'dump'; it.forbid = 0; }), imelt: onI(it => flip(it, 'melt')),
-  bcancel: d => { const b = B_(d.k); hideSheet(); if (b && !b.built) removeBuilding(G_(), b, false); },
-  bundo: onB(b => { b.undo = !b.undo; b.w = 0; }),
+  bcancel: d => { const b = B_(d.k); hideSheet(); if (b && !b.built) { leaveOut(G_(), b.tiles[0]); if (G_().buildings.has(b.id)) removeBuilding(G_(), b, false); } },
+  bundo: onB(b => { b.undo = !b.undo; b.w = 0; if (b.undo) leaveOut(G_(), b.tiles[0], true); }),
   block: onB((b, d, G) => { b.locked = !b.locked; for (const i of b.tiles) { refreshWalk(G, i); wake(G, i); } G.compDirty = true; }),
   bpull: onB(b => { b.pull = true; }), bring: onB((b, d, G) => { b.pull = true; b.why = G.raid ? 'danger' : 'joy'; }), bstill: onB(b => flip(b, 'still')), bchan: d => { const b = B_(d.k); if (b) b.ch = +d.c; redraw(); }, bplate: onB(b => flip(b, 'all')), bcrank: onB(b => flip(b, 'crank')),
   bstop: d => { const b = B_(d.b); b.role = d.k; redraw(); },

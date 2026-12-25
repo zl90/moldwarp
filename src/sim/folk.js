@@ -2,7 +2,7 @@
 import { F, MATS, ITEMS, BUILD, NEEDS, TPD, itemName } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { dist, near8, near4, sees, oneStep } from './path.js';
-import { SPECIAL, comps, say, free, moveItem, release, assign, jobDone, folk, hostile, ofType, zonesOf, inZone, fx, year, carried, chronicle, Z } from './core.js';
+import { SPECIAL, comps, meeting, say, free, moveItem, release, assign, jobDone, folk, hostile, ofType, zonesOf, inZone, fx, year, carried, chronicle, Z } from './core.js';
 import { an, skill, train, think, step, meet, bond, friendly, first, ageOf } from './units.js';
 import { findItem, builts, edible, allowed } from './match.js';
 import { findWork, runJob, go, shoreFor, fetching, consume, freeBed } from './jobs.js';
@@ -113,8 +113,8 @@ function patient(G, u) {
 function danger(G, u) {
   const j = u.job;
   let f = null, fd = 99;
-  for (const o of G.foes) { if (o.gone || o === u) continue; const d = dist(u.i, o.i); if (d < fd) { fd = d; f = o; } }
-  if (!f) return;
+  for (const o of G.foes) { if (o.gone || o === u) continue; const d = dist(u.i, o.i); if (d < fd && (d <= 1 || !downed(G, o))) { fd = d; f = o; } }
+  if (!f) return; // nobody runs from a foe that lies helpless on the ground
   const soldier = u.squad && onDuty(G, u);
   if (soldier) return;
   if (fd <= 1 && canUse(u) && (u.fa.nerve > (u.eq.weapon ? 30 : 52) || rnd(G.rng) < .2)) { if (!j || j.type !== 'fight') { release(G, u); u.job = { type: 'fight', items: [], who: f.id }; } return; }
@@ -340,7 +340,7 @@ export function leisure(G, u, below) {
 }
 function spotFor(G, u, n) {
   const c = comps(G);
-  if (n === 'roam') { if (G.alarm) return -1; const s = near8(G.start).filter(i => c[i] === c[u.i] && G.walk[i] === 1); return s.length ? pick(G.rng, s) : -1; }
+  if (n === 'roam') { if (G.alarm) return -1; const s = near8(meeting(G)).filter(i => c[i] === c[u.i] && G.walk[i] === 1); return s.length ? pick(G.rng, s) : -1; }
   for (const ty of PLACES[n]) for (const z of zonesOf(G, ty)) {
     if (z.god !== undefined && z.god !== null && n === 'pray' && z.god !== u.god && rnd(G.rng) < .5) continue;
     for (let k = 0; k < 6; k++) { const i = pick(G.rng, z.tiles); if (c[i] === c[u.i] && G.walk[i] === 1 && allowed(G, u, i)) return i; }
@@ -388,7 +388,7 @@ function perform(G, u) {
 }
 function idle(G, u) {
   const R = G.rng, z = zonesOf(G, 'hall')[0];
-  let home = G.start;
+  let home = meeting(G);
   if (z) home = z.tiles[(u.id * 7 + ((G.tick / 400) | 0)) % z.tiles.length]; else if (G.alarm) home = -1;
   if (home >= 0 && dist(u.i, home) > (z ? 1 : 6) && comps(G)[home] === G.comp[u.i] && allowed(G, u, home)) { if (u.path || rnd(R) < .06) go(G, u, [home]); return undefined; }
   u.path = null;
@@ -423,7 +423,7 @@ function admire(G, u) {
 }
 // ---- the young ----
 function childTick(G, u) {
-  if (G.foes.length && G.tick % 6 === 0) { const f = G.foes.find(q => !q.gone && dist(q.i, u.i) < 6); if (f && (!u.job || u.job.type !== 'flee')) { release(G, u); u.job = { type: 'flee', items: [], from: f.i, end: G.tick + 50 }; } }
+  if (G.foes.length && G.tick % 6 === 0) { const f = G.foes.find(q => !q.gone && dist(q.i, u.i) < 6 && !downed(G, q)); if (f && (!u.job || u.job.type !== 'flee')) { release(G, u); u.job = { type: 'flee', items: [], from: f.i, end: G.tick + 50 }; } }
   if (u.job) { if (u.job.type === 'flee') return flee(G, u); return runJob(G, u); }
   if (u.cd > 0) return undefined;
   if (ageOf(G, u) < 1) { // babies ride along with a parent

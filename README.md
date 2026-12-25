@@ -13,7 +13,9 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 - Battles have generals, tactics, duels, sieges and prisoners. Peoples trade goods, pass laws, make discoveries, catch plagues and rebel.
 - Figures have jobs, friends, rivals, old wounds, journeys and oaths of revenge. You can read, search, chart and replay all of it in Legends.
 - The settlement site is 96×96 tiles and 32 levels deep, with soils, ores, three cavern layers and an ember sea.
-- 48 labors, 154 recipes and 73 buildings cover farming, cooking, brewing, cloth, metal, glass, pottery, books and siege engines.
+- 48 labors, 154 recipes and 79 buildings cover farming, cooking, brewing, cloth, metal, glass, pottery, books and siege engines.
+- You can raise castles, abbeys and towers above the ground. Choose one of 11 plans, or design your own from walls, battlements, arrow slits, roofs and stained glass.
+- Archers on a wall shoot at the raiders below, and a portcullis closes the gate.
 - A mole has 57 body parts, from the skull and both kidneys to each claw. A wound goes through fur, muscle and bone, and can cut a nerve or an artery.
 - Fighters tire, aim, charge, parry, grapple, throw and drop their weapons. Wounds bleed, fester, heal and leave scars.
 - Folk have personalities, needs, memories, friends, families, faiths and moods.

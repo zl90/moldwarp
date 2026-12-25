@@ -1,10 +1,10 @@
 // Fighting, wounds and death. Every blow lands on one body part, and must get through armour, coat, muscle and bone.
 import { allyFalls, askBell } from './bell.js';
 import { lordFalls } from './warlord.js';
-import { T, F, UNITS, ITEMS, MATS, TPD, COMBAT, COAT } from '../data.js';
+import { W, N, T, F, UNITS, ITEMS, MATS, TPD, COMBAT, COAT } from '../data.js';
 import { rnd, pick } from '../rng.js';
 import { say, fx, addItem, release, moveItem, delItem, folk, hostile, sound, chronicle, ofType, near8, Z } from './core.js';
-import { sees, dist } from './path.js';
+import { sees, dist, range, X, Y } from './path.js';
 import { partsOf, partLevel, addWound, tough, sizeOf, downed, lost, works, refresh, stamina, spend, health, LAMED, NUMBED, ARTERY, LODGED } from './body.js';
 import { an, skill, train, think, dreamed, first, meet, bond } from './units.js';
 
@@ -334,8 +334,13 @@ function press(G, a, b, sk, body) {
 }
 function joint(P, k) { for (let i = k; i >= 0; i = P[i].up) if (P[i].f.includes('j')) return i; return k; }
 // ---- distance ----
+// A battlement or an arrow slit right in front of somebody stops many bolts.
+export function cover(G, from, to) {
+  const j = to + Math.sign(X(from) - X(to)) + Math.sign(Y(from) - Y(to)) * W;
+  return j >= 0 && j < N && G.tile[j] === T.FORT;
+}
 export function shoot(G, a, b, bow, bolts) {
-  const R = G.rng, sk = fightSkill(a, 'shot'), d = dist(a.i, b.i);
+  const R = G.rng, sk = fightSkill(a, 'shot'), d = range(a.i, b.i), aim = (Z(a.i) > Z(b.i) ? .1 : 0) - (cover(G, a.i, b.i) ? .3 : 0);
   a.cd = Math.max(14, 34 - sk); a.lunge = G.tick; a.face = b.i;
   if (a.k === 'mole') train(G, a, 'shot', 12);
   const m = MATS[bolts.m];
@@ -343,7 +348,7 @@ export function shoot(G, a, b, bow, bolts) {
   G.shots.push({ a: a.i, b: b.i, t: G.tick, n: 3 + d / 3, ch: '-' });
   sound(G, 'chop');
   b.foe = a.id; b.hitAt = G.tick;
-  if (rnd(R) > .42 + sk * .045 - d * .015 - (1 - (a.eyes ?? 1)) * .15) { line(G, `${a.name} shoots at ${b.name} and misses.`, a, b); return; }
+  if (rnd(R) > .42 + sk * .045 + aim - d * .015 - (1 - (a.eyes ?? 1)) * .15) { line(G, `${a.name} shoots at ${b.name} and misses.`, a, b); return; }
   const miss = avoid(G, a, b, sk, true);
   if (miss) { line(G, `${a.name} shoots at ${b.name}, who ${miss}.`, a, b); return; }
   const force = ITEMS.bolt.pw * (m.edge || .55) * (.7 + rnd(R) * .7) * (1 + sk * .03) * (1 + (bow.q || 0) * .06), part = pickPart(G, b, sk);

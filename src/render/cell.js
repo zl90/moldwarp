@@ -1,9 +1,9 @@
 // Paints one map tile, as pixel art or as ASCII. Results are kept until something on the tile changes.
 import { W, H, L, T, F, M, MATS, ITEMS, BUILD, CROPS, BIOMES, TPD, CHANNELS, ZONES } from '../data.js';
-import { ground, wall, water, ember, plant, treeLook, shadow } from '../art/tiles.js';
+import { ground, wall, water, ember, plant, treeLook, shadow, parapet, slitMark } from '../art/tiles.js';
 import { partArt, itemArt, shopArt, shopColours, wheelArt } from '../art/things.js';
 import { tapestryArt } from '../art/panels.js';
-import { shade } from '../art/paint.js';
+import { shade, blend } from '../art/paint.js';
 import { hash2 } from '../rng.js';
 import { season } from '../sim/core.js';
 import { glyph } from './glyph.js';
@@ -14,7 +14,9 @@ export const MARK = {
 const GEMMY = new Set(['ore', 'gem', 'fuel']);
 const BOX = ['○', '║', '═', '╚', '║', '║', '╔', '╠', '═', '╝', '═', '╩', '╗', '╣', '╦', '╬'];
 const NIL = '#0c0a10';
-const solid = (G, x, y, j) => x < 0 || y < 0 || x >= W || y >= H || !G.seen[j] || G.tile[j] === T.WALL;
+const solid = (G, x, y, j) => x < 0 || y < 0 || x >= W || y >= H || !G.seen[j] || G.tile[j] === T.WALL || (G.tile[j] === T.FORT && !!(G.flag[j] & F.SLIT));
+// Which neighbours carry a parapet on.
+const joins = (G, i) => [i - W, i + 1, i + W, i - 1].reduce((m, j, k) => m | (G.tile[j] === T.FORT || G.tile[j] === T.WALL ? 1 << k : 0), 0);
 function openMask(G, i, x, y) {
   let m = 0;
   if (!solid(G, x, y - 1, i - W)) m |= 1;
@@ -42,6 +44,7 @@ export function cellKey(G, V, i, x, y, ph, blink) {
   h = mix(h, G.tile[k] | (G.mat[k] << 4) | (d << 14) | (G.water[k] << 18) | (G.mag[k] << 22));
   h = mix(h, G.flag[k] | (G.seen[k] << 17));
   h = mix(h, openMask(G, k, x, y));
+  if (G.tile[k] === T.FORT) h = mix(h, 211 + joins(G, k));
   if (G.water[k] || G.mag[k] || G.tile[k] === T.EMBER) h = mix(h, ph + 11);
   if (G.bAt[k]) {
     const b = G.buildings.get(G.bAt[k]);
@@ -114,7 +117,8 @@ function groundKind(G, i, m, gr) {
   const fl = G.flag[i];
   if (fl & F.ICE) return 'ice';
   if (gr) { if (G.snow && fl & F.OUTSIDE) return 'snow'; return fl & F.OUTSIDE ? 'grass' : 'moss'; }
-  if (fl & F.BUILT) return m.k === 'wood' ? 'planks' : 'paved';
+  if (fl & F.ROOF) return 'tiles';
+  if (fl & (F.BUILT | F.CAP)) return m.k === 'wood' ? 'planks' : 'paved';
   if (fl & F.SMOOTH) return 'smooth';
   if (fl & F.MUD) return 'mud';
   return m.k === 'soil' ? 'soil' : 'rock';
@@ -125,9 +129,11 @@ function wallKind(fl, m) {
   if (fl & F.SMOOTH) return 'smooth';
   return m.k === 'soil' ? 'soil' : 'r';
 }
+const roofColour = c => blend(c, '#a8482c', .5);
 const hostRock = (G, m) => (GEMMY.has(m.k) ? MATS[G.site.rock ? M[G.site.rock] || M.slate : M.slate].c : m.c);
 function land(P, i) {
-  const { G, x, y } = P, t = G.tile[i], m = MATS[G.mat[i]], fl = G.flag[i], v = variant(x, y), base = hostRock(G, m), mask = openMask(G, i, x, y);
+  const { G, x, y } = P, t = G.tile[i], m = MATS[G.mat[i]], fl = G.flag[i], v = variant(x, y), base = fl & F.ROOF ? roofColour(m.c) : hostRock(G, m), mask = openMask(G, i, x, y);
+  if (t === T.FORT) { if (fl & F.SLIT) { P.put(wall(base, v % 4, mask, wallKind(fl, m))); P.put(slitMark(mask & 4 ? 1 : 0)); } else P.put(parapet(m.c, joins(G, i))); return; }
   if (t === T.WALL) { P.put(wall(base, v % 4, mask, wallKind(fl, m), base === m.c ? '' : m.c, m.k === 'gem')); return; }
   if (t === T.EMBER || G.mag[i]) { P.put(ember(P.ph)); return; }
   const gr = fl & F.GRASS, gc = grassColour(G, i), floor = gr ? gc : base;
@@ -152,6 +158,7 @@ const WATCH = ['`', '.', ',', "'", '.', ',', '`', '.'];
 function asciiLand(P, i) {
   const { G, x, y } = P, t = G.tile[i], m = MATS[G.mat[i]], fl = G.flag[i], v = variant(x, y), gc = grassColour(G, i);
   if (t === T.WALL) { asciiWall(P, i, m, fl); return; }
+  if (t === T.FORT) { P.ch(fl & F.SLIT ? '¦' : 'Π', shade(m.c, .25), shade(m.c, -.68)); return; }
   if (t === T.EMBER || G.mag[i]) { P.ch(P.ph ? '≈' : '~', '#ff9040', '#7a1c10'); return; }
   if (G.water[i]) { const n = G.water[i], deep = n > 3; P.ch((P.ph + x + y) % 2 ? '≈' : '~', deep ? '#5ca4f0' : '#80c8f0', deep ? '#0c2450' : '#10202c'); return; }
   if (t === T.TREE) { const [n, c] = treeLook(MATS[G.wood[i % L]] ? MATS[G.wood[i % L]].n : 'oak', season(G), v); P.ch({ pine: '↑', fern: 'Ψ', willow: '♣', bare: 'Ƴ' }[n] || (v % 2 ? '♣' : '♠'), n === 'bare' ? '#a09080' : shade(c, .15), NIL); return; }
@@ -166,14 +173,15 @@ function asciiLand(P, i) {
   if (fl & F.BLOOD) { P.ch('.', '#e02828', NIL); return; }
   if (fl & F.GRASS) { P.ch(WATCH[v], shade(gc, (v % 4) * .06), NIL); return; }
   if (fl & F.ENGRAVED) { P.ch('◘', shade(m.c, .2), NIL); return; }
-  if (fl & (F.SMOOTH | F.BUILT)) { P.ch('+', shade(m.c, -.12), NIL); return; }
+  if (fl & F.ROOF) { P.ch('≈', shade(roofColour(m.c), .1), shade(roofColour(m.c), -.7)); return; }
+  if (fl & (F.SMOOTH | F.BUILT | F.CAP)) { P.ch('+', shade(m.c, -.12), NIL); return; }
   P.ch(fl & F.MUD ? '~' : WATCH[v], fl & F.MUD ? '#7c5c3c' : shade(m.c, -.05), NIL);
 }
 function asciiWall(P, i, m, fl) {
   const { G } = P, base = hostRock(G, m), dark = shade(base, -.72);
   if (fl & F.SMOOTH) {
     let k = 0;
-    [i - W, i + 1, i + W, i - 1].forEach((j, n) => { if (G.tile[j] === T.WALL && G.flag[j] & F.SMOOTH) k |= 1 << n; });
+    [i - W, i + 1, i + W, i - 1].forEach((j, n) => { if ((G.tile[j] === T.WALL || G.tile[j] === T.FORT) && G.flag[j] & F.SMOOTH) k |= 1 << n; });
     P.ch(BOX[k], shade(m.c, fl & F.ENGRAVED ? .5 : .15), fl & F.ENGRAVED ? shade(m.c, -.5) : NIL);
     return;
   }
@@ -187,11 +195,12 @@ function farm(P, i) {
   P.put(plant('tilled'));
   if (f.crop) P.put(plant(f.ripe ? 'crop2' : `crop${st}`, c));
 }
-const GLOW = { gate: b => (b.open ? 'gateopen' : 'gate'), trap: b => (b.sprung ? 'trap0' : 'trap'), wtrap: b => (b.sprung ? 'trap0' : 'wtrap'), ctrap: b => (b.sprung ? 'trap0' : 'ctrap'), drawbridge: b => (b.up ? 'bridgeup' : 'bridge') };
-const ASCII_B = { gate: b => (b.open ? '∩' : '#'), door: b => (b.locked ? 'Φ' : '+'), trap: b => (b.sprung ? '_' : '^'), wtrap: b => (b.sprung ? '_' : '^'), ctrap: b => (b.sprung ? '_' : '^'), drawbridge: b => (b.up ? '▓' : '═') };
+const GLOW = { portcullis: b => (b.open ? 'raised' : 'portcullis'), gate: b => (b.open ? 'gateopen' : 'gate'), trap: b => (b.sprung ? 'trap0' : 'trap'), wtrap: b => (b.sprung ? 'trap0' : 'wtrap'), ctrap: b => (b.sprung ? 'trap0' : 'ctrap'), drawbridge: b => (b.up ? 'bridgeup' : 'bridge') };
+const ASCII_B = { portcullis: b => (b.open ? '∩' : '‡'), gate: b => (b.open ? '∩' : '#'), door: b => (b.locked ? 'Φ' : '+'), trap: b => (b.sprung ? '_' : '^'), wtrap: b => (b.sprung ? '_' : '^'), ctrap: b => (b.sprung ? '_' : '^'), drawbridge: b => (b.up ? '▓' : '═') };
 const PATTERN = ['╔', '═', '╗', '║', ' ', '║', '╚', '═', '╝'];
 function bodyColour(b, m) { // a bell shows its metal, and everything else its main material
   if (b.type === 'bell') return MATS[(b.used && b.used[0] && b.used[0].m) || M.bronze].c;
+  if (b.type === 'portcullis') return MATS[(b.used && b.used[0] && b.used[0].m) || M.iron].c;
   return b.m ? m.c : '#8a6236';
 }
 function building(P, i) {

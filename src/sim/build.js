@@ -2,7 +2,7 @@
 import { W, H, D, L, N, T, F, MATS, BUILD, RECIPES, itemValue } from '../data.js';
 import { near8, near4, X, Y, Z } from './path.js';
 
-import { say, setTile, addItem, moveItem, release, refreshWalk, wake, itemsOn, reveal, sound, fx, spotNear, floorBelow } from './core.js';
+import { say, setTile, addItem, moveItem, release, refreshWalk, wake, sky, itemsOn, reveal, sound, fx, spotNear, floorBelow } from './core.js';
 import { harm, crush } from './combat.js';
 import { settle } from './cavein.js';
 import { fluidOpen } from './fluid.js';
@@ -17,13 +17,19 @@ export function whyNot(G, type, i) {
   if (G.bAt[i]) return 'Something is already there.';
   if (G.flag[i] & F.ICE) return 'The ice will not hold it.';
   if (B.cons) {
-    if (type === 'floor') return t === T.AIR || t === T.RAMP ? '' : 'Needs open space below.';
+    if (type === 'floor' || type === 'roof') return layable(G, t, i);
     return OPEN.includes(t) ? '' : 'The way is blocked.';
   }
   if (t === T.AIR) return B.overAir || B.mach ? '' : 'There is no floor there.';
   if (type === 'hatch' && t === T.STAIR) return '';
   if (type === 'well') return 'A well needs a pit under it.';
   if (t !== T.FLOOR && t !== T.SHRUB) return 'Needs open floor.';
+  return G.water[i] > 3 ? 'It is flooded.' : '';
+}
+function layable(G, t, i) { // a floor closes a gap, or goes on top of ground that has none yet
+  if (t === T.AIR || t === T.RAMP) return '';
+  if (t !== T.FLOOR && t !== T.SHRUB) return 'The way is blocked.';
+  if (G.flag[i] & F.BUILT) return 'There is a built floor already.';
   return G.water[i] > 3 ? 'It is flooded.' : '';
 }
 export function footprint(type, x, y, z, turn) {
@@ -47,8 +53,8 @@ export function placeBuilding(G, type, x, y, z, o = {}) {
   const { tiles } = canPlace(G, type, x, y, z, o.turn);
   if (!tiles) return null;
   const b = { id: G.nid++, type, tiles, built: false, w: 0, wait: 0, orders: [], mat: o.mat || null, turn: o.turn ? 1 : 0 };
-  if (['gate', 'lever', 'plate', 'drawbridge', 'spikes', 'stop', 'cog'].includes(type)) b.ch = o.ch || 0;
-  if (type === 'gate') b.open = true;
+  if (['gate', 'portcullis', 'banner', 'lever', 'plate', 'drawbridge', 'spikes', 'stop', 'cog'].includes(type)) b.ch = o.ch || 0;
+  if (type === 'gate' || type === 'portcullis') b.open = true;
   G.buildings.set(b.id, b);
   for (const i of tiles) { G.bAt[i] = b.id; G.desig.delete(i); }
   return b;
@@ -76,30 +82,49 @@ export function complete(G, b) {
   G.roomCache.clear();
   return true;
 }
-const SHAPE = { wall: T.WALL, support: T.WALL, floor: T.FLOOR, stair: T.STAIR, ramp: T.RAMP, road: T.FLOOR, track: T.FLOOR };
+const SHAPE = { wall: T.WALL, support: T.WALL, floor: T.FLOOR, stair: T.STAIR, ramp: T.RAMP, road: T.FLOOR, track: T.FLOOR, battlement: T.FORT, slit: T.FORT, roof: T.FLOOR };
+const EXTRA = { track: F.TRACK, slit: F.SMOOTH | F.SLIT, roof: F.ROOF };
+const SOLID = new Set(['wall', 'support', 'battlement', 'slit']);
 function raise(G, b, i) {
   G.buildings.delete(b.id);
   G.bAt[i] = 0;
-  const solid = b.type === 'wall' || b.type === 'support';
+  const solid = SOLID.has(b.type);
   if (solid) { shove(G, i); G.water[i] = 0; G.mag[i] = 0; }
   const old = G.tile[i];
   const keep = b.type === 'track' && (old === T.RAMP || old === T.STAIR);
   if (!keep) setTile(G, i, SHAPE[b.type], b.m);
-  G.flag[i] = (G.flag[i] | F.BUILT | (b.type === 'track' ? F.TRACK : F.SMOOTH)) & ~(F.GRASS | F.MUD);
+  G.flag[i] = (G.flag[i] | F.BUILT | (EXTRA[b.type] || F.SMOOTH)) & ~(F.GRASS | F.MUD);
+  if (solid && b.type !== 'battlement') cap(G, i + L, b.m);
+  sky(G, i);
   reveal(G, i);
   G.redraw = true;
   G.roomCache.clear();
+  G.stats.raised = (G.stats.raised || 0) + 1;
   if (b.type === 'ramp' && i + L < N && G.tile[i + L] === T.FLOOR && !G.bAt[i + L] && G.flag[i + L] & F.BUILT) setTile(G, i + L, T.AIR);
   return true;
+}
+// The top of a built wall is a floor of the same stuff.
+function cap(G, i, m) {
+  const b = i < N && G.bAt[i] ? G.buildings.get(G.bAt[i]) : null;
+  if (i >= N || G.tile[i] !== T.AIR || G.water[i] || G.mag[i] || (b && b.built)) return;
+  setTile(G, i, T.FLOOR, m);
+  G.flag[i] |= F.CAP;
+  G.seen[i] = 1;
 }
 // Pull down a built wall or floor.
 export function unmake(G, i) {
   if (!(G.flag[i] & F.BUILT)) return;
-  const m = G.mat[i], wall = G.tile[i] === T.WALL, below = i >= L ? G.tile[i - L] : T.WALL;
+  const m = G.mat[i], up = i + L, wall = G.tile[i] === T.WALL || G.tile[i] === T.FORT, under = i >= L ? i - L : i;
+  const held = i < L || G.tile[under] === T.WALL || !!(G.flag[under] & F.SLIT), on = G.bAt[i] && G.buildings.get(G.bAt[i]);
   G.flag[i] &= ~(F.BUILT | F.SMOOTH | F.TRACK);
-  setTile(G, i, below === T.WALL ? T.FLOOR : T.AIR);
+  if (on && !held) removeBuilding(G, on, true);
+  setTile(G, i, held ? T.FLOOR : T.AIR);
+  if (held && G.flag[under] & F.BUILT) { G.mat[i] = G.mat[under]; G.flag[i] |= F.CAP; }
+  if (up < N && G.flag[up] & F.CAP && !G.bAt[up]) setTile(G, up, T.AIR);
   addItem(G, MATS[m].k === 'wood' ? 'log' : 'block', m, i);
+  G.roomCache.clear();
   if (wall || G.tile[i] === T.AIR) settle(G, i, crush);
+  sky(G, i);
 }
 function hotNear(G, i) {
   const x = X(i), y = Y(i), z = Z(i);
@@ -155,12 +180,12 @@ export function signal(G, ch, from, loud = true) {
   let n = 0;
   for (const g of [...G.buildings.values()]) {
     if (!g.built || g.ch !== ch) continue;
-    if (g.type === 'gate') g.open = !g.open;
+    if (g.type === 'gate' || g.type === 'portcullis') g.open = !g.open;
     else if (g.type === 'drawbridge') lift(G, g);
     else if (g.type === 'cog') { g.off = !g.off; G.powerDirty = true; } else if (g.type === 'spikes') { spring(G, g); n++; continue; } else continue;
     n++;
     for (const i of g.tiles) { refreshWalk(G, i); wake(G, i); }
-    if (g.type === 'gate' && !g.open) shove(G, g.tiles[0]);
+    if ((g.type === 'gate' || g.type === 'portcullis') && !g.open) shove(G, g.tiles[0]);
     G.compDirty = true;
   }
   sound(G, 'gate');
@@ -238,14 +263,15 @@ export function roomValue(G, i) {
     if (G.tile[k] === T.FLOOR) v += (MATS[G.mat[k]].v || 0) * .5;
     const b = doorAt(G, k);
     if (b) {
-      if (b.type === 'door' || b.type === 'gate' || b.type === 'hatch') continue;
+      if (b.type === 'pane' && !bs.has(b.id)) { bs.add(b.id); v += 25 + (b.v || 0); }
+      if (['door', 'gate', 'hatch', 'pane', 'portcullis'].includes(b.type)) continue;
       if (!bs.has(b.id)) { bs.add(b.id); v += Math.min(400, b.v || 1); if (b.show) { const it = G.items.get(b.show); if (it) v += Math.min(1500, itemValue(it) / 4); } }
     }
     if (G.tile[k] === T.STAIR || G.tile[k] === T.RAMP) continue;
     for (const j of near4(k)) {
       if (s.has(j)) continue;
       s.add(j);
-      if (G.tile[j] === T.WALL) v += wallValue(G, j); else q.push(j);
+      if (G.tile[j] === T.WALL || G.tile[j] === T.FORT) v += wallValue(G, j); else q.push(j);
     }
   }
   if (big || G.flag[i] & F.OUTSIDE) v = Math.min(v, 60) * .3;

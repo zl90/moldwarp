@@ -61,6 +61,7 @@ export function drawCore(cv, G, z, force) {
   x.clearRect(0, 0, cv.width, cv.height);
   const folk = new Uint8Array(D), foes = new Uint8Array(D), work = new Uint8Array(D);
   for (const i of G.desig.keys()) work[(i / L) | 0] = 1;
+  for (const b of G.buildings.values()) if (!b.built) work[(b.tiles[0] / L) | 0] = 1;
   for (const u of G.units) { if (u.gone) continue; const q = (u.i / L) | 0; if (u.k === 'mole') folk[q]++; else if (hostile(u) && G.seen[u.i]) foes[q]++; }
   for (let q = 0; q < D; q++) {
     const y = (D - 1 - q) * ROW, s = strata[q];

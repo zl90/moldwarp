@@ -1,7 +1,7 @@
 // Squads: who serves, what they wear, what they are told to do.
 import { ITEMS, MATS, TPD } from '../data.js';
 import { rnd, pick } from '../rng.js';
-import { dist, near8, sees, oneStep } from './path.js';
+import { dist, range, near8, sees, oneStep } from './path.js';
 import { SPECIAL, comps, release, assign, moveItem, day, folk, zonesOf, say, hostile, sound } from './core.js';
 import { train, skill, think, meet, step, bond } from './units.js';
 import { findItem, builts } from './match.js';
@@ -93,6 +93,7 @@ function target(G, u, s) {
 export function soldierTick(G, u) {
   const s = squadOf(G, u);
   if (!s) return undefined;
+  if (G.foes.length && s.order.k === 'station') { const r = holdPost(G, u, s); if (r !== null) return r; }
   if (G.foes.length || s.order.k === 'kill') { const f = target(G, u, s); if (f) return engage(G, u, f); }
   if (equip(G, u)) return undefined;
   const o = s.order;
@@ -101,9 +102,18 @@ export function soldierTick(G, u) {
   if (rnd(G.rng) < .02) { const n = oneStep(G, u.i); if (n.length && u.cd <= 0) step(G, u, pick(G.rng, n)); }
   return undefined;
 }
+// Archers at their post stay there. They shoot at what they can see, and fight only what comes to them.
+function holdPost(G, u, s) {
+  const w = weaponOf(G, u);
+  if (!w || w.t !== 'bow' || !myBolts(G, u)) return null;
+  let f = null, bd = 15;
+  for (const o of G.foes) { const d = range(u.i, o.i); if (!o.gone && o !== u && d < bd && sees(G, u.i, o.i)) { bd = d; f = o; } }
+  if (f) return engage(G, u, f);
+  return post(G, u, s, s.order);
+}
 function engage(G, u, f) {
   const w = weaponOf(G, u), d = dist(u.i, f.i), b = w && w.t === 'bow' ? myBolts(G, u) || bestBolts(G, u) : null;
-  if (b && d > 1 && d <= 14 && sees(G, u.i, f.i)) {
+  if (b && d > 1 && range(u.i, f.i) <= 14 && sees(G, u.i, f.i)) {
     u.path = null;
     if (u.cd <= 0) { shoot(G, u, f, w, b); if (b.n <= 0 || !G.items.has(b.id)) delete u.eq.quiver; }
     return undefined;
