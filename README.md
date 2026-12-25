@@ -47,6 +47,17 @@ To play through the touch interface automatically, keep `npm start` running and 
 
 `npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run load` measures how many burrows one server can carry.
 
+These longer checks look for rare faults. Each one names its arguments at the top of its file.
+
+| Command | What it does |
+|---|---|
+| `npm run years` | Plays long games alone, with odd orders, and compares each save with the game that made it |
+| `npm run soak` | Plays long wars between four players, with lost connections and server crashes |
+| `npm run storm` | Sends nonsense to a real server, and kills it at random moments |
+| `npm run squares` | Fights a battle on every square of a world |
+| `npm run engines` | Compares the simulation in Node, Chrome, Firefox and WebKit, bit by bit |
+| `npm run upgrade` | Opens the saves of older versions after an update, also without a network |
+
 When you push to `main`, GitHub Actions runs the lint and the tests, then deploys to GitHub Pages.
 
 ## The shared war

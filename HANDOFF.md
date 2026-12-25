@@ -41,6 +41,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `src/sim/field.js` makes the ground of a square. The same square always gives the same ground.
 - The version in `src/version.js` and in `package.json` must be equal. A server refuses a page with another version, because the two would not stay in step.
 - A map is thrown out of step by any change to the simulation. Raise the version when you change `src/sim/`, `src/realm/` or `src/data/`.
+- Browsers round `Math.cbrt`, `Math.log2`, `Math.hypot` and similar functions differently. The simulation uses the exact ones in `src/rng.js`, and the lint refuses the others.
+- The realm and each burrow are saved at different moments. After a crash, `settle` and `resume` in `src/realm/core.js` make them agree.
 
 ## Tests
 
@@ -49,6 +51,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `test/castle.test.js` covers the plans, the works and fighting from walls. `setDown` and `rush` in `test/tell.js` raise a building at once.
 - `test/field.test.js`, `test/realm.test.js` and `test/server.test.js` cover battles, the realm and the server. `test/realm-kit.js` has players and a clock for them.
 - `npm run war` plays the shared war through real touches. With `-- --server` it plays two people on a server.
+- `WITH=firefox,webkit npm run war -- --server` gives each of the two people another browser. First run `npx playwright install firefox webkit`.
+- `npm run years`, `soak`, `storm`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
@@ -56,7 +60,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 
 ## Limits
 
-- Nobody has tested the game on iOS.
+- The game plays in the WebKit engine on a computer. Nobody has tested it on a real iPhone.
 - The scripted player tests balance for about three game years.
 - A floor or a roof reaches only a few tiles from its wall or pillar, so wide halls need pillars above the ground too.
 

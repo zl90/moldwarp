@@ -1,6 +1,6 @@
 // The lost blade: a hero of long ago hid a weapon under this very hill, and left three verses to find it by.
 import { W, H, L, T, F, FOLK, ITEMS, MATS, M, TPD } from '../data.js';
-import { rnd, ri, pick } from '../rng.js';
+import { rnd, ri, pick, hypot } from '../rng.js';
 import { near8, dist } from './path.js';
 import { SPECIAL, comps, meeting, day, say, setTile, addItem, moveItem, folk, chronicle, fx, sound, release, jobDone, refreshWalk, X, Y, Z } from './core.js';
 import { an, skill, think, train } from './units.js';
@@ -52,7 +52,7 @@ const step = (i, d, n) => i + DIR[d][0] * n + DIR[d][1] * n * W;
 function trail(G) {
   const R = G.rng, c = comps(G), sx = X(G.start), sy = Y(G.start), home = c[meeting(G)];
   for (let t = 0; t < 900; t++) {
-    const stone = surf(G, ri(R, 5, W - 6), ri(R, 5, H - 6)), d = stone < 0 ? 0 : Math.hypot(X(stone) - sx, Y(stone) - sy);
+    const stone = surf(G, ri(R, 5, W - 6), ri(R, 5, H - 6)), d = stone < 0 ? 0 : hypot(X(stone) - sx, Y(stone) - sy);
     if (!openGround(G, stone) || c[stone] !== home || d < 14 || d > 46 || near8(stone).filter(j => G.walk[j] === 1).length < 6) continue;
     for (let k = 0; k < 40; k++) {
       const flat = rnd(R) < .5, d1 = pick(R, flat ? ['east', 'west'] : ['north', 'south']), d2 = pick(R, flat ? ['north', 'south'] : ['east', 'west']), n1 = pick(R, NUMS), n2 = pick(R, NUMS);

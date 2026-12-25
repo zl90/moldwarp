@@ -12,7 +12,7 @@ export class Accounts {
   }
   save() { return this.folder.saveJson('accounts.json', this.all); }
   async make(name, pass) {
-    const n = String(name || '').trim(), k = n.toLowerCase();
+    const n = (typeof name === 'string' ? name : '').trim(), k = n.toLowerCase();
     if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]{1,18}[\p{L}\p{N}]$/u.test(n)) return { why: 'A name has 3 to 20 letters or digits.' };
     if (typeof pass !== 'string' || pass.length < 8 || pass.length > 200) return { why: 'A password has at least 8 characters.' };
     if (this.all[k]) return { why: 'That name is taken.' };
@@ -22,7 +22,7 @@ export class Accounts {
     return this.token(k);
   }
   async enter(name, pass) {
-    const k = String(name || '').trim().toLowerCase(), a = this.all[k], salt = a ? a.salt : '00', got = await derive(String(pass || '').slice(0, 200), salt, 32);
+    const k = (typeof name === 'string' ? name : '').trim().toLowerCase(), a = this.all[k], salt = a ? a.salt : '00', got = await derive((typeof pass === 'string' ? pass : '').slice(0, 200), salt, 32);
     if (!a || !timingSafeEqual(got, Buffer.from(a.hash, 'hex'))) return { why: 'The name or the password is wrong.' };
     return this.token(k);
   }
@@ -34,5 +34,5 @@ export class Accounts {
     return { token: t, account: a };
   }
   known(token) { const k = typeof token === 'string' && this.tokens.get(hashOf(token)); return k ? { account: this.all[k] } : { why: 'Please sign in again.' }; }
-  forget(token) { const h = hashOf(String(token)), k = this.tokens.get(h); if (!k) return; this.tokens.delete(h); this.all[k].tokens = this.all[k].tokens.filter(t => t !== h); this.save(); }
+  forget(token) { if (typeof token !== 'string') return; const h = hashOf(token), k = this.tokens.get(h); if (!k) return; this.tokens.delete(h); this.all[k].tokens = this.all[k].tokens.filter(t => t !== h); this.save(); }
 }

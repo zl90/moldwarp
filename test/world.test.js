@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cbrt, log2, hypot } from '../src/rng.js';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { genTerrain, DEFAULTS } from '../src/world/terrain.js';
 import { startHistory, stepYear, getRef, plain } from '../src/world/history.js';
@@ -121,4 +122,12 @@ test('a world from an older version still moves forward', () => {
   for (let k = 0; k < 60; k++) stepYear(w);
   assert.equal(w.year, 120);
   assert.ok(siteInfo(w, 20, 20).biome);
+});
+
+test('the exact roots and logarithms agree with those of the browser', () => {
+  for (let k = 1; k < 4000; k++) {
+    const x = (k * .37) ** 2 / 50;
+    assert.ok(Math.abs(cbrt(x) / Math.cbrt(x) - 1) < 1e-14, `cbrt ${x}`); assert.ok(Math.abs(log2(x) - Math.log2(x)) < 1e-11, `log2 ${x}`); assert.ok(Math.abs(hypot(x, k) / Math.hypot(x, k) - 1) < 1e-14, `hypot ${x}`);
+  }
+  assert.equal(cbrt(0), 0); assert.equal(log2(8), 3); assert.equal(hypot(3, 4), 5);
 });

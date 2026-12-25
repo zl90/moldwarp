@@ -4,6 +4,7 @@ import { realm, turn, player, enter, begin, work, oddOrder, stare, goodSpot, mak
 import { hashOf, unpack } from '../src/realm/pack.js';
 import { Core } from '../src/realm/core.js';
 import * as War from '../src/realm/war.js';
+import { die } from '../src/sim/combat.js';
 import { check } from './helpers.js';
 
 const same = async (core, link) => { const r = core.rooms.get(link.room.r); r.flush(); await settle(); await link.work; link.run(1e5, 1e5); assert.equal(link.G.tick, r.G.tick); assert.equal(hashOf(link.G), hashOf(r.G), 'the copy of the player differs from the realm'); };
@@ -164,4 +165,56 @@ test('a burrow that sleeps is safe until its time runs out, and its host is reme
   await until(C, [a], () => !C.burrow(bs), 900, 'peace');
   assert.ok(R.sides[bs].folk > 0);
   healthy(C, io);
+});
+
+test('after a crash a host and its burrow agree on who is alive, whichever of them was saved last', async () => {
+  for (const older of ['realm', 'burrow']) {
+    const { C, R, w, io } = realm(), a = await player(C, 'Ashdown', goodSpot(R, w));
+    arm(C, a.side, 15);
+    await enter(C, a);
+    const r = await send(C, [a], a, 'raise', { squads: squads(a) }), h = R.hosts.find(q => q.id === r.host), id = `b${a.side}`;
+    await C.saveAll();
+    const early = new Map(io.m), gone = h.bands[0].men[0].uid;
+    C.fell(h, gone, 'was lost');
+    await turn(C, [a], 5);
+    await C.saveAll();
+    io.m.set(older === 'realm' ? 'realm' : id, early.get(older === 'realm' ? 'realm' : id));
+    const again = new Core(unpack(io.m.get('realm')), w, io);
+    await again.resume();
+    assert.ok(again.R.nid > R.nid, 'numbers can be given out twice');
+    await turn(again, [], 5);
+    const home = again.burrow(a.side).G, k = again.R.hosts.find(q => q.id === r.host), ids = l => l.sort((x, y) => x - y);
+    assert.deepEqual(ids(home.away.find(m => m.host === r.host).men.map(u => u.id)), ids(k.bands.flatMap(b => b.men.map(m => m.uid))));
+    assert.ok(home.dead.some(d => d.id === gone), `the ${older} is older, and the dead walk again`);
+  }
+});
+
+test('a burrow that dies does not hold the raiders inside it for ever, and a lost file can be founded again', async () => {
+  const { C, R, w, io } = realm(), a = await player(C, 'Ashdown', goodSpot(R, w)), side = R.sides[a.side], was = side.seat;
+  arm(C, a.side, 5);
+  War.sendRaid(C, side, 6, 1);
+  await until(C, [a], () => R.hosts.some(h => h.k === 'inside'), 4000, 'the raid');
+  C.fallen(C.burrow(a.side), side);
+  assert.ok(!R.hosts.some(h => h.k === 'inside'), 'raiders are inside nothing');
+  const b = await player(C, 'Birchwick', goodSpot(R, w, was, 8));
+  await C.saveAll();
+  io.m.delete(`b${b.side}`);
+  const again = new Core(unpack(io.m.get('realm')), w, io);
+  await again.wake(b.side);
+  assert.equal(again.R.sides[b.side].seat, null);
+});
+
+test('the defenders win their siege at the moment that the last attacker is gone', async () => {
+  const { C, R, w } = realm({ pvp: true, warn: 5, shieldDays: 0, shieldFolk: 0 });
+  const a = await player(C, 'Ashdown', goodSpot(R, w)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[a.side].seat, 4));
+  arm(C, a.side, 5); arm(C, b.side, 20);
+  await enter(C, a); await enter(C, b);
+  const r = await send(C, [a, b], a, 'raise', { squads: squads(a) });
+  await send(C, [a, b], a, 'march', { h: r.host, to: R.sides[b.side].seat, goal: 'siege' });
+  await until(C, [a, b], () => C.burrow(b.side).G.assault, 4000, 'the assault');
+  for (const u of C.burrow(b.side).G.units.filter(q => q.host === r.host)) die(C.burrow(b.side).G, u, 'fell');
+  await turn(C, [a, b], 30);
+  assert.equal(R.sieges.length, 0);
+  assert.equal(R.sides[b.side].won, 1);
+  assert.ok(War.truceBetween(R, a.side, b.side));
 });

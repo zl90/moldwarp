@@ -85,3 +85,11 @@ test('the server serves the game and nothing else', async () => {
 test('the address of a server may be written in many ways', () => {
   assert.equal(urlOf('example.org'), 'wss://example.org/play'); assert.equal(urlOf('localhost:8787'), 'ws://localhost:8787/play'); assert.equal(urlOf('https://example.org/'), 'wss://example.org/play'); assert.equal(urlOf('  '), '');
 });
+test('a server that was stopped in its very first start begins again', async () => {
+  const data = await mkdtemp(join(tmpdir(), 'moldwarp-'));
+  let s = await serve({ port: 0, data, realms: quick, log() {} });
+  await s.close();
+  await rm(join(data, 'free', 'realm.gz'));
+  s = await serve({ port: 0, data, realms: quick, log() {} });
+  try { assert.ok(s.realms.get('free').core.R); } finally { await s.close(); await rm(data, { recursive: true, force: true }); }
+});

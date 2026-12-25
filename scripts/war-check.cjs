@@ -3,7 +3,8 @@
 // Needs `npm start` in another terminal and Chrome on the machine.
 //   node scripts/war-check.cjs [address] [folder for screenshots]
 //   node scripts/war-check.cjs --server [folder for screenshots]
-const { chromium, devices } = require('playwright');
+// WITH=webkit or WITH=firefox,webkit plays it in other browsers, one for each player (chrome when absent).
+const { chromium, firefox, webkit, devices } = require('playwright');
 const { mkdirSync, mkdtempSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
@@ -13,10 +14,17 @@ const served = process.argv[2] === '--server', address = (!served && process.arg
 const OUT = process.argv[3] || join(tmpdir(), 'moldwarp-war');
 mkdirSync(OUT, { recursive: true });
 let bad = 0, shots = 0;
+const names = (process.env.WITH || 'chrome').split(','), open_ = [];
+async function screen(k, phone) { // a phone in the k-th browser
+  const n = names[k % names.length], b = await { chrome: chromium, firefox, webkit }[n].launch(n === 'chrome' ? { channel: 'chrome' } : {}), d = { ...devices[n === 'webkit' ? 'iPhone 13' : phone] };
+  if (n === 'firefox') delete d.isMobile; // Firefox cannot pretend to be a phone, but it knows touch
+  open_.push(b);
+  return b.newContext({ ...d, serviceWorkers: 'block' });
+}
 const ok = (good, what) => { if (!good) bad++; console.log(`${good ? 'ok  ' : 'FAIL'} ${what}`); };
 
-function hand(p, who) { // what a finger can do
-  p.on('pageerror', e => ok(false, `${who}: no error in the page: ${e.stack.split('\n').slice(0, 4).join(' ')}`));
+function hand(p, who) { // what a finger can do. The notice about a ResizeObserver loop only says that a size changed twice in one frame
+  p.on('pageerror', e => /ResizeObserver loop/.test(e.message) || ok(false, `${who}: no error in the page: ${e.message} ${e.stack.split('\n').slice(0, 4).join(' ')}`));
   p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) ok(false, `${who}: nothing in the console: ${m.text()}`); });
   const wait = ms => p.waitForTimeout(ms), tap = async (s, o = {}) => { await p.locator(s).first().tap({ timeout: 8000, ...o }); await wait(120); };
   const until = async (fn, arg, what, ms = 60000) => { try { await p.waitForFunction(fn, arg, { timeout: ms, polling: 100 }); ok(true, `${who}: ${what}`); } catch { await shot(`fault-${what}`); ok(false, `${who}: ${what}`); throw new Error(what); } };
@@ -58,8 +66,8 @@ async function command(h) { // orders by touch, while the battle runs
 }
 const armed = (h, n) => h.p.evaluate(async k => { const { arm } = await import('./test/realm-kit.js'), L = moldwarp.link, G = arm(L.wire.core, L.side, k); L.wire.send({ k: 'sync' }); return G.squads.length; }, n);
 
-async function alone(b) {
-  const c = await b.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' }), h = hand(await c.newPage(), 'alone'), { p, tap, until, shot, wait } = h;
+async function alone() {
+  const c = await screen(0, 'Pixel 7'), h = hand(await c.newPage(), 'alone'), { p, tap, until, shot, wait } = h;
   await p.goto(address); await tap('[data-a=online]'); await shot('door');
   await tap('[data-a=r_new]'); await until(() => document.querySelector('.warscr'), 0, 'a realm grows on the device', 120000);
   await wait(400); await shot('the map');
@@ -115,13 +123,13 @@ async function alone(b) {
 }
 
 // Two people on one server: accounts, words, a pact, and a siege that runs inside the halls of the other.
-async function rivals(b) {
+async function rivals() {
   const root = join(__dirname, '..'), load = f => import(pathToFileURL(join(root, f)).href), data = mkdtempSync(join(tmpdir(), 'moldwarp-war-'));
   const { serve } = await load('server/main.mjs'), { arm } = await load('test/realm-kit.js'), logs = [];
   const s = await serve({ port: 0, data, log: t => logs.push(t), realms: [{ id: 'rivals', name: 'The Rival Hills', about: 'Every burrow for itself.', seed: 90113, rules: { pvp: true, size: 'pocket', years: 60, window: 300, warn: 25, shieldDays: 0, shieldFolk: 0 } }] });
   const core = s.realms.get('rivals').core, url = `http://localhost:${s.port}/`, hurry = async (fn, most) => { for (let k = 0; k < most && !fn(); k++) { core.step(); if (k % 25 === 0) await new Promise(r => { setTimeout(r, 12); }); } }; // the clock runs faster for the test only
   const come = async (who, phone, name) => {
-    const c = await b.newContext({ ...devices[phone], serviceWorkers: 'block' }), h = hand(await c.newPage(), who);
+    const c = await screen(open_.length, phone), h = hand(await c.newPage(), who);
     await h.p.goto(url); await h.tap('[data-a=online]');
     ok((await h.p.inputValue('#saddr')) === `localhost:${s.port}`, `${who}: the game offers the server that it came from`);
     await h.p.fill('#sname', name); await h.p.fill('#spass', 'a long password'); await h.shot('door');
@@ -177,13 +185,13 @@ async function rivals(b) {
   // sign in again with the remembered name
   await z.p.goto(url); await z.tap('[data-a=online]'); await z.tap('[data-a=r_again]'); await z.until(() => document.querySelector('[data-a=r_join]'), 0, 'the device remembers the name'); await z.shot('realms again');
   await z.tap('[data-a=r_join]'); await z.until(() => document.querySelector('.warscr'), 0, 'the realm opens again'); await z.tap('[data-a=r_home]'); await z.until(() => moldwarp.G && moldwarp.G.name === 'Birchwick' && !document.querySelector('.warscr'), 0, 'the burrow is still there');
+  for (const h of [a, z]) await h.p.close(); // else the pages try to come back
   await s.close(); rmSync(data, { recursive: true, force: true });
   const wrong = logs.filter(t => !/listens|a new world/.test(t)); ok(!wrong.length, `the server has no complaints ${wrong.join(' | ').slice(0, 600)}`);
 }
 
 (async () => {
-  const b = await chromium.launch({ channel: 'chrome' });
-  try { if (served) await rivals(b); else await alone(b); } catch (e) { ok(false, e.message.split('\n')[0]); } finally { await b.close(); }
+  try { if (served) await rivals(); else await alone(); } catch (e) { ok(false, e.message.split('\n')[0]); } finally { for (const b of open_) await b.close(); }
   console.log(bad ? `${bad} faults, screenshots in ${OUT}` : `all is well, screenshots in ${OUT}`);
   process.exit(bad ? 1 : 0);
 })();

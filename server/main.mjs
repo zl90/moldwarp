@@ -78,7 +78,7 @@ export async function serve(o = {}) {
   async function talk(s, m, ip) {
     if (m.k === 'hi') {
       if (s.busy) return;
-      if (m.v !== VERSION) { s.send({ k: 'auth', why: `This server runs version ${VERSION}, and your game is version ${String(m.v).slice(0, 12)}. Reload the page to get the same version.` }); return; }
+      if (m.v !== VERSION) { s.send({ k: 'auth', why: `This server runs version ${VERSION}, and your game is version ${typeof m.v === 'string' ? m.v.slice(0, 12) : 'unknown'}. Reload the page to get the same version.` }); return; }
       let r;
       if (m.token) r = accounts.known(m.token);
       else {
@@ -108,7 +108,7 @@ export async function serve(o = {}) {
     }
     if (s.conn) await s.realm.core.receive(s.conn, m);
   }
-  for (const d of realms.values()) d.core.onFound = (c, side) => { c.account.sides[d.id] = side; for (const o of d.core.conns) if (o !== c && o.account === c.account && o.side !== side) { o.side = side; d.core.greet(o); } d.core.saveRealm().then(() => accounts.save()); };
+  for (const d of realms.values()) d.core.onFound = (c, side) => { c.account.sides[d.id] = side; for (const o of d.core.conns) if (o !== c && o.account === c.account && o.side !== side) { o.side = side; d.core.greet(o); } d.core.saveRoom(d.core.burrow(side)).then(() => d.core.saveRealm()).then(() => accounts.save()); }; // in this order, so that a crash leaves nobody with a burrow that has no file
 
   // ---- the clock ----
   let stopped = false, next = performance.now();
@@ -145,8 +145,8 @@ const textOf = m => { let t = texts.get(m); if (!t) texts.set(m, t = JSON.string
 async function openRealm(d, path, log) {
   const folder = await new Folder(path).ready(), io = { save: (k, b) => folder.save(k, b).catch(e => log(`save ${d.id}/${k}: ${e.message}`)), load: k => folder.load(k), drop: k => folder.drop(k).catch(() => {}), zip, log: t => log(`${d.id}: ${t}`) };
   let world, R;
-  const old = await folder.load('world');
-  if (old) { world = unpack(old); R = unpack(await folder.load('realm')); R.rules = { ...RULES, ...R.rules, ...d.rules }; } else {
+  const old = await folder.load('world'), was = old && await folder.load('realm'); // the first start can stop between the two
+  if (was) { world = unpack(old); R = unpack(was); R.rules = { ...RULES, ...R.rules, ...d.rules }; } else {
     log(`${d.name}: a new world is made`);
     ({ world, R } = makeRealm(d));
     await folder.save('world', pack(world)); await folder.save('realm', pack(R));

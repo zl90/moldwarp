@@ -1,11 +1,11 @@
 // Bodies: wounds, blood, pain, consciousness, infection and natural healing.
 import { UNITS, BODIES, FOLK, TPD, levelOf, F } from '../data.js';
-import { rnd } from '../rng.js';
+import { rnd, cbrt } from '../rng.js';
 
 export const LEVEL = ['', 'bruised', 'cut open', 'torn', 'broken', 'gone'];
 export const partsOf = u => BODIES[UNITS[u.k].body];
 export const sizeOf = u => (u.peo && FOLK[u.peo] ? FOLK[u.peo].size : UNITS[u.k].size) * (u.child ? .45 : 1) * (u.bulk || 1);
-export const tough = u => Math.cbrt(sizeOf(u)) * 2.5 * (.85 + (u.at ? u.at.tough : .5) * .3);
+export const tough = u => cbrt(sizeOf(u)) * 2.5 * (.85 + (u.at ? u.at.tough : .5) * .3);
 export const skill = (u, s) => levelOf(u.sk[s]);
 
 export const partLevel = (u, p) => u.wo.reduce((a, w) => (w.p === p ? Math.max(a, w.lv) : a), 0);

@@ -23,7 +23,7 @@ const BEAT = 10, LINGER = 200, KEEP = new Set(['onAlert', 'onSound', 'looking'])
 export function rebase(G) { for (const k of RUNTIME) if (!KEEP.has(k)) delete G[k]; initRuntime(G); }
 export function peek(G, fn) { const was = G.looking; G.looking = 1; try { return fn(); } finally { G.looking = was; } }
 const copy = o => JSON.parse(JSON.stringify(o));
-export const cleanName = (s, max = 28) => String(s || '').replace(/[^\p{L}\p{N} '’.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max);
+export const cleanName = (s, max = 28) => (typeof s === 'string' ? s : '').replace(/[^\p{L}\p{N} '’.-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, max);
 
 class Room {
   constructor(C, id, G, o) { this.C = C; this.id = id; this.G = G; this.kind = o.kind; this.side = o.side || 0; this.fight = o.fight || null; this.viewers = new Set(); this.queue = []; this.log = []; this.sent = G.tick; this.idle = 0; this.read = G.deedN || 0; this.lastDay = day(G); this.saved = C.steps; this.gone = false; }
@@ -95,7 +95,7 @@ export class Core {
     if (m.q) c.send({ k: 're', q: m.q, ...(r || { ok: 1 }) });
   }
   orderFrom(c, m) {
-    const room = c.room, name = String(m.n), a = m.a || {}, bad = () => c.send({ k: 'nay', q: m.q });
+    const room = c.room, name = typeof m.n === 'string' ? m.n : '_', a = m.a || {}, bad = () => c.send({ k: 'nay', q: m.q });
     if (!room || !c.side || room.gone || c.tokens < 1 || name[0] === '_' || !valid(name, a)) { bad(); return; }
     const own = room.kind === 'burrow' && room.side === c.side;
     if (!own && (!forHosts(name) || name === 'yield')) { bad(); return; }
@@ -119,7 +119,7 @@ export class Core {
     if (!s || s.seat === null) return null;
     if (!this.opening.has(id)) this.opening.set(id, (async () => {
       const b = await this.io.load(id);
-      if (!b) throw new Error(`the burrow ${id} is missing`);
+      if (!b) { this.fallen(null, s, `Nobody can find ${s.n} any more.`); this.stir = true; throw new Error('the file is missing'); } // a crash right after the founding: the player can found a burrow again
       useWorld(this.w);
       const r = this.add(id, revive(unpack(b, this.names.from)), { kind: 'burrow', side });
       this.settle(r, s);
@@ -129,16 +129,40 @@ export class Core {
   }
   // A burrow and the realm are saved at different moments. After a crash their tales may differ, and are made to agree.
   settle(r, s) {
-    const G = r.G, R = this.R;
+    const G = r.G, R = this.R, post = s.inbox || [];
     r.order(0, '_realm', { set: { team: s.team } });
     r.order(0, '_sides', { sides: this.sidesFor(Object.keys(R.sides)) });
-    for (const id of new Set(G.units.filter(u => u.host).map(u => u.host))) { const h = R.hosts.find(q => q.id === id); if (!h || h.k !== 'inside' || hostUnits(G, id).length !== countOf(h)) r.order(0, '_purge', { host: id }); }
-    for (const h of [...R.hosts]) if (h.k === 'inside' && h.at === s.seat && hostUnits(G, h.id).length !== countOf(h)) { h.k = 'camp'; const g = War.siegeOf(R, s.id); if (g && g.hosts.includes(h.id)) { h.k = 'siege'; g.k = 'camp'; } else dropHost(R, h); }
-    for (const [n, a] of s.inbox || []) r.order(0, n, a);
+    for (const [n, a] of post) r.order(0, n, a);
     s.inbox = [];
-    for (const m of G.away) if (m.host && !R.hosts.some(h => h.id === m.host)) r.order(0, '_home', { host: m.host, men: peek(G, () => m.men.map(u => recordOf(G, u))) });
+    this.muster(r, s, post);
+    this.guests(r, s);
+    for (const m of G.away) if (m.host && !R.hosts.some(h => h.id === m.host && h.side === s.id)) r.order(0, '_home', { host: m.host, men: peek(G, () => m.men.map(u => recordOf(G, u))) });
     for (const h of [...R.hosts]) if (h.side === s.id) { if (!G.away.some(m => m.host === h.id)) dropHost(R, h); else if (h.k === 'home') this.home(h); }
     this.census(s, r);
+  }
+  // The same fighters must stand in the host on the map and on the list at home.
+  muster(r, s, post) {
+    const R = this.R, into = new Map(post.filter(([n]) => n === '_merge').map(([, a]) => [a.b, a.a])), lists = new Map();
+    const last = id => { while (into.has(id)) id = into.get(id); return id; };
+    for (const m of r.G.away) if (m.host) { const id = last(m.host); lists.set(id, [...(lists.get(id) || []), ...m.men.map(u => u.id)]); }
+    const mine = R.hosts.filter(h => h.side === s.id);
+    for (const h of mine) if (!lists.has(h.id)) { // home knows of a merger that the map forgot
+      const p = mine.find(q => q !== h && q.at === h.at && (lists.get(q.id) || []).some(id => menOfHost(h).some(m => m.uid === id)));
+      if (p) { p.bands.push(...h.bands); if (h.loot) p.loot = [...(p.loot || []), ...h.loot]; dropHost(R, h); }
+    }
+    for (const h of mine) {
+      const l = lists.get(h.id);
+      if (!l || !R.hosts.includes(h)) continue;
+      const had = new Set(l), here = new Set(menOfHost(h).map(m => m.uid));
+      h.bands = h.bands.map(b => ({ ...b, men: b.men.filter(m => had.has(m.uid)) })).filter(b => b.men.length);
+      if (!countOf(h)) { dropHost(R, h); continue; } // the host had only just set out, so its folk turn back
+      for (const uid of l) if (!here.has(uid)) for (const m of r.G.away) if (m.host && last(m.host) === h.id && m.men.some(u => u.id === uid)) r.order(0, '_fell', { host: h.id, uid, how: 'fell far from home' });
+    }
+  }
+  guests(r, s) { // hosts of others inside this burrow
+    const G = r.G, R = this.R;
+    for (const id of new Set(G.units.filter(u => u.host).map(u => u.host))) { const h = R.hosts.find(q => q.id === id); if (!h || h.k !== 'inside' || hostUnits(G, id).length !== countOf(h)) r.order(0, '_purge', { host: id }); }
+    for (const h of [...R.hosts]) if (h.k === 'inside' && h.at === s.seat && hostUnits(G, h.id).length !== countOf(h)) { h.k = 'camp'; const g = War.siegeOf(R, s.id); if (g && g.hosts.includes(h.id)) { h.k = 'siege'; g.k = 'camp'; } else if (R.sides[h.side].kind === 'player') h.goal = null; else dropHost(R, h); } // the folk of a player stay in camp, because their burrow still waits for them
   }
   census(s, r) { if (this.present(s.id)) s.seen = this.R.t; peek(r.G, () => { const l = folk(r.G); s.folk = l.length + r.G.away.reduce((n, m) => n + m.men.length, 0); s.guard = l.filter(u => u.squad && !u.child).length; s.wealth = r.G.wealth; s.day = day(r.G); s.n = r.G.name; }); }
   score(s) { return scoreOf(this.R, s); }
@@ -223,13 +247,20 @@ export class Core {
   }
   cleared(r, h) { // nobody of this host is left on the map
     const R = this.R;
-    if (!countOf(h)) { dropHost(R, h); this.lost(h); if (r.fight) r.fight.hosts = r.fight.hosts.filter(id => id !== h.id); return; }
+    if (!countOf(h)) { dropHost(R, h); this.lost(h); if (r.fight) r.fight.hosts = r.fight.hosts.filter(id => id !== h.id); this.gaveUp(h); return; }
     if (r.kind === 'field') { r.fight.hosts = r.fight.hosts.filter(id => id !== h.id); h.k = 'camp'; War.retreatFrom(this, h, r.fight.at); return; }
     h.k = 'camp'; h.goal = null;
-    const s = R.sieges.find(q => q.hosts.includes(h.id));
-    if (s) { s.hosts = s.hosts.filter(id => id !== h.id); if (!s.hosts.length) { if (s.k !== 'done') tell(R, `${R.sides[h.side].n} gave up the assault.`, 1); War.endSiege(this, s); } }
+    this.gaveUp(h);
     War.retreatFrom(this, h, h.at);
     if (R.sides[h.side].kind === 'player' && R.hosts.includes(h)) War.goHome(this, h);
+  }
+  gaveUp(h) { // a host leaves its siege, alive or dead, and the last one to go settles who won
+    const s = this.R.sieges.find(q => q.hosts.includes(h.id));
+    if (!s) return;
+    s.hosts = s.hosts.filter(id => id !== h.id);
+    if (s.hosts.length) return;
+    if (s.k === 'fight') War.siegeResult(this, s.side, { k: 'held' });
+    War.endSiege(this, s);
   }
   fieldOver(r, d) {
     const f = r.fight, R = this.R;
@@ -256,8 +287,12 @@ export class Core {
     for (const k in R.land) if (R.land[k] === s.id) delete R.land[k];
     for (const k in R.sites) if (R.sites[k].side === s.id) R.sites[k].side = 0;
     for (const q of [...R.sieges]) if (q.side === s.id) { for (const id of q.hosts) { const h = R.hosts.find(p => p.id === id); if (h) h.k = 'camp'; } War.endSiege(this, q); }
+    const inside = hostsAt(R, s.seat).filter(h => h.k === 'inside');
+    if (r) for (const h of inside) this.takeBack(r, h, '');
+    for (const h of inside) { h.k = 'camp'; h.goal = null; }
     s.seat = null; s.folk = 0; s.inbox = [];
     if (r) this.close(r, 'fallen');
+    for (const h of inside) if (R.sides[h.side].kind !== 'player') War.retreatFrom(this, h, h.at);
     this.io.drop(`b${s.id}`);
   }
   answered(r, name, args, res) {
@@ -343,12 +378,16 @@ export class Core {
   // Open again the battles that were running when the realm was put away.
   async resume() {
     const R = this.R;
+    R.nid += 1e5; // a burrow that sleeps may know numbers that were given out after the realm was last saved, so none of them may come again
+    for (const s of playersOf(R)) if (R.hosts.some(h => h.side === s.id)) await this.wake(s.id); // first of all, who is still in which host
     for (const f of [...R.fights]) {
       const hosts = f.hosts.map(id => R.hosts.find(h => h.id === id)).filter(Boolean), b = await this.io.load(`f${f.id}`);
       if (b) { useWorld(this.w); const G = revive(unpack(b, this.names.from)), ok = hosts.every(h => hostUnits(G, h.id).length === countOf(h)); if (ok) { this.add(`f${f.id}`, G, { kind: 'field', fight: f }); continue; } }
       if (hosts.length > 1) this.openField(f, hosts); else { R.fights.splice(R.fights.indexOf(f), 1); for (const h of hosts) h.k = 'camp'; }
     }
     for (const s of playersOf(R)) if (R.hosts.some(h => h.k === 'inside' && h.at === s.seat)) await this.wake(s.id);
+    for (const s of playersOf(R)) { const r = this.burrow(s.id); if (r) this.guests(r, s); }
+    for (const g of [...R.sieges]) { g.hosts = g.hosts.filter(id => R.hosts.some(h => h.id === id)); if (!g.hosts.length) War.endSiege(this, g); }
   }
   // ---- the map that everybody sees ----
   entries() {
@@ -464,7 +503,7 @@ const TALK = {
     return { ok: 1 };
   },
   pact(c, { to, act }) {
-    const R = this.R, me = R.sides[c.side], o = R.sides[to];
+    const R = this.R, me = R.sides[c.side], o = Number.isInteger(to) ? R.sides[to] : null;
     if (!R.rules.pvp || !me || !o || o.kind !== 'player' || o === me) return { why: 'A pact is not possible.' };
     if (act === 'break') { me.team = `p${me.id}${R.t}`; this.teams(); tell(R, `${me.n} left the pact.`, 2); return { ok: 1 }; }
     const offer = R.pacts.find(p => p.from === to && p.to === c.side);
@@ -482,7 +521,7 @@ const TALK = {
     return { ok: 1 };
   },
   chat(c, { t }) {
-    const R = this.R, s = R.sides[c.side], txt = String(t || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200);
+    const R = this.R, s = R.sides[c.side], txt = (typeof t === 'string' ? t : '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 200);
     if (!txt || this.steps - c.chatAt < 15) return { why: 'Wait a moment before you speak again.' };
     c.chatAt = this.steps;
     R.chat.push({ id: nid(R), t: R.t, who: s ? s.n : c.who || 'A traveler', col: s ? s.col : '#ccc', txt });

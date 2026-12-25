@@ -100,7 +100,7 @@ function birth(G, u) {
   u.due = 0;
   for (let k = 0; k < n; k++) {
     const c = addFolk(G, u.i, { peo: u.peo, child: 1, born: worldYear(G), parents: [u.id, u.spouse].filter(Boolean), hat: 6 });
-    c.name = `${c.name.split(' ')[0]} ${u.name.split(' ')[1]}`;
+    const kin = u.name.split(' ').slice(1).join(' '); if (kin) c.name = `${first(c)} ${kin}`.slice(0, 40); // a player can give the parent a name of one word
     u.kids.push(c.id);
     if (s) s.kids.push(c.id);
     say(G, `${u.name} has given birth to ${c.name}.`, 1, u.i, 'folk');

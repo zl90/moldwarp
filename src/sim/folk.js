@@ -155,15 +155,27 @@ export function need(G, u) {
   u.nx = G.tick + 15;
   return false;
 }
+// Hunger and thirst are stronger than an alarm or a ward. Nobody starves beside a full store that is one step outside.
+const AWAY = 400;
+function mayFetch(G, u, i, want) { // what a tile costs more than its distance, or -1
+  if (allowed(G, u, i)) return 0;
+  return want > 115 ? AWAY : -1;
+}
+function slip(G, u, what) {
+  if (G.tick - (G.slipAt || -1e9) < TPD) return;
+  G.slipAt = G.tick;
+  say(G, G.alarm ? `${u.name} slips out in spite of the alarm, because there is no ${what} inside.` : `${u.name} leaves the ward, because there is no ${what} in it.`, 2, u.i);
+}
 function seekDrink(G, u) {
   const c = comps(G);
   let best = null, bs = 1e9;
   for (const it of ofType(G, 'drink')) {
-    if (!free(it) || c[it.i] !== c[u.i] || !allowed(G, u, it.i)) continue;
-    const s = dist(u.i, it.i) - it.q * 3 + (it.drink === u.last ? 6 : 0);
+    const far = free(it) && c[it.i] === c[u.i] ? mayFetch(G, u, it.i, u.th2) : -1;
+    if (far < 0) continue;
+    const s = far + dist(u.i, it.i) - it.q * 3 + (it.drink === u.last ? 6 : 0);
     if (s < bs) { bs = s; best = it; }
   }
-  if (best) { release(G, u); assign(G, u, { type: 'drink', at: placeToSit(G, u, best.i, 'tavern') }, [best]); return true; }
+  if (best) { if (!allowed(G, u, best.i)) slip(G, u, 'drink'); release(G, u); assign(G, u, { type: 'drink', at: placeToSit(G, u, best.i, 'tavern') }, [best]); return true; }
   if (u.th2 < 68) return false;
   const s = shoreFor(G, u);
   if (s < 0) return false;
@@ -178,12 +190,14 @@ function seekFood(G, u) {
     const e = ITEMS[t].eat;
     if (!e) continue;
     for (const it of ofType(G, t)) {
-      if (!free(it) || !edible(it) || c[it.i] !== c[u.i] || !allowed(G, u, it.i)) continue;
-      const s = dist(u.i, it.i) + (3 - e) * 20 - it.q * 4 + (it.t === 'crop' && it.keep ? 30 : 0);
+      const far = free(it) && edible(it) && c[it.i] === c[u.i] ? mayFetch(G, u, it.i, u.hu) : -1;
+      if (far < 0) continue;
+      const s = far + dist(u.i, it.i) + (3 - e) * 20 - it.q * 4 + (it.t === 'crop' && it.keep ? 30 : 0);
       if (s < bs) { bs = s; best = it; }
     }
   }
   if (!best) return false;
+  if (!allowed(G, u, best.i)) slip(G, u, 'food');
   release(G, u);
   assign(G, u, { type: 'eat', at: placeToSit(G, u, best.i) }, [best]);
   return true;

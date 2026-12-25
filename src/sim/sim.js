@@ -1,6 +1,6 @@
 // The clockwork: starting a settlement and advancing it one tick at a time.
 import { W, H, L, N, T, F, M, UNITS, BIOMES, RECIPES, MATS, TPD, DPS, DPY, SEASONS, CROPS } from '../data.js';
-import { makeRng, rnd, ri, pick } from '../rng.js';
+import { makeRng, rnd, ri, pick, hypot } from '../rng.js';
 import { xpFor } from '../data/skills.js';
 import { genSite } from './site.js';
 import { dist, near8 } from './path.js';
@@ -61,7 +61,7 @@ function landing(G) {
     for (let d = 3; d < 13; d += 2) for (const j of [i - d, i + d, i - d * W, i + d * W]) { if (G.tile[j] === T.WALL) hill = 1; if (G.flag[j - L] & F.SOURCE) wet = 1; }
     let flat = 0;
     for (let dy = -6; dy <= 6; dy += 2) for (let dx = -6; dx <= 6; dx += 2) { const j = i + dx + dy * W; if (G.tile[j] === T.FLOOR && !G.water[j]) flat++; }
-    const s = Math.hypot(x - W / 2, y - H / 2) - hill * 14 - wet * 5 - flat * .9;
+    const s = hypot(x - W / 2, y - H / 2) - hill * 14 - wet * 5 - flat * .9;
     if (s < bd) { bd = s; best = i; }
   }
   if (best >= 0) return best;
@@ -230,6 +230,7 @@ function newDay(G) {
   if (d === 2 && s < 3 && !(y === 0 && s === 0)) Vis.makeCaravan(G);
   if (d === 4 && s < 3) newcomers(G, ms, R);
   threats(G, R, d, s, y);
+  if (G.alarm && !G.raid && !G.assault && !G.foes.length && !(G.lord && ['march', 'siege'].includes(G.lord.plan))) say(G, 'The alarm still rings, and no enemy is near. Nobody works outside until you end it.', 1);
   if (ms.length >= 8 && (y > 0 || s > 0) && rnd(R) < .055 && !ms.some(u => u.hum)) { const a = ms.filter(u => !u.relic && !u.berserk && !u.child && !u.squad); if (a.length) { const u = pick(R, a); u.relic = 1; startHum(G, u); } }
 }
 function newSeason(G, s, ms) {

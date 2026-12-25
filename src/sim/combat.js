@@ -2,7 +2,7 @@
 import { allyFalls, askBell } from './bell.js';
 import { lordFalls } from './warlord.js';
 import { W, N, T, F, UNITS, ITEMS, MATS, TPD, COMBAT, COAT } from '../data.js';
-import { rnd, pick } from '../rng.js';
+import { rnd, pick, cbrt, log2 } from '../rng.js';
 import { say, fx, addItem, release, moveItem, delItem, folk, hostile, sound, chronicle, ofType, near8, Z } from './core.js';
 import { sees, dist, range, X, Y } from './path.js';
 import { deed } from './men.js';
@@ -168,7 +168,7 @@ const crowd = (G, b) => G.units.reduce((n, u) => n + (!u.gone && u.tg === b.id &
 // Who wins a trial of strength: weight, muscle, wrestling and wind all count.
 function contest(G, a, b) {
   const might = u => sizeOf(u) * (.7 + (u.at ? u.at.str : .5) * .6) * (.6 + stamina(G, u) / 250) * (prone(G, u) ? .7 : 1);
-  const p = .5 + .22 * Math.log2(might(a) / might(b)) + (fightSkill(a, 'wrestle') - fightSkill(b, 'wrestle')) * .035;
+  const p = .5 + .22 * log2(might(a) / might(b)) + (fightSkill(a, 'wrestle') - fightSkill(b, 'wrestle')) * .035;
   return rnd(G.rng) < Math.max(.06, Math.min(.94, p));
 }
 const holdOf = (G, a) => { const h = a.hold, b = h && G.unitById.get(h.who); if (!b || b.gone || dist(a.i, b.i) > 1 || downed(G, a)) { a.hold = null; return null; } return b; };
@@ -240,7 +240,7 @@ function blow(G, a, b, sk, w, W, answer) {
   const miss = avoid(G, a, b, sk, false, st.ease);
   if (miss) { line(G, `${a.name} strikes at ${b.name}, who ${miss}.`, a, b); if (!answer) riposte(G, a, b, miss, st); return; }
   const wind = stamina(G, a);
-  force *= st.f * Math.cbrt(sizeOf(a) / 60) * (.55 + rnd(R) * .9) * (1 + sk * .035) * (a.at ? .85 + a.at.str * .3 : 1) * (a.berserk ? 1.3 : 1) * (wind < 25 ? .82 : 1) * (prone(G, a) ? .75 : 1) * (heldBy(G, a) ? .8 : 1);
+  force *= st.f * cbrt(sizeOf(a) / 60) * (.55 + rnd(R) * .9) * (1 + sk * .035) * (a.at ? .85 + a.at.str * .3 : 1) * (a.berserk ? 1.3 : 1) * (wind < 25 ? .82 : 1) * (prone(G, a) ? .75 : 1) * (heldBy(G, a) ? .8 : 1);
   sound(G, 'hit');
   fx(G, b.i, '*', '#ff6050', 5);
   const res = strike(G, b, part, force, kind, a, `was slain by ${a.name}`);
@@ -262,7 +262,7 @@ function bash(G, a, b, sk) {
   spend(G, a, 6);
   const miss = avoid(G, a, b, sk, false);
   if (miss) { line(G, `${a.name} swings a shield at ${b.name}, who ${miss}.`, a, b); return; }
-  const part = pickPart(G, b, sk), res = strike(G, b, part, 4 * Math.cbrt(sizeOf(a) / 60) * (.7 + rnd(G.rng) * .7) * (1 + sk * .03), 'blunt', a, `was slain by ${a.name}`);
+  const part = pickPart(G, b, sk), res = strike(G, b, part, 4 * cbrt(sizeOf(a) / 60) * (.7 + rnd(G.rng) * .7) * (1 + sk * .03), 'blunt', a, `was slain by ${a.name}`);
   line(G, `${a.name} slams a shield into ${b.name}’s ${partsOf(b)[part].n}, ${res}!`, a, b);
   sound(G, 'hit');
   if (!b.gone && contest(G, a, b)) { floor(G, b, 24); line(G, `${b.name} is knocked down!`, a, b); }
@@ -298,7 +298,7 @@ function wrestle(G, a, b, sk, w) {
   a.hold = { who: b.id, k: jaws ? 'jaws' : 'grip', p: k, n: 0 };
   b.grip = a.id; b.cd = Math.max(b.cd, 6);
   line(G, jaws ? `${a.name} sinks its teeth into ${b.name}’s ${P[k].n} and hangs on!` : `${a.name} seizes ${b.name} by the ${P[k].n}!`, a, b);
-  if (jaws) strike(G, b, k, UNITS[a.k].pw * (a.pwx || 1) * Math.cbrt(sizeOf(a) / 60) * .7, UNITS[a.k].kind, a, `was slain by ${a.name}`);
+  if (jaws) strike(G, b, k, UNITS[a.k].pw * (a.pwx || 1) * cbrt(sizeOf(a) / 60) * .7, UNITS[a.k].kind, a, `was slain by ${a.name}`);
   return true;
 }
 // The holder presses the advantage: shake, throw, twist or choke.
@@ -309,7 +309,7 @@ function press(G, a, b, sk, body) {
   if (lost(b, h.p)) { a.hold = null; return false; }
   if (h.k === 'jaws') {
     if (++h.n > 5 || !won) { if (h.n > 5) a.hold = null; return false; }
-    line(G, `${a.name} shakes ${b.name} by the ${p.n}, ${strike(G, b, h.p, UNITS[a.k].pw * (a.pwx || 1) * Math.cbrt(sizeOf(a) / 60) * (.8 + rnd(G.rng) * .8) * (1 + sk * .03), UNITS[a.k].kind, a, how)}!`, a, b);
+    line(G, `${a.name} shakes ${b.name} by the ${p.n}, ${strike(G, b, h.p, UNITS[a.k].pw * (a.pwx || 1) * cbrt(sizeOf(a) / 60) * (.8 + rnd(G.rng) * .8) * (1 + sk * .03), UNITS[a.k].kind, a, how)}!`, a, b);
     return true;
   }
   if (!won) return false;
@@ -329,7 +329,7 @@ function press(G, a, b, sk, body) {
   if (/arm|paw|leg|foot/.test(p.r) && rnd(G.rng) < .5) { h.k = 'lock'; line(G, `${a.name} twists ${b.name}’s ${p.n} into a lock.`, a, b); return true; }
   a.hold = null;
   const k = pickPart(G, b, 0);
-  line(G, `${a.name} throws ${b.name} to the ground, and they land on the ${P[k].n}, ${strike(G, b, k, 5.5 * Math.cbrt(sizeOf(b) / 60) * (.6 + rnd(G.rng) * .8), 'blunt', a, how)}!`, a, b);
+  line(G, `${a.name} throws ${b.name} to the ground, and they land on the ${P[k].n}, ${strike(G, b, k, 5.5 * cbrt(sizeOf(b) / 60) * (.6 + rnd(G.rng) * .8), 'blunt', a, how)}!`, a, b);
   if (!b.gone) floor(G, b, 34);
   return true;
 }

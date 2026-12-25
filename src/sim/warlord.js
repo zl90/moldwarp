@@ -1,6 +1,6 @@
 // The warlord: a named enemy with a horde, a temper and a long memory. They send for tribute, march with drums, and come back.
 import { ITEMS, TPD, itemValue, itemName } from '../data.js';
-import { rnd, ri, pick } from '../rng.js';
+import { rnd, ri, pick, hypot } from '../rng.js';
 import { say, addItem, delItem, folk, chronicle, year, day, sound, X, Y } from './core.js';
 import { addUnit, think, dreamed, train } from './units.js';
 import { health } from './body.js';
@@ -100,7 +100,7 @@ export function siege(G, force) {
   const small = L.trait === 'brutal' ? .7 : 1, n = force || Math.min(30, Math.max(2, Math.round((folk(G).length * (.14 + y * .06) + L.power) * small))), until = G.tick + TPD * 4;
   const kind = { stoat: 'weasel', fox: 'foxguard', weasel: 'weasel', wildcat: 'rat', rat: 'rat' }[L.sp];
   let far = e;
-  if (L.trait === 'cunning' && n > 3) for (let k = 0; k < 14; k++) { const q = edge(G); if (q >= 0 && Math.hypot(X(q) - X(e), Y(q) - Y(e)) > Math.hypot(X(far) - X(e), Y(far) - Y(e))) far = q; }
+  if (L.trait === 'cunning' && n > 3) for (let k = 0; k < 14; k++) { const q = edge(G); if (q >= 0 && hypot(X(q) - X(e), Y(q) - Y(e)) > hypot(X(far) - X(e), Y(far) - Y(e))) far = q; }
   const half = far === e ? n : Math.ceil(n / 2);
   band(G, e, half, kind, until, y);
   if (half < n) band(G, far, n - half, kind, until, y);

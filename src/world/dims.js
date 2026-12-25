@@ -17,7 +17,7 @@ export const D4 = D8.slice(0, 4);
 export const inWorld = (x, y) => x >= 0 && y >= 0 && x < WW && y < WH;
 export const wx = i => i % WW;
 export const wy = i => (i / WW) | 0;
-export const wdist = (a, b) => Math.hypot(wx(a) - wx(b), wy(a) - wy(b));
+export const wdist = (a, b) => Math.sqrt((wx(a) - wx(b)) ** 2 + (wy(a) - wy(b)) ** 2);
 
 // Binary min-heap of indices, keyed by a number.
 export class Heap {

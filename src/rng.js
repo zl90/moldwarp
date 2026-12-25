@@ -26,3 +26,21 @@ export function noise(x, y, s) {
   return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
 }
 export const fbm = (x, y, s) => noise(x, y, s) * .55 + noise(x * 2.1, y * 2.1, s + 7) * .3 + noise(x * 4.3, y * 4.3, s + 13) * .15;
+
+// Browsers round Math.cbrt, Math.log2 and Math.hypot differently in the last digit. Players in one battle must get the same
+// result on every device, so the simulation uses these. They need only operations that are exact everywhere.
+export function cbrt(x) {
+  if (!(x > 0)) return 0;
+  let y = Math.max(1, x);
+  for (;;) { const n = (2 * y + x / (y * y)) / 3; if (n >= y) return y; y = n; }
+}
+export function log2(x) {
+  if (!(x > 0)) return -Infinity;
+  if (x === Infinity) return x;
+  let n = 0, bit = .5;
+  while (x >= 2) { x /= 2; n++; }
+  while (x < 1) { x *= 2; n--; }
+  for (; bit > 1e-13; bit /= 2) { x *= x; if (x >= 2) { x /= 2; n += bit; } }
+  return n;
+}
+export const hypot = (a, b) => Math.sqrt(a * a + b * b);

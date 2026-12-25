@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { W, L, T, F, M, RECIPES, BUILD, TPD, UNITS } from '../src/data.js';
+import { W, L, T, F, M, RECIPES, BUILD, TPD, UNITS, ITEMS } from '../src/data.js';
 import * as C from '../src/sim/core.js';
 import { encode, decode } from '../src/store.js';
 import { designate, addZone } from '../src/sim/zones.js';
@@ -274,4 +274,24 @@ test('marks on ground that nobody has seen change the picture of the tile', () =
   assert.notEqual(key(), lone, 'the border must follow the marked area');
   designate(G, 'cancel', rect(x, r, x + 1, r), z);
   assert.equal(key(), [...seen][0], 'rubbing out a mark must bring the dark back');
+});
+
+test('nobody starves behind an alarm while there is food outside', () => {
+  const G = game(8), y = yard(G);
+  for (const it of [...G.items.values()]) if (ITEMS[it.t].eat || it.t === 'drink') C.delItem(G, it);
+  give(G, 'meal', 'nothing', 9, {}, at(y.x0 + 4, y.y0 + 4, y.z)); for (let k = 0; k < 9; k++) give(G, 'drink', 'gloomcap', 1, { n: 10, bm: M.oak }, at(y.x0 + 5, y.y0 + 5, y.z)); for (let k = 0; k < 9; k++) give(G, 'meal', 'nothing', 1, { n: 10 }, at(y.x0 + 6, y.y0 + 5, y.z));
+  G.alarm = true;
+  run(G, TPD * 9);
+  assert.equal(G.dead.length, 0, G.dead.map(d => d.how).join());
+  assert.ok(G.log.some(l => /slips out in spite of the alarm/.test(l.txt)));
+  assert.ok(G.log.some(l => /alarm still rings/.test(l.txt)));
+});
+
+test('a parent with a name of one word has children with a whole name', () => {
+  const G = game(), [a, b] = C.folk(G);
+  a.name = 'Elder'; a.spouse = b.id; b.spouse = a.id; a.due = 1;
+  for (let d = 0; d < 40 && !a.kids.length; d++) { a.due = 1; comfort(G); run(G, TPD); }
+  assert.ok(a.kids.length);
+  check(G);
+  for (const k of a.kids) assert.match(G.unitById.get(k).name, /^\S+ \S+$/);
 });
