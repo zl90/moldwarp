@@ -9,9 +9,10 @@ import { OFFICES, holder, appoint, convict, officesOf } from '../sim/life.js';
 import { UNIFORMS, ORDERS, newSquad, enlist, disband, menOf } from '../sim/squads.js';
 import { trade, priceOf, offerOf, sellable, ASKABLE, broker, answer, MISSIONS, targets, sendOut } from '../sim/visitors.js';
 import { PEOPLES } from '../world/peoples.js';
-import { $, esc, cap, btn, chips, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
+import { $, esc, cap, btn, picCard, chips, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
 import { app, fmtDay, num } from './state.js';
 import { pic, itemPic } from './icons.js';
+import { ic } from './glyphs.js';
 import { moodWord } from './hud.js';
 import { doing, nameOf, list } from './unit.js';
 import { itemSheet, iRow, orderForm, ridOf, stepN, bRow } from './look.js';
@@ -38,7 +39,7 @@ const FB = {
   labour(G) {
     const l = folk(G).filter(u => !u.child).sort((a, b) => (b.sk[st.lab] || 0) - (a.sk[st.lab] || 0));
     return `<select data-change="flabsel" aria-label="Labour">${Object.entries(LABOR_GROUPS).map(([g, q]) => `<optgroup label="${g}">${Object.entries(q).map(([k, n]) => `<option value="${k}" ${k === st.lab ? 'selected' : ''}>${n}</option>`).join('')}</optgroup>`).join('')}</select> <span class="dim">${l.filter(u => u.lab[st.lab]).length} do this work</span><div class="row gap">${btn('All', 'flall', { v: 1 })}${btn('None', 'flall', { v: 0 })}</div>
-    ${l.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>skill ${levelOf(u.sk[st.lab])} · ${Object.keys(LABORS).filter(k => u.lab[k]).length} labours in all</small></span><span class="tick ${u.lab[st.lab] ? 'on' : ''}">${u.lab[st.lab] ? '✓' : ''}</span>`, 'fllab', { k: u.id, cls: 'li' })).join('')}`;
+    ${l.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>skill ${levelOf(u.sk[st.lab])} · ${Object.keys(LABORS).filter(k => u.lab[k]).length} labours in all</small></span><span class="tick ${u.lab[st.lab] ? 'on' : ''}">${u.lab[st.lab] ? ic('check') : ''}</span>`, 'fllab', { k: u.id, cls: 'li' })).join('')}`;
   },
   squads(G) {
     return `${G.squads.map(s => { const m = menOf(G, s); return `<div class="box"><div class="row"><b class="grow">${esc(s.n)}</b>${btn('Manage', 'squad', { k: s.id })}</div><p class="dim">${m.length} serving, ${UNIFORMS[s.uni].n.toLowerCase()} kit. Orders: ${ORDERS[s.order.k].toLowerCase()}.</p><div class="row">${m.map(u => pic(`u:${u.id}`)).join('')}</div></div>`; }).join('') || '<p>You have no squads. Raiders come sooner or later.</p>'}${btn('Raise a new squad', 'sqnew', { cls: 'pri wide' })}
@@ -67,7 +68,7 @@ function squadSheet(id) {
     return `<h3>Orders</h3><div class="chips">${['train', 'off'].map(k => btn(ORDERS[k], 'sqord', { k, s: s.id, cls: s.order.k === k ? 'on' : '' })).join('')}${btn('Station…', 'sqstation', { s: s.id, cls: s.order.k === 'station' ? 'on' : '' })}${btn('Patrol…', 'sqpatrol', { s: s.id, cls: s.order.k === 'patrol' ? 'on' : '' })}${btn('Attack…', 'sqkill', { s: s.id, cls: s.order.k === 'kill' ? 'on' : '' })}</div>${s.order.k === 'kill' ? `<p>Hunting ${esc(nameOf(s.order.who))}.</p>` : ''}
     ${btn(s.full ? 'On duty every day' : 'On duty every other day', 'sqfull', { s: s.id, cls: s.full ? 'on' : '' })}
     <h3>Kit</h3>${chips(Object.entries(UNIFORMS).map(([k, u]) => [k, u.n]), 'squni', s.uni, { s: s.id })}<p class="dim">${UNIFORMS[s.uni].d}</p>${s.uni === 'archer' ? '' : chips([['', 'Best weapon'], ['sword', 'Swords'], ['axe', 'Axes'], ['spear', 'Spears'], ['maul', 'Mauls']], 'sqwpn', s.wpn || '', { s: s.id })}
-    <h3>Serving (${m.length})</h3>${m.map(u => `<div class="li">${pic(`u:${u.id}`)}<span class="grow" data-a="unit" data-k="${u.id}"><b>${esc(u.name)}</b><small>fighting ${skill(u, 'fight')}, ${armsOf(G, u)}</small></span>${btn('✕', 'sqout', { k: u.id, s: s.id, aria: 'Discharge' })}</div>`).join('') || '<p class="dim">Nobody yet.</p>'}
+    <h3>Serving (${m.length})</h3>${m.map(u => `<div class="li">${pic(`u:${u.id}`)}<span class="grow" data-a="unit" data-k="${u.id}"><b>${esc(u.name)}</b><small>fighting ${skill(u, 'fight')}, ${armsOf(G, u)}</small></span>${btn(ic('close'), 'sqout', { k: u.id, s: s.id, aria: 'Discharge' })}</div>`).join('') || '<p class="dim">Nobody yet.</p>'}
     <div class="row wrap gap">${btn('Add folk', 'sqadd', { s: s.id, cls: 'pri' })}${btn('Rename', 'sqname', { s: s.id })}${btn('Send on a journey', 'world')}${btn('Disband', 'sqdis', { s: s.id, cls: 'bad' })}</div>`;
   }, { live: 1, tall: 1, back: 'fopen', backData: { k: 'squads' } });
 }
@@ -89,21 +90,22 @@ function groups(G, cat) {
   return [...m].sort((a, b) => b[1].n - a[1].n);
 }
 const daysOf = n => `${Math.floor(n)} day${Math.floor(n) === 1 ? '' : 's'}`;
+const HEAP = { stone: 'i:boulder:#a0a0ac', wood: 'i:log:#a87c48', ore: 'i:ore:#c0703a', bars: 'i:bar:#c8a060', gems: 'i:cutgem:#50b8d0', food: 'i:meal:#c89058', seeds: 'i:seed:#c0a050', drink: 'i:drink:#a87c48', cont: 'i:barrel:#a87c48', furn: 'i:chair:#a87c48', cloth: 'i:cloth:#b86878', goods: 'i:trinket:#e0b040', dress: 'i:tunic:#5078a8', gear: 'i:sword:#c8d0dc', animal: 'i:cage:#a0a0ac', corpse: 'b:coffin', refuse: 'i:bone' };
 const SB = {
   stock(G) {
     if (st.cat) {
       const l = groups(G, st.cat);
-      return `<div class="row">${btn('‹ All stores', 'scat', { k: '' })}<b>${CATS[st.cat]}</b></div>${l.slice(0, 90).map(([n, g]) => btn(`${itemPic(g.it)}<span class="grow"><b>${esc(cap(n))}</b></span><em>${rough(G, g.n)}</em>`, 'sgroup', { k: g.it.id, cls: 'li' })).join('') || '<p class="dim">None.</p>'}`;
+      return `<div class="row">${btn(`${ic('left')} All stores`, 'scat', { k: '' })}<b>${CATS[st.cat]}</b></div>${l.slice(0, 90).map(([n, g]) => btn(`${itemPic(g.it)}<span class="grow"><b>${esc(cap(n))}</b></span><em>${rough(G, g.n)}</em>`, 'sgroup', { k: g.it.id, cls: 'li' })).join('') || '<p class="dim">None.</p>'}`;
     }
     const c = {};
     let worth = 0;
     for (const it of G.items.values()) if (it.i < 0 || G.seen[it.i]) { const k = ITEMS[it.t].cat; c[k] = (c[k] || 0) + it.n; worth += itemValue(it); }
     const ms = folk(G).length;
-    return `${holder(G, 'ledger') ? '' : '<p class="ill">You have no ledger-keeper, so these counts are guesses.</p>'}${kv([['Food', `${rough(G, countFood(G))}, enough for ${daysOf(countFood(G) / Math.max(1, ms) / .3)}`], ['Drink', `${rough(G, countDrink(G))}, enough for ${daysOf(countDrink(G) / Math.max(1, ms) / .4)}`], ['Goods worth', num(worth)]])}<div class="grid gap">${Object.entries(CATS).map(([k, n]) => btn(`<b>${n}</b><small>${rough(G, c[k] || 0)}</small>`, 'scat', { k, cls: 'card' })).join('')}</div>`;
+    return `${holder(G, 'ledger') ? '' : '<p class="ill">You have no ledger-keeper, so these counts are guesses.</p>'}${kv([['Food', `${rough(G, countFood(G))}, enough for ${daysOf(countFood(G) / Math.max(1, ms) / .3)}`], ['Drink', `${rough(G, countDrink(G))}, enough for ${daysOf(countDrink(G) / Math.max(1, ms) / .4)}`], ['Goods worth', num(worth)]])}<div class="grid gap">${Object.entries(CATS).map(([k, n]) => picCard('scat', pic(HEAP[k]), n, rough(G, c[k] || 0), { k })).join('')}</div>`;
   },
   orders(G) {
     const s = holder(G, 'steward');
-    return `<p>${s ? `${esc(s.name)} shares these among the workshops.` : '<span class="ill">Appoint a steward under More, then Offices. Until then nobody shares these out.</span>'}</p>${G.work.map((o, k) => { const r = RECIPES[o.r]; return `<div class="li"><span class="grow"><b>${esc(r.n)}</b><small>${o.mode === 'keep' ? `keep ${o.n}, have ${stockOf(G, r, o)}` : `${o.done || 0} of ${o.n} done`}${o.mat ? `, from ${esc(o.mat)}` : ''}</small>${o.lack ? `<small class="ill">Needs a ${esc(o.lack.toLowerCase())}</small>` : ''}</span>${btn('⋯', 'wedit', { k: o.id, aria: 'Change order' })}${btn('↑', 'wup', { k: o.id, off: !k, aria: 'Move up' })}${btn('✕', 'wdel', { k: o.id, aria: 'Remove order' })}</div>`; }).join('') || '<p class="dim">No work orders. They save you from visiting every workshop.</p>'}${btn('Add a work order', 'stab', { k: 'add', cls: 'pri wide' })}`;
+    return `<p>${s ? `${esc(s.name)} shares these among the workshops.` : '<span class="ill">Appoint a steward under More, then Offices. Until then nobody shares these out.</span>'}</p>${G.work.map((o, k) => { const r = RECIPES[o.r]; return `<div class="li"><span class="grow"><b>${esc(r.n)}</b><small>${o.mode === 'keep' ? `keep ${o.n}, have ${stockOf(G, r, o)}` : `${o.done || 0} of ${o.n} done`}${o.mat ? `, from ${esc(o.mat)}` : ''}</small>${o.lack ? `<small class="ill">Needs a ${esc(o.lack.toLowerCase())}</small>` : ''}</span>${btn(ic('dots'), 'wedit', { k: o.id, aria: 'Change order' })}${btn(ic('rise'), 'wup', { k: o.id, off: !k, aria: 'Move up' })}${btn(ic('close'), 'wdel', { k: o.id, aria: 'Remove order' })}</div>`; }).join('') || '<p class="dim">No work orders. They save you from visiting every workshop.</p>'}${btn('Add a work order', 'stab', { k: 'add', cls: 'pri wide' })}`;
   },
   add(G) {
     const q = st.q.toLowerCase(), by = {};
@@ -124,8 +126,8 @@ const NB = {
   tale: G => app.rich(G.world.events.filter(e => e.k === 'fort').slice(-80).reverse()),
 };
 // ---------- more ----------
-const MORE = [['trade', 'Trade', 'Deal with the caravan.'], ['offices', 'Offices', 'Who leads, counts and heals.'], ['law', 'Law', 'Crimes, lock-ups and demands.'], ['world', 'Wide world', 'Send squads beyond the hills.'], ['wmap', 'World map', 'Where you are in the land.'], ['legend', 'Legends', 'The history of this world.'], ['sum', 'The burrow', 'Wealth, records and fame.'], ['opts', 'Settings', 'Sound, alerts and graphics.'], ['help', 'How to play', 'A guide for new diggers.'], ['menu', 'Save and leave', 'Save, export, retire.']];
-function more() { sheet('More', () => `<div class="grid">${MORE.map(([a, n, d]) => btn(`<b>${n}${a === 'trade' && G_().caravan ? ' ●' : ''}</b><small>${d}</small>`, a, { cls: 'card' })).join('')}</div>`, {}); }
+const MORE = [['trade', 'Trade', 'Deal with the caravan.', 'i:cart:#a87c48'], ['offices', 'Offices', 'Who leads, counts and heals.', 'i:idol:#e0b040'], ['law', 'Law', 'Crimes, lock-ups and demands.', 'i:cage:#a0a0ac'], ['world', 'Wide world', 'Send squads beyond the hills.', 'i:boots:#8a5c38'], ['wmap', 'World map', 'Where you are in the land.', 'i:paper:#e8dcc0'], ['legend', 'Legends', 'The history of this world.', 'i:book:#b04848'], ['sum', 'The burrow', 'Wealth, records and fame.', 'i:chest:#a87c48'], ['opts', 'Settings', 'Looks, sound and alerts.', 'i:gear:#c0b080'], ['help', 'How to play', 'A guide for new diggers.', 'i:lantern:#c0a060'], ['menu', 'Save and leave', 'Save, export, retire.', 'i:bed']];
+function more() { sheet('More', () => `<div class="grid">${MORE.map(([a, n, d, s]) => picCard(a, pic(s), n, a === 'trade' && G_().caravan ? 'A caravan is on the map.' : d)).join('')}</div>`, {}); }
 const back = { back: 'more' };
 function offices() {
   sheet('Offices', () => { const G = G_(); return Object.entries(OFFICES).map(([k, o]) => { const u = holder(G, k); return btn(`${u ? pic(`u:${u.id}`) : ''}<span class="grow"><b>${o.n}: ${u ? esc(u.name) : 'nobody'}</b><small>${o.d}${o.at > 1 ? ` Comes once ${o.at} live here.` : ''}</small></span>`, 'offpick', { k, cls: 'li' }); }).join(''); }, { ...back, live: 1, tall: 1 });
@@ -170,8 +172,8 @@ function tradeBody(G, c) {
   const asks = G.asks[c.civ] || [];
   return `<p class="dim">They are ${['furious', 'cross', 'patient', 'pleased', 'delighted', 'charmed'][Math.max(0, Math.min(5, c.mood))]}, and pay well for ${CATS[c.want].toLowerCase()}. ${b ? `${esc(b.name)} speaks for you.` : ''}</p>
   <div class="deal"><span>You give <b>${num(vs)}</b></span><span>You get <b>${num(vb)}</b></span>${btn('Offer', 'tdeal', { cls: vs >= vb && (vs || vb) ? 'pri' : '', off: !vs && !vb })}</div>
-  <h3>Their goods</h3>${c.goods.map(g => btn(`${g.beast ? pic('b:cage') : itemPic(g)}<span class="grow"><b>${esc(cap(g.beast ? g.whoN : itemName(g)))}</b></span><em>${num(priceOf(G, g))}</em><span class="tick ${T.buy.has(g.id) ? 'on' : ''}">${T.buy.has(g.id) ? '✓' : ''}</span>`, 'tbuy', { k: g.id, cls: 'li' })).join('')}
-  <h3>Your goods</h3><div class="row scroll">${[['', 'Usual'], ...SHOWCATS.map(k => [k, CATS[k]])].map(([k, n]) => btn(n, 'tcat', { k, cls: T.cat === k ? 'on' : '' })).join('')}</div>${mine.slice(0, 70).map(([n, g]) => { const s = T.sell.get(n) || 0; return `<div class="li">${itemPic(g.it)}<span class="grow"><b>${esc(cap(n))}</b><small>${num(g.v / g.ids.length)} each, ${s} of ${g.ids.length} offered</small></span>${btn('−', 'tsell', { k: n, n: -1, off: !s, aria: 'One less' })}${btn('+', 'tsell', { k: n, n: 1, off: s >= g.ids.length, aria: 'One more' })}${btn('All', 'tsell', { k: n, n: 1e6 })}</div>`; }).join('') || '<p class="dim">Nothing of this kind to sell. Crafters make trinkets from stone.</p>'}
+  <h3>Their goods</h3>${c.goods.map(g => btn(`${g.beast ? pic('b:cage') : itemPic(g)}<span class="grow"><b>${esc(cap(g.beast ? g.whoN : itemName(g)))}</b></span><em>${num(priceOf(G, g))}</em><span class="tick ${T.buy.has(g.id) ? 'on' : ''}">${T.buy.has(g.id) ? ic('check') : ''}</span>`, 'tbuy', { k: g.id, cls: 'li' })).join('')}
+  <h3>Your goods</h3><div class="row scroll">${[['', 'Usual'], ...SHOWCATS.map(k => [k, CATS[k]])].map(([k, n]) => btn(n, 'tcat', { k, cls: T.cat === k ? 'on' : '' })).join('')}</div>${mine.slice(0, 70).map(([n, g]) => { const s = T.sell.get(n) || 0; return `<div class="li">${itemPic(g.it)}<span class="grow"><b>${esc(cap(n))}</b><small>${num(g.v / g.ids.length)} each, ${s} of ${g.ids.length} offered</small></span>${btn(ic('minus'), 'tsell', { k: n, n: -1, off: !s, aria: 'One less' })}${btn(ic('plus'), 'tsell', { k: n, n: 1, off: s >= g.ids.length, aria: 'One more' })}${btn('All', 'tsell', { k: n, n: 1e6 })}</div>`; }).join('') || '<p class="dim">Nothing of this kind to sell. Crafters make trinkets from stone.</p>'}
   <h3>Ask for next time</h3><p class="dim">Choose up to three. They will bring more, at a higher price.</p><div class="chips">${ASKABLE.map(t => btn(cap(ITEMS[t].n), 'task', { k: t, cls: asks.includes(t) ? 'on' : '' })).join('')}</div>`;
 }
 const picked = () => sellCache.flatMap(([n, g]) => g.ids.slice(0, T.sell.get(n) || 0));

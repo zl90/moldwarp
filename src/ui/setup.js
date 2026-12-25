@@ -9,6 +9,9 @@ import { $, esc, cap, btn, chips, kv, on, hideSheet, sheet, toast } from './dom.
 import { ROCKS, MARK } from '../world/lands.js';
 import { WorldMap, LAYERS, keyOf } from './worldmap.js';
 import { legends, rich, hooks, setLegendWorld } from './legends.js';
+import { ic } from './glyphs.js';
+import { pic, paintAll } from './icons.js';
+import { playScene } from './scene.js';
 import * as Store from '../store.js';
 
 export const setup = { world: null, site: null, app: null, map: null };
@@ -20,23 +23,23 @@ export const clearScreen = () => screen('');
 // ---------- title ----------
 export async function title() {
   setup.app.leaveGame();
-  screen(`<div class="full title"><canvas id="logo" width="64" height="40"></canvas><h1>Moldwarp</h1><p>Dig a burrow. Mind the damp. Don’t wake what sleeps below.</p><div class="btns"></div></div>`);
-  setup.app.drawLogo($('#logo'));
+  screen(`<div class="full title"><canvas id="scene"></canvas><div class="name"><h1>Moldwarp</h1><p>Dig a burrow. Mind the damp. Do not wake what sleeps below.</p></div><div class="btns"></div></div>`);
+  playScene($('#scene'));
   const [slots, w] = await Promise.all([Store.listSaves(), Store.get('world').catch(() => null)]);
   const b = document.querySelector('.title .btns');
   if (!b) return;
   const last = slots[0];
   b.innerHTML = [
-    last ? btn(`Continue ${esc(last.name)}<small>${esc(last.sub)}</small>`, 'cont', { k: last.id, cls: 'pri' }) : '',
-    btn('Create a new world', 'new', { cls: last ? '' : 'pri' }),
-    w ? btn(`Return to ${esc(w.name)}`, 'oldworld') : '',
-    slots.length > 1 ? btn('Other saves', 'slots') : '',
-    btn('Import a save file', 'import'), btn('How to play', 'thelp'),
+    last ? btn(`Continue ${esc(last.name)}<small>${esc(last.sub)}</small>`, 'cont', { k: last.id, cls: 'pri full-w' }) : '',
+    btn('Create a new world', 'new', { cls: last ? 'full-w' : 'pri full-w' }),
+    w ? btn(`Return to ${esc(w.name)}`, 'oldworld', { cls: 'full-w' }) : '',
+    slots.length > 1 ? btn('Other saves', 'slots', { cls: 'full-w' }) : '',
+    btn('Import a save', 'import'), btn('How to play', 'thelp'),
   ].join('');
 }
 async function slotsScreen() {
   const s = await Store.listSaves();
-  screen(`<div class="full"><header>${btn('‹', 'title', { aria: 'Back' })}<h2>Saves</h2></header><div class="body">${s.map(q => `<div class="li">${btn(`<span class="grow"><b>${esc(q.name)}</b><small>${esc(q.sub)}</small></span>`, 'cont', { k: q.id, cls: 'grow li' })}${btn('✕', 'delslot', { k: q.id, cls: 'bad', aria: 'Delete save' })}</div>`).join('') || '<p class="dim">No saves.</p>'}</div></div>`);
+  screen(`<div class="full"><header>${btn(ic('left'), 'title', { aria: 'Back' })}<h2>Saves</h2></header><div class="body">${s.map(q => `<div class="li">${btn(`<span class="grow"><b>${esc(q.name)}</b><small>${esc(q.sub)}</small></span>`, 'cont', { k: q.id, cls: 'grow li' })}${btn(ic('close'), 'delslot', { k: q.id, cls: 'bad', aria: 'Delete save' })}</div>`).join('') || '<p class="dim">No saves.</p>'}</div></div>`);
 }
 
 // ---------- world creation ----------
@@ -50,9 +53,9 @@ let seedText = '';
 const newSeed = () => Math.random().toString(36).slice(2, 9);
 function newWorld() {
   if (!seedText) seedText = newSeed();
-  screen(`<div class="full"><header>${btn('‹', 'title', { aria: 'Back' })}<h2>Create a world</h2></header><div class="body">
+  screen(`<div class="full"><header>${btn(ic('left'), 'title', { aria: 'Back' })}<h2>Create a world</h2></header><div class="body">
     <p class="dim">Plates of rock drift and collide. Rain and rivers wear the land down. Then peoples settle it, and quarrel, year by year.</p>
-    <h3>Seed</h3><div class="row"><input id="seed" class="grow" value="${esc(seedText)}" autocomplete="off" aria-label="World seed">${btn('⟳', 'reseed', { aria: 'New seed' })}</div>
+    <h3>Seed</h3><div class="row"><input id="seed" class="grow" value="${esc(seedText)}" autocomplete="off" aria-label="World seed">${btn(ic('dice'), 'reseed', { aria: 'New seed' })}</div>
     <h3>Size</h3>${chips(Object.entries(SIZES).map(([k, s]) => [k, `${s.n}<small>${s.w}×${s.h}</small>`]), 'wp', P.size, { p: 'size' })}
     <h3>Years of history</h3><div class="chips">${YEARS.map(([y, n]) => btn(n, 'wp', { p: 'years', k: y, cls: P.years === y ? 'on' : '' })).join('')}</div>
     ${Object.entries(THREE).map(([p, [n, o]]) => `<div class="opt"><span>${n}</span><div class="seg">${o.map((t, k) => btn(t, 'wp', { p, k, cls: P[p] === k ? 'on' : '' })).join('')}</div></div>`).join('')}
@@ -72,7 +75,8 @@ const paintKey = () => { const k = keyOf(setup.world, view.layer), e = $('#lkey'
 function generate() {
   keepSeed();
   const seed = hashStr(seedText || 'mole') % 1e9, years = +P.years, id = ++run;
-  screen('<div class="full title"><h1 style="font-size:28px">Raising the land…</h1></div>');
+  screen(`<div class="full wait">${pic('f:mole')}<h1>Raising the land…</h1></div>`);
+  paintAll($('#screen'));
   setTimeout(() => {
     const w = setup.world = genTerrain(seed, P);
     startHistory(w, years);
@@ -109,7 +113,7 @@ export function mapScreen() {
   setup.app.leaveGame();
   useWorld(w); hideSheet(); setLegendWorld(w);
   hooks.showOnMap = i => { hideSheet(); if (setup.map && $('#wmap')) { pickSite(i % w.ww, (i / w.ww) | 0); setup.map.zoom = Math.max(3, setup.map.zoom); setup.map.centre(i); } };
-  const m = mapFrame(`${btn('‹', 'title', { aria: 'Back' })}<h2>${esc(cap(w.name))}</h2>${btn('Find', 'finder')}${btn('Legends', 'wleg')}`, intro());
+  const m = mapFrame(`${btn(ic('left'), 'title', { aria: 'Back' })}<h2>${esc(cap(w.name))}</h2>${btn('Find', 'finder')}${btn('Legends', 'wleg')}`, intro());
   m.onPick = pickSite;
   if (setup.site) pickSite(setup.site.x, setup.site.y);
 }
@@ -130,7 +134,7 @@ function pickSite(x, y) {
   setup.map.sel = s.i; setup.map.draw();
   const extra = [s.volcano && 'fire-mountain', s.clay && 'clay', s.sand && 'sand', s.aquifer && 'wet stone', s.marble && 'marble', s.hills && 'hills'].filter(Boolean);
   const trade = s.traders.filter(t => t.d < 40).sort((a, b) => a.d - b.d).slice(0, 3).map(near).join('; ');
-  const go = s.ok ? btn('Settle here', 'pick', { cls: 'pri wide' }) : '<p class="dim">Moles can’t settle here. Try open land.</p>';
+  const go = s.ok ? btn('Settle here', 'pick', { cls: 'pri wide' }) : '<p class="dim">Moles cannot settle here. Try open land.</p>';
   $('#below').innerHTML = `${go}<h3>${esc(cap(s.region))}</h3>${kv(says([
     ['Land', `${B.n}, ${warmWord(s.temp)}`], ['Mood', `${s.mood}`, s.align === 'blight' ? 'ill' : ''],
     s.taken !== undefined && ['Here stands', rich(w, `{s${s.taken}}`)],

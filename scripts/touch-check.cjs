@@ -73,6 +73,24 @@ mkdirSync(OUT, { recursive: true });
   assert.deepEqual(await state(), before);
   step(`export and import (${file.suggestedFilename()})`);
 
+  // the core sample, pulling a sheet away, the back button of the phone, and the kind of bark
+  const core = await p.locator('#core canvas').boundingBox(), level = () => p.evaluate(() => window.moldwarp.V.z);
+  await p.touchscreen.tap(core.x + 15, core.y + core.height - 2); assert.equal(await level(), 0);
+  await p.touchscreen.tap(core.x + 15, core.y + 2); assert.equal(await level(), 31);
+  const open = () => p.evaluate(() => !document.querySelector('#sheet').hidden);
+  await tap('#nav [data-a=folk]'); assert.ok(await open()); await wait(300);
+  const cdp = await ctx.newCDPSession(p), head = await p.locator('#sheet h2').boundingBox(), finger = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: head.x + 30, y }] });
+  await finger('touchStart', head.y + 10); for (let k = 1; k < 9; k++) await finger('touchMove', head.y + 10 + k * 20); await finger('touchEnd');
+  assert.ok(!await open(), 'the sheet was not pulled away');
+  await tap('#nav [data-a=more]'); await tap('[data-a=opts]'); await tap('[data-a=sbark][data-k=alder]');
+  await p.goBack(); assert.equal(await p.locator('#sheet h2').innerText(), 'More'); await p.goBack(); assert.ok(!await open());
+  await tap('#nav [data-a=dig]'); await p.goBack(); assert.equal(await p.locator('#tool').count(), 0);
+  await p.goBack(); assert.equal(await p.locator('#sheet h2').innerText(), 'Save and leave'); await tap('#sheet [data-a=close]');
+  assert.deepEqual(await state(), before);
+  assert.equal(await p.evaluate(() => document.documentElement.dataset.bark), 'alder');
+  await p.evaluate(() => { const V = window.moldwarp.V; V.z = Math.floor(window.moldwarp.G.start / 9216); });
+  step('core sample, pull to close, back button, dark pages');
+
   // a post, goods and a caravan, placed by script so that the check is quick, then a deal through the menus
   await p.evaluate(async () => {
     const G = window.moldwarp.G, C = await import('./src/sim/core.js'), S = await import('./src/sim/sim.js'), { canPlace, placeBuilding, complete } = await import('./src/sim/build.js'), { makeCaravan } = await import('./src/sim/visitors.js'), { M } = await import('./src/data.js');

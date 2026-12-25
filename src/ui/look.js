@@ -9,6 +9,7 @@ import { sink } from '../render/cell.js';
 import { esc, cap, btn, chips, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
 import { app, V, num } from './state.js';
 import { pic, itemPic } from './icons.js';
+import { ic } from './glyphs.js';
 import { needWord } from './hud.js';
 import { unitSheet } from './unit.js';
 
@@ -114,7 +115,7 @@ function shopBody(G, b) {
   h += '<h3>Orders</h3>';
   h += b.orders.map((o, k) => {
     const r = RECIPES[o.r], bad = o.lack ? `<small class="ill">Needs ${esc(lackWord(o.lack))}</small>` : '';
-    return `<div class="li"><span class="grow"><b>${esc(r.n)}</b><small>${o.from ? 'from the steward' : MODE[o.mode](o)}${o.mat ? `, from ${esc(o.mat)}` : ''}${o.pause ? ', paused' : ''}</small>${bad}</span>${btn('⋯', 'oedit', { k: b.id, o: o.id, aria: 'Change order' })}${btn('↑', 'oup', { k: b.id, o: o.id, off: !k, aria: 'Move up' })}${btn('✕', 'odel', { k: b.id, o: o.id, aria: 'Remove order' })}</div>`;
+    return `<div class="li"><span class="grow"><b>${esc(r.n)}</b><small>${o.from ? 'from the steward' : MODE[o.mode](o)}${o.mat ? `, from ${esc(o.mat)}` : ''}${o.pause ? ', paused' : ''}</small>${bad}</span>${btn(ic('dots'), 'oedit', { k: b.id, o: o.id, aria: 'Change order' })}${btn(ic('rise'), 'oup', { k: b.id, o: o.id, off: !k, aria: 'Move up' })}${btn(ic('close'), 'odel', { k: b.id, o: o.id, aria: 'Remove order' })}</div>`;
   }).join('') || '<p class="dim">Nothing ordered. Add something below.</p>';
   h += `<h3>Add an order</h3><div class="grid">${recipesFor(b.type).map(r => { const id = ridOf(r), [ok, txt] = haveFor(G, b, r); return btn(`<b>${esc(r.n)}</b><small class="${ok ? '' : 'ill'}">${esc(txt)}</small>`, 'oadd', { k: b.id, r: id, cls: 'card' }); }).join('')}</div>`;
   h += `<div class="row wrap gap">${btn(master ? `Only ${esc(master.name)} works here` : 'Anyone may work here', 'omaster', { k: b.id })}</div>`;
@@ -203,8 +204,8 @@ const ZB = {
     return `<p class="dim">${under ? 'Dark soil, for cave crops.' : 'Open soil, for sun crops.'} ${f.filter(q => q.crop && !q.ripe).length} growing, ${f.filter(q => q.ripe).length} ripe.${z.lack && G.tick - z.lack < TPD ? ' <span class="ill">There are no seeds for this crop.</span>' : ''}</p>${SEASONS.map((s, k) => `<h3>${s}${k === season(G) ? ' (now)' : ''}</h3>${chips([['', 'Rest'], ...c.filter(q => CROPS[q].seasons.includes(k)).map(q => [q, `${q} (${seeds(q)})`])], 'zcrop', plan[k] || '', { z: z.id, s: k })}`).join('')}`;
   },
   temple: (G, z) => `<h3>Sacred to</h3>${chips([['', 'Every god'], ...G.world.gods.filter(g => !g.dead && folk(G).some(u => u.god === g.id)).map(g => [g.id, esc(g.n)])], 'zgod', z.god ?? '', { z: z.id })}`,
-  pasture: (G, z) => { const l = G.units.filter(u => u.tamed && !u.gone); return `<h3>Beasts</h3>${l.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b><small>${penWord(G, u, z)}</small></span>${u.pen === z.id ? '✓' : ''}`, 'zpen', { k: u.id, z: z.id, cls: 'li' })).join('') || '<p class="dim">You own no beasts.</p>'}<div class="row gap">${btn('Send every grazer here', 'zherd', { k: z.id })}</div>`; },
-  burrow: (G, z) => `<h3>Who must stay inside</h3>${folk(G).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}</small></span>${u.ward === z.id ? '✓' : ''}`, 'zward', { k: u.id, z: z.id, cls: 'li' })).join('')}`,
+  pasture: (G, z) => { const l = G.units.filter(u => u.tamed && !u.gone); return `<h3>Beasts</h3>${l.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b><small>${penWord(G, u, z)}</small></span>${u.pen === z.id ? ic('check') : ''}`, 'zpen', { k: u.id, z: z.id, cls: 'li' })).join('') || '<p class="dim">You own no beasts.</p>'}<div class="row gap">${btn('Send every grazer here', 'zherd', { k: z.id })}</div>`; },
+  burrow: (G, z) => `<h3>Who must stay inside</h3>${folk(G).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}</small></span>${u.ward === z.id ? ic('check') : ''}`, 'zward', { k: u.id, z: z.id, cls: 'li' })).join('')}`,
 };
 const penWord = (G, u, z) => { if (u.pen === z.id) return 'lives here'; return u.pen ? 'in another pasture' : 'roams free'; };
 

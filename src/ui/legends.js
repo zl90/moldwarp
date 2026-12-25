@@ -5,6 +5,7 @@ import { MARK } from '../world/lands.js';
 import { PEOPLES } from '../world/peoples.js';
 import { useWorld } from '../world/dims.js';
 import { $, esc, cap, btn, chips, sheet, redraw, on } from './dom.js';
+import { ic } from './glyphs.js';
 import { WorldMap } from './worldmap.js';
 
 export function rich(w, t, low) {
@@ -87,9 +88,9 @@ function show(tab, page = 0) {
     const [L, draw] = found(), n = Math.max(1, Math.ceil(L.length / PER)), p = Math.min(st.page, n - 1);
     const head = `<div class="row" style="margin-bottom:8px"><input id="lq" class="grow" placeholder="Search ${tab === 'events' ? 'every event' : 'names'}" value="${esc(st.q)}" aria-label="Search legends">${btn('Find', 'lfind')}</div>`;
     const filter = tab === 'events' ? `<div class="row scroll" style="margin-bottom:6px">${KINDS.map(([k, t]) => btn(t, 'lkind', { k, cls: st.kind === k ? 'on' : '' })).join('')}</div><div class="row"><span class="grow dim">Year ${W0.year}, ${ageName(W0)}. ${L.length} entries</span>${st.kind ? '' : btn(st.all ? 'Every event' : 'Great events', 'lall', { cls: st.all ? 'on' : '' })}</div>` : `<p class="dim">${L.length} known</p>`;
-    const pager = n > 1 ? `<div class="row" style="margin-top:10px">${btn('‹ Back', 'lpg', { k: p - 1, off: !p })}<span class="grow" style="text-align:center">${p + 1} / ${n}</span>${btn('More ›', 'lpg', { k: p + 1, off: p >= n - 1 })}</div>` : '';
+    const pager = n > 1 ? `<div class="row" style="margin-top:10px">${btn(`${ic('left')} Back`, 'lpg', { k: p - 1, off: !p })}<span class="grow" style="text-align:center">${p + 1} / ${n}</span>${btn(`More ${ic('right')}`, 'lpg', { k: p + 1, off: p >= n - 1 })}</div>` : '';
     return head + filter + (draw(L.slice(p * PER, p * PER + PER)) || '<p class="dim">None.</p>') + pager;
-  }, { tall: true, back: BACK, tabs: tabs(), head: btn('⤓', 'lsave', { aria: 'Save legends as text' }) });
+  }, { tall: true, back: BACK, tabs: tabs(), head: btn(ic('save'), 'lsave', { aria: 'Save legends as text' }) });
 }
 
 // ---- one entry ----
@@ -200,7 +201,7 @@ function replay() {
   clearInterval(play); play = null;
   const w = W0;
   let k = w.snaps.length - 1, map = null;
-  sheet(`Legends of ${w.name}`, () => `<canvas id="rmap" class="wmap"></canvas><div class="row" style="margin:8px 0">${btn('▶', 'lplay', { cls: 'pri', aria: 'Play' })}<input id="rs" type="range" class="grow" min="0" max="${w.snaps.length - 1}" value="${k}" aria-label="Year"><b id="ry" class="gold"></b></div><h3>Souls, by people</h3><canvas id="rch" style="width:100%;height:130px"></canvas><div id="rl" class="legend"></div><div id="re"></div>`, {
+  sheet(`Legends of ${w.name}`, () => `<canvas id="rmap" class="wmap"></canvas><div class="row" style="margin:8px 0">${btn(ic('play'), 'lplay', { cls: 'pri', aria: 'Play' })}<input id="rs" type="range" class="grow" min="0" max="${w.snaps.length - 1}" value="${k}" aria-label="Year"><b id="ry" class="gold"></b></div><h3>Souls, by people</h3><canvas id="rch" style="width:100%;height:130px"></canvas><div id="rl" class="legend"></div><div id="re"></div>`, {
     tall: true, back: BACK, tabs: tabs(),
     after() {
       map = new WorldMap($('#rmap'), w);
@@ -236,8 +237,8 @@ function chart(w, mark) {
     x.fill();
     rows.forEach((o, i) => { base[i] += o[p] || 0; });
   }
-  x.fillStyle = '#fff'; x.fillRect(X(mark) - r / 2, 0, r * 1.5, H);
-  x.font = `${11 * r}px sans-serif`; x.fillText(`${tot[mark]} souls`, Math.min(W - 70 * r, X(mark) + 5 * r), 11 * r);
+  x.fillStyle = window.getComputedStyle(c).color; x.fillRect(X(mark) - r / 2, 0, r * 1.5, H);
+  x.font = `800 ${13 * r}px "Alegreya Sans", sans-serif`; x.fillText(`${tot[mark]} souls`, Math.min(W - 84 * r, X(mark) + 5 * r), 12 * r);
   $('#rl').innerHTML = P.map(p => `<span><i style="background:${PEOPLES[p].c}"></i>${PEOPLES[p].n} ${rows[mark][p] || 0}</span>`).join('');
 }
 

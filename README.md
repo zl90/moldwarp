@@ -33,7 +33,7 @@ You need Node 22 or later.
 
 The game has no build step and no runtime dependencies.
 
-To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at nine screen sizes and reports layout faults.
+To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at ten layouts, from a small phone to a desk, with light and dark pages, and reports layout faults.
 
 When you push to `main`, GitHub Actions runs the lint and the tests, then deploys to GitHub Pages.
 
@@ -46,6 +46,7 @@ When you push to `main`, GitHub Actions runs the lint and the tests, then deploy
 | `src/sim/` | The settlement: folk, jobs, combat, fluids, foes, visitors, law |
 | `src/art/` | Pixel art, drawn in code |
 | `src/render/` | Map drawing in tiles and ASCII |
-| `src/ui/` | Menus, legends, world map, guide |
+| `src/ui/` | Menus, legends, world map, guide, title scene, textures and signs |
+| `fonts/` | Alegreya Sans and Grenze Gotisch, each with its open licence |
 | `src/main.js`, `src/store.js` | Input, main loop, saves |
 | `test/` | Tests, and a scripted player that builds a settlement |

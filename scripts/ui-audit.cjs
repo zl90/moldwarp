@@ -11,7 +11,7 @@ const URL_ = process.argv[2] || 'http://localhost:8080/';
 const OUT = process.argv[3] || join(tmpdir(), 'moldwarp-audit');
 const ONLY = process.argv[4];
 const SIZES = {
-  tiny: [320, 568], small: [360, 640], phone: [412, 839], tall: [360, 800], wide: [740, 360], wider: [915, 412], tablet: [768, 1024], desk: [1366, 768], big: [412, 839, 1.3],
+  tiny: [320, 568], small: [360, 640], phone: [412, 839], tall: [360, 800], wide: [740, 360], wider: [915, 412], tablet: [768, 1024], desk: [1366, 768], big: [412, 839, 1.3], dark: [412, 839, 0, 'alder'],
 };
 mkdirSync(OUT, { recursive: true });
 
@@ -72,7 +72,7 @@ function look() {
   const rgb = s => (s.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number), lum = c => { const f = v => { const q = v / 255; return q <= .03928 ? q / 12.92 : ((q + .055) / 1.055) ** 2.4; }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
   for (const e of top.querySelectorAll('button, small, span, p, b, em, h3, a')) {
     if (!shown(e) || e.disabled || ![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) continue;
-    let p = e, bg = [18, 15, 23];
+    let p = e, bg = [28, 22, 19];
     for (; p; p = p.parentElement) { const q = rgb(getComputedStyle(p).backgroundColor); if (q.length < 4 || q[3] > .7) { bg = q; break; } }
     const a = lum(rgb(getComputedStyle(e).color)), b = lum(bg), k = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
     if (k < 3.6) say('faint words', e, k.toFixed(1));
@@ -84,9 +84,9 @@ function look() {
   const browser = await chromium.launch({ channel: 'chrome' });
   let faults = 0;
   const seen = new Map();
-  for (const [name, [w, h, zoom]] of Object.entries(SIZES)) {
+  for (const [name, [w, h, zoom, bark]] of Object.entries(SIZES)) {
     if (ONLY && ONLY !== name) continue;
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: w < 1000, serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: w < 1000, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const p = await ctx.newPage();
     let where = 'title', shots = 0;
     const note = async list => {
@@ -102,9 +102,10 @@ function look() {
     p.on('console', m => { if (m.type() === 'error') note([['console', '', m.text()]]); });
     const check = async at => { where = at; await p.waitForTimeout(30); await note(await p.evaluate(look)); };
     const tap = s => p.evaluate(q => { const e = document.querySelector(q); if (!e) throw new Error(`no ${q}`); e.click(); }, s);
+    if (bark) await p.addInitScript(b => localStorage.setItem('mw-view', JSON.stringify({ bark: b })), bark);
     await p.goto(URL_);
     await p.waitForSelector('[data-a=new]');
-    if (zoom) await p.addStyleTag({ content: `html{-webkit-text-size-adjust:${zoom * 100}%}body{font-size:${15 * zoom}px!important}` });
+    if (zoom) await p.addStyleTag({ content: `html{-webkit-text-size-adjust:${zoom * 100}%}body{font-size:${16 * zoom}px!important}` });
     await check('title');
     await tap('[data-a=thelp]'); await check('help'); await tap('#sheet [data-a=close]');
     await tap('[data-a=new]'); await check('new world');

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#120f17">
+<meta name="theme-color" content="#1c1613">
 <meta name="description" content="Moldwarp: dig a burrow, raise a colony of mole-folk, and try not to wake what sleeps below.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,14 +12,16 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/grenze-gotisch.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/alegreya-sans-500.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="map"></canvas>
-<div id="hud" hidden></div>
-<div id="toasts" aria-live="polite"></div>
-<div id="sheet" hidden></div>
-<div id="screen"></div>
+<div id="hud" class="peat" hidden></div>
+<div id="screen" class="bark"></div>
+<div id="sheet" class="bark" hidden></div>
+<div id="toasts" class="peat" aria-live="polite"></div>
 <noscript>Moldwarp needs JavaScript.</noscript>
 <script type="module" src="src/main.js"></script>
 </body>

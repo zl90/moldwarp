@@ -1,7 +1,8 @@
 // Network first, cache as a fallback, so the game is playable offline and never stale online.
 // When you add or remove a file under src/, change this list. `npm test` compares it with the folder.
-const C = 'moldwarp-v3';
+const C = 'moldwarp-v4';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+  'fonts/alegreya-sans-500.woff2', 'fonts/alegreya-sans-800.woff2', 'fonts/grenze-gotisch.woff2',
   'src/art/beasts.js',
   'src/art/folk.js',
   'src/art/paint.js',
@@ -49,6 +50,8 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
   'src/store.js',
   'src/ui/anatomy.js',
   'src/ui/dom.js',
+  'src/ui/gauge.js',
+  'src/ui/glyphs.js',
   'src/ui/help.js',
   'src/ui/hud.js',
   'src/ui/icons.js',
@@ -56,7 +59,9 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
   'src/ui/look.js',
   'src/ui/manage.js',
   'src/ui/prepare.js',
+  'src/ui/scene.js',
   'src/ui/setup.js',
+  'src/ui/skin.js',
   'src/ui/state.js',
   'src/ui/unit.js',
   'src/ui/worldmap.js',

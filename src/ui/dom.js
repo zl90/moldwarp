@@ -1,4 +1,6 @@
 // Small DOM toolkit: escaping, buttons, delegated actions and the bottom sheet.
+import { ic } from './glyphs.js';
+
 export const $ = s => document.querySelector(s);
 const ENT = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 export const esc = s => String(s).replace(/[&<>"]/g, c => ENT[c]);
@@ -19,6 +21,8 @@ export function btn(label, a, o = {}) {
   return `<button data-a="${a}"${attrs} class="${cls}"${off ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
 }
 export const chips = (list, a, cur, extra = {}) => `<div class="chips">${list.map(([k, n]) => btn(n, a, { ...extra, k, cls: k === cur ? 'on' : '' })).join('')}</div>`;
+// A card may show a small picture beside its words.
+export const picCard = (a, pic, n, d, o = {}) => btn(`${pic}<span><b>${n}</b><small>${d}</small></span>`, a, { ...o, cls: `card pic ${o.cls || ''}` });
 export const meter = (v, c) => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, v))}%;background:${c}"></i></div>`;
 export const card = (a, k, n, d, o = {}) => btn(`<b>${n}</b><small>${d}</small>${o.warn ? `<small class="ill">${o.warn}</small>` : ''}`, a, { k, cls: `card ${o.cls || ''}` });
 export const row = (inner, o = {}) => (o.a ? btn(inner, o.a, { ...o.data, cls: 'li' }) : `<div class="li">${inner}</div>`);
@@ -39,8 +43,9 @@ export function sheet(title, draw, o = {}) {
     if (sheetState.painter) body.querySelectorAll('canvas[data-s]').forEach(sheetState.painter);
     if (o.after) o.after(body);
   };
-  el.className = o.tall ? 'tall' : '';
-  el.innerHTML = `<header>${o.back ? btn('‹', o.back, { ...o.backData, aria: 'Back' }) : ''}<h2>${esc(title)}</h2>${o.head || ''}${btn('✕', 'close', { aria: 'Close' })}</header>${o.tabs ? `<div class="tabs">${o.tabs}</div>` : ''}<div class="body"></div>`;
+  el.className = `bark ${o.tall ? 'tall' : ''} ${el.hidden ? 'rise' : ''}`;
+  el.style.transform = '';
+  el.innerHTML = `<header>${o.back ? btn(ic('left'), o.back, { ...o.backData, aria: 'Back' }) : ''}<h2>${esc(title)}</h2>${o.head || ''}${btn(ic('close'), 'close', { aria: 'Close' })}</header>${o.tabs ? `<div class="tabs">${o.tabs}</div>` : ''}<div class="body"></div>`;
   el.hidden = false;
   const tab = el.querySelector('.tabs .on');
   if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2;
@@ -61,12 +66,23 @@ export function closeSheet() {
 export const sheetOpen = () => !!cur;
 export function hideSheet() { $('#sheet').hidden = true; cur = null; }
 
+// Pull the head of a sheet down to put it away.
+export function pullToClose(el) {
+  let from = null, by = 0;
+  el.addEventListener('pointerdown', e => { if (e.target.closest('header') && !e.target.closest('button')) { from = e.clientY; by = 0; el.setPointerCapture(e.pointerId); } });
+  el.addEventListener('pointermove', e => { if (from !== null) { by = Math.max(0, e.clientY - from); el.style.transform = by ? `translateY(${by}px)` : ''; } });
+  const end = e => { if (from === null) return; from = null; el.style.transform = ''; if (by > 90 && e.type === 'pointerup') closeSheet(); };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+}
+
+const SIGN = ['leaf', 'star', 'bell'];
 let toastTap = null;
 export const setToastTap = fn => { toastTap = fn; };
 export function toast(t, lvl = 0, i = -1) {
   const e = document.createElement('div');
   e.className = `toast l${lvl}`;
-  e.textContent = t;
+  e.innerHTML = `${ic(SIGN[lvl] || 'leaf')}<span>${esc(t)}</span>`;
   if (i >= 0) e.classList.add('go');
   if (i >= 0) e.onclick = () => { if (toastTap) toastTap(i); e.remove(); };
   const b = $('#toasts');

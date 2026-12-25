@@ -21,10 +21,20 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
-- `npm run audit` presses each kind of control at nine screen sizes. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
+- `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
 - To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`.
 
 ## Limits
 
 - Nobody has tested the game on iOS.
 - The scripted player tests balance for about three game years.
+
+## How the interface looks
+
+- Two materials carry the design. Parts that lie over the map are peat (class `peat`). Everything the player reads is birch bark (class `bark`).
+- `style.css` keeps all colors as variables at the top: one set for peat, one for light bark and one for dark bark. Use the variables, never a fixed color.
+- `src/ui/skin.js` paints the textures: bark marks, ruled lines, the torn edge, roots, and turf for each season.
+- `src/ui/glyphs.js` holds the button signs as 11 × 11 grids. Use `ic('name')` and not a symbol character, because phones draw symbol characters differently.
+- `src/ui/gauge.js` draws the sky glass and the core sample. The core sample shows only what the player has seen.
+- `src/ui/scene.js` draws the title. It follows the clock and the month of the device.
+- Blue means "you can tap this", dark red means harm, and a filled dark block means "selected".

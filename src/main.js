@@ -5,12 +5,10 @@ import { strip, revive, dateStr, folk } from './sim/core.js';
 import { at } from './sim/path.js';
 import { drawMap, forget } from './render/frame.js';
 import { useWorld } from './world/dims.js';
-import { folkSprite } from './art/folk.js';
-import { wall, ground, plant } from './art/tiles.js';
-import { itemArt } from './art/things.js';
-import { $, esc, on, fire, btn, sheet, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet } from './ui/dom.js';
+import { $, esc, on, fire, btn, sheet, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet, picCard, pullToClose } from './ui/dom.js';
+import { wearAll } from './ui/skin.js';
 import { V, app } from './ui/state.js';
-import { paint } from './ui/icons.js';
+import { paint, pic } from './ui/icons.js';
 import { drawHud, tickHud, drawDock, setTool, applyTool, previewRect } from './ui/hud.js';
 import { inspect } from './ui/look.js';
 import './ui/manage.js';
@@ -27,7 +25,7 @@ const RATE = { 1: 10, 2: 22, 4: 45, 8: 90 }; // ticks a second
 const store = { load(k) { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } }, save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 Object.assign(V, store.load('mw-view'));
 Object.assign(Audio.opt, store.load('mw-snd'));
-app.savePrefs = () => { store.save('mw-view', { ascii: V.ascii, css: V.css, autoPause: V.autoPause }); store.save('mw-snd', Audio.opt); };
+app.savePrefs = () => { store.save('mw-view', { ascii: V.ascii, css: V.css, autoPause: V.autoPause, bark: V.bark }); store.save('mw-snd', Audio.opt); };
 
 // ---------- the view ----------
 const dpr = () => Math.min(3, window.devicePixelRatio || 1);
@@ -204,7 +202,7 @@ app.leaveGame = () => {
   if (app.G) { app.G.onAlert = app.G.onSound = null; }
   app.G = null; V.tool = null;
   $('#hud').hidden = true; $('#hud').innerHTML = '';
-  ctx.fillStyle = '#120f17'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = '#1c1613'; ctx.fillRect(0, 0, cv.width, cv.height);
 };
 let saving = null;
 function save(quiet) {
@@ -255,7 +253,7 @@ async function rejoin(fell) { // the burrow joins the history of its world
   Setup.mapScreen();
 }
 function menu() {
-  sheet('Save and leave', () => `<div class="grid">${[['msave', 'Save now', 'It also saves each season and when you leave.'], ['mleave', 'Save and quit', 'Back to the title.'], ['mexport', 'Export a file', 'Keep a copy, or move it to another device.'], ['mretire', 'Retire', 'Leave the burrow to run itself. It joins the world’s history.'], ['mquit', 'Abandon', 'Everyone leaves. It becomes a ruin.']].map(([a, n, d]) => btn(`<b>${n}</b><small>${d}</small>`, a, { cls: `card ${a === 'mquit' ? 'bad' : ''}` })).join('')}</div>`, { back: 'more' });
+  sheet('Save and leave', () => `<div class="grid">${[['msave', 'Save now', 'It also saves each season and when you leave.', 'i:chest:#a87c48'], ['mleave', 'Save and quit', 'Back to the title.', 'b:door'], ['mexport', 'Export a file', 'Keep a copy, or move it to another device.', 'i:paper:#e8dcc0'], ['mretire', 'Retire', 'Leave the burrow to run itself. It joins the world’s history.', 'i:chair:#a87c48'], ['mquit', 'Abandon', 'Everyone leaves. It becomes a ruin.', 'i:bone']].map(([a, n, d, s]) => picCard(a, pic(s), n, d, { cls: a === 'mquit' ? 'bad' : '' })).join('')}</div>`, { back: 'more' });
 }
 const ask = (t, txt, a, k) => sheet(t, () => `<p>${esc(txt)}</p><div class="row gap">${btn('Yes', a, { k, cls: 'pri' })}${btn('No', 'close')}</div>`);
 app.rich = l => l.map(e => `<div class="ev"><b>${e.y}</b>${rich(app.G.world, e.t)}</div>`).join('') || '<p class="dim">Your story has yet to begin.</p>';
@@ -273,17 +271,23 @@ on({
   rejoin: d => rejoin(d.k === '1'), wmap: mapSheet, legend: () => { legends(app.G.world, 'more'); }, openref: d => { legends(app.G.world, 'more'); fire({ dataset: { a: 'ref', k: d.k } }); },
 });
 
-// ---------- title picture ----------
-app.drawLogo = c => {
-  const x = c.getContext('2d');
-  x.imageSmoothingEnabled = false;
-  for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) x.drawImage(b ? ground('#8a6a4c', (a * 3 + b) % 8, 'soil') : wall('#7a5a40', a, 4, 'soil'), a * 16, b * 16 - 4);
-  x.drawImage(plant('caps', '#888888', 0, '#c84848'), 47, 12); x.drawImage(itemArt('lantern', '#a0a0b0'), 2, 12); x.drawImage(itemArt('drink', '#8a6236', '#f0b050'), 44, 24);
-  const o = { col: 0, hat: 2, tint: 0, tool: 'pick', fem: false };
-  x.drawImage(folkSprite({ ...o, sp: 'mole' }, false), 21, 13);
-};
+// ---------- the back button of the phone ----------
+// Back closes what is open. It leaves the page only from the title, so a stray swipe never ends a game.
+function goBack() {
+  if (sheetOpen()) { const b = document.querySelector('#sheet header [aria-label=Back]'); if (b) fire(b); else closeSheet(); return true; }
+  if (V.tool) { setTool(null); return true; }
+  if (app.G) { fire({ dataset: {} }, 'menu'); return true; }
+  const b = document.querySelector('#screen header [aria-label=Back]');
+  if (b) fire(b);
+  return !!b;
+}
+let guarded = false;
+document.addEventListener('click', () => { if (!guarded) { guarded = true; window.history.pushState({ guard: 1 }, ''); } }, true);
+addEventListener('popstate', () => { guarded = false; if (goBack()) { guarded = true; window.history.pushState({ guard: 1 }, ''); } else window.history.back(); });
 
 Object.assign(Setup.setup, { app });
+wearAll();
+pullToClose($('#sheet'));
 window.moldwarp = app;
 size();
 requestAnimationFrame(frame);

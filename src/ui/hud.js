@@ -1,50 +1,77 @@
 // The heads-up display: status bar, level buttons, main menu, and the panel for the tool in use.
-import { BUILD, ZONES, CHANNELS, CATS, BASE, MATS } from '../data.js';
+import { BUILD, ZONES, CHANNELS, CATS, BASE, D, MATS } from '../data.js';
 import { designate, addZone, shrink, DEFAULT_CATS } from '../sim/zones.js';
 import { canPlace, placeBuilding, sizeOfB } from '../sim/build.js';
-import { folk, dateStr, hour, ofType } from '../sim/core.js';
+import { folk, dateStr, hour, season, ofType } from '../sim/core.js';
 import { countFood, countDrink } from '../sim/match.js';
 import { an } from '../sim/units.js';
 import { weatherName } from '../sim/life.js';
-import { $, esc, btn, on, sheet, card, toast, hideSheet, closeSheet } from './dom.js';
+import { $, esc, btn, on, sheet, picCard, toast, hideSheet, closeSheet } from './dom.js';
 import { app, V, num } from './state.js';
 import { pic, paintAll } from './icons.js';
+import { ic } from './glyphs.js';
+import { drawSky, drawCore, coreTouch, coreSize } from './gauge.js';
+import { wearSeason, acorn, face } from './skin.js';
 
 export const SPEEDS = [1, 2, 4, 8];
-const NAV = [['dig', 'Dig', 'i:pick:#c0a080'], ['build', 'Build', 'b:mason'], ['areas', 'Areas', 'i:bin:#a87c48'], ['folk', 'Folk', 'f:mole'], ['stores', 'Stores', 'i:drink:#a87c48'], ['news', 'News', 'i:book:#b06040'], ['more', 'More', 'i:gear:#c0b080']];
+const NAV = [['dig', 'Dig', 'i:pick:#c0a080'], ['build', 'Build', 'b:mason'], ['areas', 'Areas', 'i:bin:#a87c48'], ['folk', 'Folk', 'f:mole'], ['stores', 'Stores', 'i:barrel:#a87c48'], ['news', 'News', 'i:book:#b06040'], ['more', 'More', 'i:gear:#c0b080']];
 export function drawHud() {
   const G = app.G;
-  $('#hud').innerHTML = `<div id="top"><div class="info"><div class="nm" id="hname"></div><div class="st" id="hstat"></div></div>${btn('', 'pause', { id: 'hpause', aria: 'Pause or resume' })}${btn('', 'speed', { aria: 'Speed' })}</div>
-  <div id="side">${btn('▲', 'zup', { aria: 'Up one level' })}<div class="z" id="hz"></div>${btn('▼', 'zdown', { aria: 'Down one level' })}${btn('', 'look', { aria: 'Tiles or ASCII' })}${btn('▦', 'overlay', { aria: 'Show areas' })}${btn('!', 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div><div id="dock"></div>`;
+  $('#hud').innerHTML = `<div id="top"><canvas id="sky" width="22" height="22"></canvas><div class="info"><div class="nm" id="hname"></div><div class="st" id="hstat"></div></div>${btn('', 'pause', { id: 'hpause', aria: 'Pause or resume' })}${btn('', 'speed', { aria: 'Speed' })}</div>
+  <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Tiles or ASCII' })}${btn(ic('areas'), 'overlay', { aria: 'Show areas' })}${btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="dock"></div>`;
+  coreTouch($('#core canvas'), z => { if (z !== V.z) app.level(z - V.z); });
+  new ResizeObserver(() => { const d = $('#dock'); if (d) document.documentElement.style.setProperty('--dock', `${d.offsetHeight}px`); }).observe($('#dock'));
+  new ResizeObserver(([e]) => { e.target.classList.toggle('tight', e.contentRect.height < 290); }).observe($('#side')); // no room for one column
+  hadCore = '';
   drawDock();
   tickHud(true);
   return G;
 }
-let last = '';
+let last = '', hadCore = '';
+const SIGNS = { folk: 'f:mole', food: 'i:meal:#c89058', drink: 'i:mug:#c0a070' };
+// The core is painted again when the level or the game changes, and now and then for whatever moves about on it.
+function tickCore(G) {
+  drawCore($('#core canvas'), G, V.z, hadCore === G.id ? '' : 'new');
+  hadCore = G.id;
+  const c = $('#core');
+  $('#hz').style.top = `calc(3px + (100% - 6px) * ${(D - .5 - V.z) / D})`;
+  c.setAttribute('aria-valuenow', V.z - BASE);
+}
 export function tickHud(force) {
   const G = app.G;
   if (!G || !$('#hname')) return;
   const ms = folk(G), food = countFood(G), drink = countDrink(G), low = ms.length * 4, mood = ms.length ? ms.reduce((a, u) => a + u.mood, 0) / ms.length : 0;
   const h = Math.floor(hour(G)), z = V.z - BASE, lev = z > 0 ? `+${z}` : `${z}`;
-  const st = (n, v, bad) => `<span class="${bad ? 'low' : ''}">${n} <b>${v}</b></span>`;
-  const stat = st('Folk', ms.length) + st('Food', num(food), food < low) + st('Drink', num(drink), drink < low) + `<span class="${mood < 35 ? 'low' : ''}"><b>${moodWord(mood)}</b></span>` + st('Wealth', num(G.wealth));
+  const st = (n, v, bad) => `<span class="${bad ? 'low' : ''}" title="${n}" aria-label="${n} ${v}"><canvas data-${SIGNS[n] ? 's' : 'own'}="${SIGNS[n] || n}"></canvas><b>${v}</b></span>`;
+  const stat = st('folk', ms.length) + st('food', num(food), food < low) + st('drink', num(drink), drink < low) + st('mood', moodWord(mood), mood < 35) + st('wealth', num(G.wealth));
   const key = [stat, h, G.weather.k, lev, app.paused, G.speed, G.alarm, V.ascii, V.zones, G.over].join();
+  tickCore(G);
   if (key === last && !force) return;
   last = key;
   $('#hname').innerHTML = `<b>${esc(G.name)}</b><span>${dateStr(G)} · ${h}:00 · ${weatherName(G)}</span>`;
-  $('#hstat').innerHTML = stat;
+  const nm = $('#hname b'), wide = nm.scrollWidth / nm.clientWidth; // a long name gets smaller letters
+  if (wide > 1) nm.style.fontSize = `${Math.max(13, Math.floor(20 / wide))}px`;
+  if (stat !== $('#hstat').dataset.was) {
+    const s = $('#hstat');
+    s.dataset.was = stat; s.innerHTML = stat;
+    paintAll(s);
+    s.querySelectorAll('[data-own]').forEach(c => { const p = c.dataset.own === 'mood' ? face(mood) : acorn(); c.width = p.width; c.height = p.height; c.getContext('2d').drawImage(p, 0, 0); });
+  }
+  drawSky($('#sky'), G);
+  wearSeason(season(G));
   $('#hz').textContent = lev;
-  $('#top [data-a=pause]').textContent = app.paused ? '▶' : 'II';
+  $('#top [data-a=pause]').innerHTML = ic(app.paused ? 'play' : 'pause');
   $('#top [data-a=pause]').classList.toggle('on', app.paused);
   $('#top [data-a=speed]').textContent = `×${G.speed}`;
-  $('#side [data-a=look]').textContent = V.ascii ? 'A@' : '▤';
+  $('#side [data-a=look]').innerHTML = ic(V.ascii ? 'tiles' : 'letter');
   $('#side [data-a=overlay]').classList.toggle('on', V.zones);
   $('#side [data-a=alarm]').classList.toggle('on', G.alarm);
 }
 export const moodWord = m => { if (m > 72) return 'joyful'; if (m > 58) return 'happy'; if (m > 45) return 'content'; return m > 30 ? 'uneasy' : 'grim'; };
 
 // ---------- the dock: menu or tool ----------
-const TOOLS = [['dig', 'Dig'], ['stair', 'Shaft'], ['ramp', 'Ramp'], ['pit', 'Pit'], ['chop', 'Fell trees'], ['pick', 'Gather plants'], ['smooth', 'Smooth'], ['unmake', 'Unbuild'], ['cancel', 'Unmark'], ['dump', 'Dump'], ['forbid', 'Forbid'], ['claim', 'Claim'], ['melt', 'Melt']];
+const TOOLS = [['dig', 'Dig', 'i:pick:#c8d0dc'], ['stair', 'Shaft', 'b:stair'], ['ramp', 'Ramp', 'b:ramp'], ['pit', 'Pit', 'b:trap'], ['chop', 'Fell', 'i:axe:#c8d0dc'], ['pick', 'Gather', 'p:bush'], ['smooth', 'Smooth', 'i:block:#b0acb8'], ['unmake', 'Unbuild', 'i:maul:#a0a0ac'], ['cancel', 'Unmark', 'rub'], ['dump', 'Dump', 'i:barrow:#a87c48'], ['forbid', 'Forbid', 'bar'], ['claim', 'Claim', 'hand'], ['melt', 'Melt', 'melt']];
+const signOf = s => (s.includes(':') ? pic(s) : ic(s));
 const HINT = {
   dig: 'Digs level tunnels and rooms.', stair: 'A climbing shaft. Set a depth to go down several levels.', ramp: 'Digs a slope up to the next level.', pit: 'Digs out the floor, open to the level below.', chop: 'Fells trees and giant fungus for logs.', pick: 'Gathers wild plants.',
   smooth: 'Smooths rough stone. Mark smooth stone again to engrave it. Smooth walls hold back seeping water.', unmake: 'Takes down built walls and floors.', cancel: 'Rubs out marks.', dump: 'Sends goods to a rubbish heap.', forbid: 'Nobody may touch these goods.', claim: 'Makes forbidden or marked goods free to use.', melt: 'Metal goods go back to the smelter.',
@@ -58,20 +85,20 @@ export const isDesig = t => t && t.k === 'desig';
 function toolPanel(t) {
   const done = btn('Done', 'tdone', { cls: 'pri' });
   if (t.k === 'desig') {
-    return `<p class="hint"><b>${TOOLS.find(q => q[0] === t.t)[1]}</b> ${HINT[t.t]}</p><div class="row scroll">${TOOLS.map(([k, n]) => btn(n, 'tpick', { k, cls: k === t.t ? 'on' : '' })).join('')}</div>
-    <div class="row gap">${t.t === 'stair' || t.t === 'dig' || t.t === 'pit' ? `<span class="lab">Depth</span>${btn('−', 'tdepth', { k: -1, aria: 'Less depth' })}<b class="n">${t.depth}</b>${btn('+', 'tdepth', { k: 1, aria: 'More depth' })}` : ''}<span class="grow"></span>${btn(PRIO.find(p => p[0] === t.prio)[1], 'tprio', { aria: 'Priority' })}${done}</div>`;
+    return `<p class="hint"><b>${TOOLS.find(q => q[0] === t.t)[1]}</b> ${HINT[t.t]}</p><div class="row scroll kit">${TOOLS.map(([k, n, s]) => btn(signOf(s) + n, 'tpick', { k, cls: k === t.t ? 'on' : '' })).join('')}</div>
+    <div class="row gap">${t.t === 'stair' || t.t === 'dig' || t.t === 'pit' ? `<span class="lab">Depth</span>${btn(ic('minus'), 'tdepth', { k: -1, aria: 'Less depth' })}<b class="n">${t.depth}</b>${btn(ic('plus'), 'tdepth', { k: 1, aria: 'More depth' })}` : ''}<span class="grow"></span>${btn(PRIO.find(p => p[0] === t.prio)[1], 'tprio', { aria: 'Priority' })}${done}</div>`;
   }
   if (t.k === 'build') {
     const B = BUILD[t.type], need = B.need.map(n => needWord(n)).join(', ');
     const ch = CH.has(t.type) ? `<div class="row scroll">${CHANNELS.map((c, k) => btn('', 'tchan', { k, cls: `sw ${t.ch === k ? 'on' : ''}`, aria: `Channel ${k + 1}`, c })).join('')}</div>` : '';
     const mat = B.need.some(n => n[0] === 'any' || n[0] === 'rock') ? btn(matWord(t.mat), 'tmat') : '';
-    return `<p class="hint"><b>${esc(B.n)}</b> ${esc(B.d)} Needs ${need}.</p>${ch}<div class="row gap">${btn('‹ Others', 'build')}${mat}${B.turn ? btn('Turn', 'tturn') : ''}<span class="grow"></span>${done}</div>`;
+    return `<p class="hint"><b>${esc(B.n)}</b> ${esc(B.d)} Needs ${need}.</p>${ch}<div class="row gap">${btn(`${ic('left')} Others`, 'build')}${mat}${B.turn ? btn('Turn', 'tturn') : ''}<span class="grow"></span>${done}</div>`;
   }
   if (t.k === 'zone') {
     const Z = ZONES[t.type], pre = t.type === 'stock' && !t.fixed ? `<div class="row scroll">${Object.entries(PRESET).map(([k, p]) => btn(p[0], 'tpre', { k, cls: t.pre === k ? 'on' : '' })).join('')}</div>` : '';
-    return `<p class="hint"><b>${Z.n}</b> ${Z.d} Drag to paint it.${t.into ? ' Drag again to make it larger.' : ''}</p>${pre}<div class="row gap">${btn('‹ Others', 'areas')}${t.into ? btn('Start another', 'tnew') : ''}<span class="grow"></span>${done}</div>`;
+    return `<p class="hint"><b>${Z.n}</b> ${Z.d} Drag to paint it.${t.into ? ' Drag again to make it larger.' : ''}</p>${pre}<div class="row gap">${btn(`${ic('left')} Others`, 'areas')}${t.into ? btn('Start another', 'tnew') : ''}<span class="grow"></span>${done}</div>`;
   }
-  if (t.k === 'erase') return `<p class="hint"><b>Rub out</b> Drag over areas to remove them. Goods stay where they lie.</p><div class="row gap">${btn('‹ Others', 'areas')}<span class="grow"></span>${done}</div>`;
+  if (t.k === 'erase') return `<p class="hint"><b>Rub out</b> Drag over areas to remove them. Goods stay where they lie.</p><div class="row gap">${btn(`${ic('left')} Others`, 'areas')}<span class="grow"></span>${done}</div>`;
   return `<p class="hint"><b>${esc(t.title)}</b> ${esc(t.hint)}</p><div class="row gap"><span class="grow"></span>${done}</div>`;
 }
 const WORDS = { any: 'any stone, block or log', rock: 'stone or blocks', metal: 'a metal bar', boltthrower: 'ballista parts', stonethrower: 'catapult parts', gear: 'a cogset', log: 'a log', cage: 'a cage', quern: 'a quern', weapon: 'a weapon', boulder: 'a boulder' };
@@ -153,8 +180,9 @@ function buildMenu() {
   const list = () => Object.entries(BUILD).filter(([, b]) => b.grp === grp).map(([k, b]) => btn(`${pic(`b:${k}`)}<span class="grow"><b>${esc(b.n)}</b><small>${esc(b.d)}</small></span>`, 'place', { k, cls: 'li' })).join('');
   sheet('Build', list, { tall: 1, tabs: GROUPS.map(g => btn(g, 'bgrp', { k: g, cls: g === grp ? 'on' : '' })).join('') });
 }
+const AREA = { stock: 'i:bin:#a87c48', farm: 'p:crop2:#e0c060', hall: 'b:table', hospital: 'i:splint:#d8c8a0', tavern: 'i:mug:#c0a070', temple: 'b:altar', library: 'b:bookcase', barracks: 'b:dummy', range: 'b:target', pasture: 'p:bush', pond: 'i:bucket:#a87c48', dump: 'i:bone', jail: 'i:cage:#a0a0ac', fishing: 'i:fish:#80a8c0', tomb: 'b:coffin', museum: 'b:pedestal', guild: 'i:idol:#d8a840', burrow: 'b:door' };
 function areaMenu() {
-  sheet('Areas', () => `<div class="grid">${Object.entries(ZONES).map(([k, z]) => card('area', k, `<i class="dot sm" style="background:rgb(${z.c})"></i> ${z.n}`, z.d)).join('')}</div><div class="row gap">${btn('Rub out areas', 'erase')}${btn('List areas', 'zonelist')}</div>`, { tall: 1 });
+  sheet('Areas', () => `<div class="grid">${Object.entries(ZONES).map(([k, z]) => picCard('area', `<i class="tint" style="background:rgb(${z.c})">${pic(AREA[k])}</i>`, z.n, z.d, { k })).join('')}</div><div class="row gap">${btn('Rub out areas', 'erase')}${btn('List areas', 'zonelist')}</div>`, { tall: 1 });
 }
 function matMenu() {
   const G = app.G, seen = {};
