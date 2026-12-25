@@ -12,8 +12,8 @@ export const BIOMES = {
   savanna: { n: 'Gold savanna', c: '#b8a848', g: ';', tree: .025, shrub: .05, wood: ['ash', 'ferntree'], soil: 3, sm: 'loam', grass: '#ab9c48', fauna: ['deer', 'deer', 'monitor', 'boar', 'crow'] },
   fernwood: { n: 'Fernwood', c: '#1f6e3c', g: '♠', tree: .19, shrub: .1, wood: ['ferntree', 'ferntree', 'willow'], soil: 4, sm: 'red clay', grass: '#3a7a3c', fauna: ['monitor', 'frog', 'boar', 'adder', 'crow'] },
   tundra: { n: 'Frost tundra', c: '#b4c4c0', g: '_', tree: .008, shrub: .02, wood: ['pine'], soil: 2, sm: 'peat', grass: '#a8b8b0', fauna: ['rabbit', 'wolfling', 'fox'] },
-  glacier: { n: 'Glacier', c: '#e4eef4', g: '░', no: 1 },
-  mountain: { n: 'Mountain', c: '#8a8a94', g: '▲', no: 1 },
-  lake: { n: 'Lake', c: '#3a6c98', g: '≈', no: 1 },
-  sea: { n: 'Cold sea', c: '#28486c', g: '≈', no: 1 },
+  glacier: { n: 'Glacier', c: '#e4eef4', g: '░', no: 1, tree: .003, shrub: .004, wood: ['pine'], soil: 3, sm: 'loam', grass: '#dfe9ee', fauna: ['rabbit', 'wolfling'] },
+  mountain: { n: 'Mountain', c: '#8a8a94', g: '▲', no: 1, tree: .02, shrub: .02, wood: ['pine'], soil: 0, sm: 'loam', grass: '#7c8470', hilly: 1, bare: 1, fauna: ['crow', 'wolfling'] },
+  lake: { n: 'Lake', c: '#3a6c98', g: '≈', no: 1, flood: 1, tree: .02, shrub: .06, wood: ['willow'], soil: 4, sm: 'sand', grass: '#5c7440', fauna: ['heron', 'frog'] },
+  sea: { n: 'Cold sea', c: '#28486c', g: '≈', no: 1, flood: 1, tree: 0, shrub: .02, wood: ['ferntree'], soil: 4, sm: 'sand', grass: '#cdb270', fauna: ['heron', 'crow'] },
 };

@@ -58,7 +58,7 @@ const WAYS = new Set(['floor', 'open', 'stair']);
 // The columns that unfinished works still want.
 let spoken = ['', null];
 function claims(G) {
-  const key = `${G.id} ${G.works.map(w => `${w.id}${w.done ? 'd' : ''}`).join()}`;
+  const key = `${G.id} ${G.works.map(w => `${w.id}${w.done ? 'd' : ''}${w.skip || ''}`).join()}`;
   if (spoken[0] !== key) {
     spoken = [key, new Set()];
     for (const w of G.works) {
@@ -318,6 +318,7 @@ export function leaveOut(G, i, standing) { // never build this tile of any plan.
   for (const w of G.works) {
     const l = w.cells.filter(c => c[0] === i && live(c) && (standing || (!w.done && !doneAt(G, c))));
     for (const c of l) c[3] = 1;
+    if (l.length) w.skip = (w.skip || 0) + l.length;
     n += l.length;
     const b = l.length && G.bAt[i] && G.buildings.get(G.bAt[i]);
     if (b && !b.built && b.wk === w.id) removeBuilding(G, b, false);

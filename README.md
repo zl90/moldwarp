@@ -27,6 +27,7 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 - Weavers sew the real history of your burrow into a tapestry, one picture at a time.
 - Water and emberflow move, and loose stone falls. Levers, pumps, mills and minecarts work.
 - You can switch between pixel art and ASCII at any time.
+- In the shared war, everybody plays on one world map. Hosts march over any square of it, and battles run in real time while you give the orders.
 - Saves stay in your browser. You can export and import them as files. The game works offline after the first visit.
 
 ## Run it
@@ -38,11 +39,27 @@ You need Node 22 or later.
     npm run lint
     npm test         # world and simulation tests
 
-The game has no build step and no runtime dependencies.
+The game has no build step and no runtime dependencies. The server for shared realms needs one package, `ws`.
+
+    npm run server   # the game and two shared realms on http://localhost:8787
 
 To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at ten layouts, from a small phone to a desk, with light and dark pages, and reports layout faults.
 
+`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run load` measures how many burrows one server can carry.
+
 When you push to `main`, GitHub Actions runs the lint and the tests, then deploys to GitHub Pages.
+
+## The shared war
+
+A realm is one world map with many burrows on it. Each player runs a burrow, as in the game alone, and sends squads over the map as hosts. Warlords hold the great towns of the vermin.
+
+- Hosts can cross every square, and each square has its own ground. When enemies meet, they fight there at once, blow by blow.
+- You command the bands of your host during the battle. You can hold a line, take a hill, attack one enemy or fall back.
+- Land and captured towns send goods home. Score decides who stands first when the last warlord falls.
+- In a realm of rivals, players can besiege each other. The assault runs inside the real halls of the defender.
+- A burrow sleeps while its player is away. A besieger must then wait for hours, so nobody loses a war overnight.
+
+You can play a realm alone on your device, with pause and speed. To play with others, somebody must run a server. GitHub Pages serves only files, so it cannot run one. `server/README.md` explains the setup.
 
 ## Code map
 
@@ -51,6 +68,9 @@ When you push to `main`, GitHub Actions runs the lint and the tests, then deploy
 | `src/data/` | Materials, items, recipes, buildings, creatures, crops, names |
 | `src/world/` | Terrain, history, peoples, site survey |
 | `src/sim/` | The settlement: folk, jobs, combat, fluids, foes, visitors, law |
+| `src/realm/` | The shared world map: marches, sieges, warlords, and the core that runs every burrow and battle |
+| `src/net/` | The connection of a player to a realm |
+| `server/` | The server: accounts, storage and the clock |
 | `src/art/` | Pixel art, drawn in code |
 | `src/render/` | Map drawing in tiles and ASCII |
 | `src/ui/` | Menus, legends, world map, guide, title scene, textures and signs |

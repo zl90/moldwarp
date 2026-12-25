@@ -125,7 +125,7 @@ function siteIcon(x, X, Y, s, col, big) {
 
 export class WorldMap {
   constructor(canvas, world) {
-    this.cv = canvas; this.w = world; this.layer = 'biome'; this.ascii = false; this.sel = -1; this.hits = null; this.snap = null; this.onPick = null;
+    this.cv = canvas; this.w = world; this.layer = 'biome'; this.ascii = false; this.sel = -1; this.hits = null; this.snap = null; this.onPick = null; this.under = null; this.over = null; this.more = null;
     this.zoom = 1; this.x = 0; this.y = 0; this.pts = new Map(); this.dirty = true;
     canvas.addEventListener('pointerdown', e => this.down(e));
     canvas.addEventListener('pointermove', e => this.move(e));
@@ -204,11 +204,13 @@ export class WorldMap {
     x.setTransform(s, 0, 0, s, -this.x * s, -this.y * s);
     x.drawImage(paintBase(w, this.layer, this.ascii), 0, 0);
     if (this.layer === 'civ') this.territory(x);
+    if (this.under) this.under(x, C);
     this.roads(x);
     if (this.hits) { x.fillStyle = 'rgba(255,224,96,.45)'; for (const i of this.hits) x.fillRect(wx(i) * C + 2, wy(i) * C + 2, C - 4, C - 4); }
     this.sites(x);
     if (this.layer !== 'civ') this.beasts(x);
-    if (this.layer !== 'civ' && !this.snap && this.zoom >= 2) this.names(x);
+    if (this.over) this.over(x, C);
+    if (this.layer !== 'civ' && !this.snap && (this.zoom >= 2 || this.more)) this.names(x);
     if (this.sel >= 0) { x.strokeStyle = '#fff0a0'; x.lineWidth = 2; x.strokeRect(wx(this.sel) * C - 1, wy(this.sel) * C - 1, C + 2, C + 2); }
   }
   list() { // sites as [site, civ, pop], now or at a replayed moment
@@ -260,10 +262,11 @@ export class WorldMap {
     const { w } = this, f = 11 / this.scale, box = [], vw = this.cv.clientWidth / this.scale, vh = this.cv.clientHeight / this.scale;
     const L = w.sites.filter(s => s.pop > 0).map(s => [s.at, s.n, s.pop / 20 + (s.player ? 99 : 0), '#fff0c8']);
     for (const m of w.marks || []) L.push([m.k === 'river' ? this.midway(m) : m.at, m.n.replace(/^the /, ''), m.k === 'river' ? m.len * .7 : 7, m.k === 'river' || m.k === 'lake' ? '#a8d8ff' : '#e8d8f0']);
+    if (this.more) L.push(...this.more());
     x.font = `600 ${f}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = f * .28; x.lineJoin = 'round'; x.strokeStyle = 'rgba(10,8,16,.85)';
     const least = 26 / this.zoom ** 1.5;
     for (const [i, n, v, c] of L.sort((a, b) => b[2] - a[2])) {
-      const X = (wx(i) + .5) * C, Y = wy(i) * C - f * .6, h = x.measureText(n).width / 2 + f * .3;
+      const X = (wx(i) + .5) * C, Y = wy(i) * C - 1.5 - f * .6, h = x.measureText(n).width / 2 + f * .3;
       if (v < least || X - h < this.x || X + h > this.x + vw || Y < this.y + f || Y > this.y + vh || box.some(b => Math.abs(b[0] - X) < b[2] + h && Math.abs(b[1] - Y) < f * 1.25)) continue;
       box.push([X, Y, h]);
       x.strokeText(n, X, Y); x.fillStyle = c; x.fillText(n, X, Y);

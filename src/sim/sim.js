@@ -3,8 +3,8 @@ import { W, H, L, N, T, F, M, UNITS, BIOMES, RECIPES, MATS, TPD, DPS, DPY, SEASO
 import { makeRng, rnd, ri, pick } from '../rng.js';
 import { xpFor } from '../data/skills.js';
 import { genSite } from './site.js';
-import { dist, near8, near4 } from './path.js';
-import { initRuntime, comps, say, addItem, folk, hostile, chronicle, day, season, year, worldYear, hour, fx, delItem, newTales } from './core.js';
+import { dist, near8 } from './path.js';
+import { initRuntime, comps, say, addItem, folk, hostile, chronicle, day, season, year, worldYear, hour, fx, delItem, blank } from './core.js';
 import { addFolk, addUnit, think } from './units.js';
 import { computeLoose } from './jobs.js';
 import { folkTick, startHum, libraryDay } from './folk.js';
@@ -24,22 +24,22 @@ import { riddleDay, riddleTick } from './riddle.js';
 import { lordDay, siegeWatch } from './warlord.js';
 import { tapestryWatch } from './tapestry.js';
 import { worksTick } from './works.js';
+import { hostTick, hostWatch } from './host.js';
+import { fieldTick } from './field.js';
 import { GOODS } from './embark.js';
 import { stepYear, refName, plain } from '../world/history.js';
 import { useWorld } from '../world/dims.js';
 
 const START_TICK = Math.floor(TPD * .3);
-export function newGame(world, site, plan, name) {
+export function newGame(world, site, plan, name, extra) {
   const g = genSite(site), w = world;
   useWorld(w);
   const home = w.sites.length, civ = site.home ? site.home.civ : w.civs.findIndex(c => c.p === 'mole');
   w.sites.push({ id: home, n: name, civ, p: 'mole', at: site.i, pop: 0, peak: 7, founded: w.year, kind: 'burrow', ruin: null, feats: [], wealth: 0, player: true });
   w.siteAt[site.i] = home;
-  const G = {
-    v: 2, id: `g${Date.now().toString(36)}`, name, world: w, site, biome: site.biome, home, y0: w.year, ...g, tick: START_TICK, nid: 1, rng: makeRng(site.seed ^ 777 ^ (w.year * 31)),
-    units: [], items: new Map(), buildings: new Map(), zones: [], desig: new Map(), farm: new Map(), engr: new Map(), warned: new Set(), wells: new Set(), seeps: [], log: [], combat: [], dead: [], held: [], away: [], taken: [], crimes: [], squads: [], work: [], petitions: [], promises: [], refused: {}, mandates: [], offices: {}, asks: {},
-    found: {}, made: {}, stats: { dug: 0, made: 0, deaths: 0, slain: 0, crops: 0, trades: 0, migrants: 0 }, alarm: false, caravan: null, raid: null, feast: null, over: false, speed: 1, hearts: 0, caves: 0, ...newTales(), goals: {}, weather: { k: 'clear', wet: false, cold: .5 }, wind: .3, cap: 120, wealth: 0,
-  };
+  const G = blank({
+    id: `g${Date.now().toString(36)}`, name, world: w, site, biome: site.biome, home, y0: w.year, ...g, tick: START_TICK, rng: makeRng(site.seed ^ 777 ^ (w.year * 31)), ...extra,
+  });
   initRuntime(G);
   G.start = landing(G);
   const spots = [G.start, ...near8(G.start)].filter(i => G.walk[i] === 1), at = () => pick(G.rng, spots);
@@ -86,6 +86,7 @@ function goods(G, plan, at) {
 
 // ---- one tick ----
 export function tick(G) {
+  if (G.field) { fieldTick(G, unitTick); return; }
   if (G.over) return;
   const t = ++G.tick;
   fluidTick(G);
@@ -99,6 +100,7 @@ export function tick(G) {
   for (const u of G.units.slice()) if (!u.gone) unitTick(G, u, t);
   if (G.feast && t % 20 === 0) feastTick(G);
   if (G.raid && G.raid.lord && t % 10 === 0) siegeWatch(G);
+  if ((G.bands.length || G.assault) && t % 10 === 0) hostWatch(G);
   if (t % 100 === 0) slow(G);
   if (t % TPD === Math.floor(TPD * .27)) Foe.moonTurn(G, false);
   if (t % TPD === 0) newDay(G);
@@ -110,7 +112,7 @@ function unitTick(G, u, t) {
   if (u.gone) return;
   if ((u.wo.length || u.blood < 100) && t % 10 === u.id % 10) { const why = bodyTick(G, u); if (why) { const f = u.foe && G.unitById.get(u.foe); const by = f && G.tick - (u.hitAt || 0) < TPD ? f : null; die(G, u, by ? `${why.replace('an infected wound', 'infection')} after a fight with ${by.name}` : why, by); return; } }
   if (u.numb > 0 && t % 20 === 0) u.numb--;
-  if (u.k === 'mole' && !u.berserk) { folkTick(G, u); if (u.path && u.i !== u.lastI && G.bAt[u.i]) plateStep(G, u); u.lastI = u.i; } else if (hostile(u) || UNITS[u.k].ghost) Foe.foeTick(G, u);
+  if (u.band) hostTick(G, u); else if (u.k === 'mole' && !u.berserk) { folkTick(G, u); if (u.path && u.i !== u.lastI && G.bAt[u.i]) plateStep(G, u); u.lastI = u.i; } else if (hostile(u) || UNITS[u.k].ghost) Foe.foeTick(G, u);
   else if (u.k === 'trader') Vis.traderTick(G, u);
   else if (u.k === 'guest') Vis.guestTick(G, u);
   else if (u.k === 'ally') allyTick(G, u);
@@ -143,7 +145,12 @@ function shores(G) {
   G.shoreDirty = false;
   const s = [];
   G.wells.clear();
-  for (let i = L; i < N; i++) if (G.walk[i] === 1 && G.seen[i] && G.water[i] < 2 && near4(i).some(j => G.water[j] >= 3 || (G.tile[j] === T.AIR && G.water[j - L] >= 3))) s.push(i);
+  const w = G.water, wet = j => w[j] >= 3 || (G.tile[j] === T.AIR && w[j - L] >= 3);
+  for (let i = G.walk.indexOf(1, L); i >= 0; i = G.walk.indexOf(1, i + 1)) {
+    if (!G.seen[i] || w[i] >= 2) continue;
+    const x = i % W, y = ((i / W) | 0) % H;
+    if ((x + 1 < W && wet(i + 1)) || (x && wet(i - 1)) || (y + 1 < H && wet(i + W)) || (y && wet(i - W))) s.push(i);
+  }
   for (const b of builts(G, 'well')) {
     let k = b.tiles[0];
     while (k >= L && G.tile[k] === T.AIR) k -= L;
@@ -219,7 +226,7 @@ function newDay(G) {
   Life.newWeather(G);
   G.wealth = Life.wealthOf(G);
   Life.healDay(G); Life.officeDay(G); Life.mandateDay(G); Life.lawDay(G); Life.familyDay(G); Life.herdDay(G); Life.landDay(G); Life.guildDay(G); Life.ghostDay(G); feastDay(G);
-  libraryDay(G); squadDay(G); Vis.askFor(G); Vis.promises(G); Vis.guests(G); riddleDay(G); lordDay(G);
+  libraryDay(G); squadDay(G); Vis.askFor(G); Vis.promises(G); Vis.guests(G); riddleDay(G); if (!G.realm) lordDay(G);
   if (d === 2 && s < 3 && !(y === 0 && s === 0)) Vis.makeCaravan(G);
   if (d === 4 && s < 3) newcomers(G, ms, R);
   threats(G, R, d, s, y);
@@ -235,6 +242,7 @@ function newSeason(G, s, ms) {
 function turnYear(G) {
   const w = G.world, n = w.events.length;
   useWorld(w);
+  if (G.realm) { w.year = worldYear(G); return; } // in a shared realm the wide world has its own clock
   while (w.year < worldYear(G)) stepYear(w);
   const s = w.sites[G.home], pop = folk(G).length;
   s.wealth = G.wealth; s.peak = Math.max(s.peak, pop); s.folk = pop;
@@ -254,7 +262,7 @@ function threats(G, R, d, s, y) {
   if (day(G) % 14 === 0) Foe.moonTurn(G, true);
   if (calm) return;
   const n = folk(G).length, worth = n >= 12 || G.wealth > 7000; // poor little burrows are left alone
-  if (d === 5 && worth && !G.raid && !(G.lord && ['march', 'siege'].includes(G.lord.plan)) && G.tick - (G.lastRaid || 0) > TPD * 13 && rnd(R) < (y === 0 ? [0, 0, .4, 0][s] : .22 + G.site.risk * .11)) Foe.raid(G);
+  if (!G.realm && d === 5 && worth && !G.raid && !(G.lord && ['march', 'siege'].includes(G.lord.plan)) && G.tick - (G.lastRaid || 0) > TPD * 13 && rnd(R) < (y === 0 ? [0, 0, .4, 0][s] : .22 + G.site.risk * .11)) Foe.raid(G);
   if ((y > 0 || s > 1) && rnd(R) < .07 && G.wealth > 3000) { const e = Foe.edge(G); if (e >= 0) for (let k = 0, n = ri(R, 1, 2 + Math.min(2, y)); k < n; k++) spawnSneak(G, 'thief', e); }
   if (y > 0 && rnd(R) < .035 && folk(G).some(u => u.child)) { const e = Foe.edge(G); if (e >= 0) spawnSneak(G, 'snatcher', e); }
   if (y > 0 && n >= 15 && day(G) % 14 === 0 && rnd(R) < .25 && none) Foe.moonbeast(G);

@@ -2,7 +2,8 @@
 import { W, H, L, BUILD } from '../data.js';
 import { HANDS } from '../sim/jobs.js';
 import { PLANS, firstSizes, draft } from '../sim/plans.js';
-import { survey, levels, bill, inStore, startWork, startRun, progress, missing, shortOf, orderFor, workOf, hold, leaveOut, dropWork, mend, pending } from '../sim/works.js';
+import { survey, levels, bill, inStore, progress, missing, shortOf, workOf, pending } from '../sim/works.js';
+import { act } from './act.js';
 import { esc, cap, btn, chips, meter, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
 import { app, V, num } from './state.js';
 import { pic } from './icons.js';
@@ -95,17 +96,18 @@ export function planDrop(t, a, b) {
 // ---------- the same part on many tiles ----------
 export const RUNS = new Set(['wall', 'support', 'slit', 'stair', 'battlement']);
 export const runRow = t => (RUNS.has(t.type) ? `${t.type === 'battlement' ? '' : `<span class="lab">Height</span>${btn(ic('minus'), 'thigh', { k: -1, aria: 'Less height', off: (t.high || 1) < 2 })}<b class="n">${t.high || 1}</b>${btn(ic('plus'), 'thigh', { k: 1, aria: 'More height', off: t.high > 7 })}`}${t.type === 'stair' ? '' : btn(t.ring ? 'Outline only' : 'Whole area', 'tring', { cls: t.ring ? 'on' : '' })}` : '');
-export function layRun(G, t, r) {
-  const o = startRun(G, t.type, r, V.z, t.high || 1, t.ring, t.mat);
-  if (o.why) { toast(o.why); return; }
-  if (t.high > 1) toast(`${BUILD[t.type].n} marked, ${t.high} levels high. The folk start at the bottom.`);
+export function layRun(t, r) {
+  const high = t.high || 1;
+  act('run', { type: t.type, r, z: V.z, high, ring: t.ring ? 1 : 0, mat: t.mat }, o => {
+    if (o.why) toast(o.why); else if (high > 1) toast(`${BUILD[t.type].n} marked, ${high} levels high. The folk start at the bottom.`);
+  });
 }
 
 // ---------- one great work ----------
 function workSheet(id) {
   const w = workOf(G_(), id);
   if (!w) { toast('That work is finished.'); return; }
-  sheet(cap(w.name), () => (workOf(G_(), id) ? workBody(G_(), w) : '<p>It is finished.</p>'), { live: 1, tall: 1, back: 'plans' });
+  sheet(cap(w.name), () => { const q = workOf(G_(), id); return q ? workBody(G_(), q) : '<p>It is finished.</p>'; }, { live: 1, tall: 1, back: 'plans' });
 }
 function workBody(G, w) {
   const p = progress(G, w), broken = w.done && p.n < p.all, run = w.kind === 'run', need = missing(G, w), lack = w.done ? [] : shortOf(G, w), left = p.all - p.n, have = inStore(G, w.mat);
@@ -130,24 +132,26 @@ export function plannedHere(G, i) { // the page of a tile tells which plan wants
   return `<h3>Planned</h3><p>${esc(cap(BUILD[c[1]] ? partName(c[1]) : 'clear ground'))}, part of ${esc(w.name)}.</p><div class="row wrap">${btn('See the whole work', 'work', { k: w.id })}${btn('Leave this tile out', 'wskip', { k: w.id, i })}</div>`;
 }
 const T_ = fn => d => { const t = V.tool; if (t && t.k === 'plan') { fn(t, d); lay(t, t.cx, t.cy); app.look(); } };
-const W_ = fn => d => { const w = workOf(G_(), d.k); if (w) fn(w, d, G_()); redraw(); };
 on({
   plan: d => start(d.k),
   psize: T_((t, d) => { const p = PLANS[t.kind], r = d.k === 'f' ? [...p.f.slice(0, 2), 1] : p[d.k].slice(1, 4); t.o[d.k] = Math.max(r[0], Math.min(r[1], t.o[d.k] + d.v * r[2])); }),
   pturn: T_(t => { t.o.turn = (t.o.turn + 1) % 4; }), ppave: T_(t => { t.o.pave = t.o.pave ? 0 : 1; }),
   pfind: () => { const t = V.tool; if (!find(t)) toast('There is no room for it on this map. Try a smaller size.'); show(t); app.look(); },
   pbuild: () => {
-    const t = V.tool, r = startWork(G_(), t.kind, sizes(t), t.s.x0, t.s.y0);
-    if (r.why) { toast(r.why); lay(t, t.cx, t.cy); app.look(); return; }
-    t.built = 1;
-    app.setTool(null);
-    toast('The plan is down. Follow it under Build, then Plans.');
+    const t = V.tool;
+    act('work', { plan: t.kind, o: sizes(t), x0: t.s.x0, y0: t.s.y0 }, r => {
+      if (V.tool === t && r.why) { lay(t, t.cx, t.cy); app.look(); }
+      if (r.why) { toast(r.why); return; }
+      t.built = 1;
+      if (V.tool === t) app.setTool(null);
+      toast('The plan is down. Follow it under Build, then Plans.');
+    });
   },
   thigh: d => { V.tool.high = Math.max(1, Math.min(8, (V.tool.high || 1) + +d.k)); app.look(); }, tring: () => { V.tool.ring = V.tool.ring ? 0 : 1; app.look(); },
-  work: d => workSheet(d.k), whold: W_((w, d, G) => hold(G, w, !w.paused)), wskip: W_((w, d, G) => { leaveOut(G, +d.i); }), wmend: W_((w, d, G) => mend(G, w)),
-  whands: d => { const w = workOf(G_(), d.w); if (w) w.hands = +d.k; redraw(); },
-  worder: d => { const r = orderFor(G_(), d.t, +d.n); toast(r.shop ? `Ordered at the ${BUILD[r.shop].n.toLowerCase()}.` : r.why); redraw(); },
-  wname: (d, el) => { const w = workOf(G_(), d.k); if (w && el.value && el.value.trim()) { w.name = el.value.trim(); workSheet(w.id); } },
+  work: d => workSheet(d.k), whold: d => act('whold', { k: +d.k }), wskip: d => act('wskip', { i: +d.i }), wmend: d => act('wmend', { k: +d.k }),
+  whands: d => act('whands', { k: +d.w, n: +d.k }),
+  worder: d => act('worder', { t: d.t, n: +d.n }, r => { toast(r.shop ? `Ordered at the ${BUILD[r.shop].n.toLowerCase()}.` : r.why); redraw(); }),
+  wname: (d, el) => { if (el.value && el.value.trim()) act('wname', { k: +d.k, n: el.value.trim() }, () => workSheet(+d.k)); },
   wstop: d => { const w = workOf(G_(), d.k); if (w) sheet('Stop this work?', () => `<p>${esc(w.name)} will stay as it is now. Nobody will finish it, and you cannot take it up again.</p><div class="row gap">${btn('Yes, stop', 'wdrop', { k: w.id, cls: 'bad' })}${btn('No', 'work', { k: w.id })}</div>`, { back: 'work', backData: { k: w.id } }); },
-  wdrop: d => { const w = workOf(G_(), d.k); if (w) dropWork(G_(), w); hideSheet(); },
+  wdrop: d => { hideSheet(); act('wdrop', { k: +d.k }); },
 });

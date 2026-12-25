@@ -5,8 +5,9 @@ import { W, N, T, F, UNITS, ITEMS, MATS, TPD, COMBAT, COAT } from '../data.js';
 import { rnd, pick } from '../rng.js';
 import { say, fx, addItem, release, moveItem, delItem, folk, hostile, sound, chronicle, ofType, near8, Z } from './core.js';
 import { sees, dist, range, X, Y } from './path.js';
+import { deed } from './men.js';
 import { partsOf, partLevel, addWound, tough, sizeOf, downed, lost, works, refresh, stamina, spend, health, LAMED, NUMBED, ARTERY, LODGED } from './body.js';
-import { an, skill, train, think, dreamed, first, meet, bond } from './units.js';
+import { an, learns, skill, train, think, dreamed, first, meet, bond } from './units.js';
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 export function line(G, txt, a, b) {
@@ -177,8 +178,8 @@ function avoid(G, a, b, sk, ranged, ease = 0) {
   const R = G.rng, wind = stamina(G, b), mob = Math.max(0, crowd(G, b) - 1);
   const edge = sk * .028 + ease + (a.berserk ? .1 : 0) - (a.numb > 20 ? .15 : 0) - (a.blind ? .3 : 0) + (prone(G, b) ? .15 : 0) + (heldBy(G, b) ? .12 : 0) + Math.min(.18, mob * .05) + (wind < 25 ? .1 : 0) - (prone(G, a) ? .12 : 0);
   const sh = b.paws === 0 ? null : G.items.get(b.eq.shield);
-  if (sh && rnd(R) < Math.max(.05, .2 + fightSkill(b, 'shield') * .03 - edge * .5)) { if (b.k === 'mole') train(G, b, 'shield', 12); spend(G, b, 1); return 'catches it on a shield'; }
-  if (rnd(R) < Math.max(.04, (ranged ? .16 : .3) + fightSkill(b, 'dodge') * .032 - edge - (1 - (b.legs ?? 1)) * .15)) { if (b.k === 'mole') train(G, b, 'dodge', 10); spend(G, b, 2); return pick(R, prone(G, b) ? ['rolls clear', 'twists away'] : ['ducks', 'rolls aside', 'scrabbles clear', 'jumps back', 'sways out of reach']); }
+  if (sh && rnd(R) < Math.max(.05, .2 + fightSkill(b, 'shield') * .03 - edge * .5)) { if (learns(b)) train(G, b, 'shield', 12); spend(G, b, 1); return 'catches it on a shield'; }
+  if (rnd(R) < Math.max(.04, (ranged ? .16 : .3) + fightSkill(b, 'dodge') * .032 - edge - (1 - (b.legs ?? 1)) * .15)) { if (learns(b)) train(G, b, 'dodge', 10); spend(G, b, 2); return pick(R, prone(G, b) ? ['rolls clear', 'twists away'] : ['ducks', 'rolls aside', 'scrabbles clear', 'jumps back', 'sways out of reach']); }
   const w = weaponOf(G, b);
   if (!ranged && w && rnd(R) < .08 + fightSkill(b, ITEMS[w.t].skill) * .02 - edge * .3) { spend(G, b, 1); return 'parries'; }
   return '';
@@ -202,14 +203,14 @@ function styleOf(G, a, b, sk) {
   if (n < 3 + Math.min(1, sk * .1)) return STYLE.quick;
   return n < 3 + Math.min(3, sk * .3) && !UNITS[a.k].undead ? STYLE.aimed : STYLE.plain;
 }
-const their = (a, what) => (a.k === 'mole' ? `their ${what}` : an(what));
+const their = (a, what) => (learns(a) ? `their ${what}` : an(what));
 export function attack(G, a, b, answer) {
   const w = weaponOf(G, a), W = w && ITEMS[w.t];
   if (!answer) { a.cd = 8 + (w && w.t === 'maul' ? 2 : 0); a.tg = b.id; a.tgT = G.tick; }
   a.lunge = G.tick; a.face = b.i;
   const sn = W ? W.skill : 'wrestle', fury = a.trance > G.tick;
   const sk = fightSkill(a, sn) + fightSkill(a, 'fight') * .4 + (fury ? 4 : 0);
-  if (a.k === 'mole') { train(G, a, sn, 10); train(G, a, 'fight', 6); meet(a, 'fight', 30); }
+  if (learns(a)) { train(G, a, sn, 10); train(G, a, 'fight', 6); meet(a, 'fight', 30); }
   b.foe = a.id; b.hitAt = G.tick;
   if (!answer) {
     rage(G, a);
@@ -342,7 +343,7 @@ export function cover(G, from, to) {
 export function shoot(G, a, b, bow, bolts) {
   const R = G.rng, sk = fightSkill(a, 'shot'), d = range(a.i, b.i), aim = (Z(a.i) > Z(b.i) ? .1 : 0) - (cover(G, a.i, b.i) ? .3 : 0);
   a.cd = Math.max(14, 34 - sk); a.lunge = G.tick; a.face = b.i;
-  if (a.k === 'mole') train(G, a, 'shot', 12);
+  if (learns(a)) train(G, a, 'shot', 12);
   const m = MATS[bolts.m];
   useBolt(G, bolts);
   G.shots.push({ a: a.i, b: b.i, t: G.tick, n: 3 + d / 3, ch: '-' });
@@ -388,6 +389,7 @@ export function die(G, u, how, by) {
   if (u.gone) return;
   u.gone = true;
   u.hold = null;
+  if (u.host) deed(G, { k: 'dead', host: u.host, uid: u.uid, n: u.name, how, by: by ? by.name : '', byHost: by && by.host ? by.host : 0 });
   release(G, u);
   for (const s in u.eq) { const it = G.items.get(u.eq[s]); if (it) { it.held = 0; it.res = 0; moveItem(G, it, u.i); } }
   u.eq = {};

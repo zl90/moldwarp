@@ -1,17 +1,17 @@
 // The tales of the burrow: the Great Table, the old riddle, the warlord, the oath-friends and the tapestry.
 import { L, W, H, TPD } from '../data.js';
 import { folk } from '../sim/core.js';
-import { addOrder } from '../sim/build.js';
 import { builts } from '../sim/match.js';
 import { tradeOf, skill, an } from '../sim/units.js';
-import { feastWord, feastPlace, menuOf, feastBar, nextName, callFeast } from '../sim/feast.js';
-import { hintsOf, goalOf, wisest, ponder, markSearch, heroBlades, giveBlade } from '../sim/riddle.js';
-import { TRAITS, PEO, tributeOf, tributeWords, reply } from '../sim/warlord.js';
-import { COMPANY, SWORN, pactsOf, hamperBar, sendHamper, companyWord, captainOf } from '../sim/bell.js';
-import { ROOM, untold, sceneOf, wantNext } from '../sim/tapestry.js';
+import { feastWord, feastPlace, menuOf, feastBar, nextName } from '../sim/feast.js';
+import { hintsOf, goalOf, wisest, heroBlades } from '../sim/riddle.js';
+import { TRAITS, PEO, tributeOf, tributeWords } from '../sim/warlord.js';
+import { COMPANY, SWORN, pactsOf, hamperBar, companyWord, captainOf } from '../sim/bell.js';
+import { ROOM, untold, sceneOf } from '../sim/tapestry.js';
 import { plain } from '../world/history.js';
 import { esc, cap, btn, meter, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
 import { app, num } from './state.js';
+import { act } from './act.js';
 import { pic, itemPic } from './icons.js';
 
 const G_ = () => app.G;
@@ -69,8 +69,8 @@ export function pacesFrom(G, i) {
   return `${l.length ? l.join(', ') : 'The very place'} ${l.length ? 'from' : 'of'} ${['the first camp', 'the waystone', 'the casket’s hole'][r.step]}`;
 }
 export function searchHere(i) {
-  const G = G_(), far = pacesFrom(G, i);
-  toast(`${markSearch(G, i)} (${far}.)`, 1);
+  const far = pacesFrom(G_(), i);
+  act('search', { i }, txt => { if (txt) toast(`${txt} (${far}.)`, 1); redraw(); });
 }
 function aim() {
   const G = G_(), r = G.riddle;
@@ -148,11 +148,11 @@ export function taleCards(G) {
 }
 on({
   tgreat: great, triddle: riddleSheet, tlord: lordSheet, toath: oathSheet, ttap: tapestrySheet,
-  tcall: () => { if (callFeast(G_())) toast('Lay the table!', 1); redraw(); }, tpast: d => past(+d.k),
-  tponder: () => { ponder(G_()); redraw(); }, taim: aim, tunmark: () => { const r = G_().riddle; if (r) r.mark = -1; redraw(); }, tgoal: () => { const G = G_(); hideSheet(); app.goto(goalOf(G.riddle)); }, tsearch: d => { searchHere(+d.k); redraw(); },
-  tbearer: d => bearer(d.k), tbear: d => { const G = G_(), it = G.items.get(+d.it), u = G.unitById.get(+d.k); if (it && u) { giveBlade(G, it, u); toast(`${u.name} will bear ${it.name}.`, 1); } riddleSheet(); },
-  tpay: () => { if (!reply(G_(), true)) toast('The stores cannot spare enough.', 1); redraw(); }, tturnip: () => { reply(G_(), false); redraw(); },
-  thamper: d => { sendHamper(G_(), d.k); redraw(); },
-  tsew: () => { const G = G_(), loom = builts(G, 'loom')[0]; if (!loom) return; const o = loom.orders.find(q => q.r === 'l_panel' && q.mode === 'n' && !q.from); if (o) o.n++; else addOrder(G, loom, 'l_panel', 'n', 1); toast('The weavers have the order.'); redraw(); },
-  tstories: stories, twant: d => { const G = G_(), e = untold(G)[+d.k]; if (e) wantNext(G, e); tapestrySheet(); },
+  tcall: () => act('feast', {}, ok => { if (ok) toast('Lay the table!', 1); redraw(); }), tpast: d => past(+d.k),
+  tponder: () => act('ponder'), taim: aim, tunmark: () => act('clearmark'), tgoal: () => { const G = G_(); hideSheet(); app.goto(goalOf(G.riddle)); }, tsearch: d => searchHere(+d.k),
+  tbearer: d => bearer(d.k), tbear: d => act('bear', { it: +d.it, u: +d.k }, ok => { const G = G_(), it = G.items.get(+d.it), u = G.unitById.get(+d.k); if (ok && it && u) toast(`${u.name} will bear ${it.name}.`, 1); riddleSheet(); }),
+  tpay: () => act('tribute', { yes: 1 }, ok => { if (!ok) toast('The stores cannot spare enough.', 1); redraw(); }), tturnip: () => act('tribute', { yes: 0 }),
+  thamper: d => act('hamper', { k: d.k }),
+  tsew: () => act('sew', {}, ok => { if (ok) toast('The weavers have the order.'); redraw(); }),
+  tstories: stories, twant: d => act('story', { k: +d.k }, tapestrySheet),
 });

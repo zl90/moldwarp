@@ -83,6 +83,11 @@ test('the offline file list matches the source folder', () => {
   const listed = [...readFileSync(new URL('sw.js', root), 'utf8').matchAll(/'(src\/[^']+)'/g)].map(m => m[1]).sort();
   assert.deepEqual(listed, walk('src/').filter(f => f.endsWith('.js')).sort());
 });
+test('the game, the package and its lock file have one version', () => {
+  const read = f => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), v = JSON.parse(read('package.json')).version;
+  assert.match(read('src/version.js'), new RegExp(`'${v.replaceAll('.', '\\.')}'`));
+  assert.equal(JSON.parse(read('package-lock.json')).version, v);
+});
 test('every offline file exists and is copied by the deploy job', () => {
   const root = new URL('..', import.meta.url), read = f => readFileSync(new URL(f, root), 'utf8');
   const list = read('sw.js').match(/FILES = \[([\s\S]*?)\];/)[1], copied = read('.github/workflows/deploy.yml').match(/cp -r (.*) _site\//)[1].split(' ');

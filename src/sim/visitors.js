@@ -226,7 +226,7 @@ export function sendOut(G, squad, siteId, k) {
   return true;
 }
 export function missions(G) {
-  for (const m of [...G.away]) if (G.tick > m.back) { G.away.splice(G.away.indexOf(m), 1); comeHome(G, m); }
+  for (const m of [...G.away]) if (!m.host && G.tick > m.back) { G.away.splice(G.away.indexOf(m), 1); comeHome(G, m); }
 }
 function strength(G, u) { const w = G.items.get(u.eq.weapon); let s = 4 + skill(u, 'fight') + (w ? (MATS[w.m].edge || .6) * 3 + skill(u, ITEMS[w.t].skill) : 0); for (const k of ['mail', 'helm', 'shield', 'plate']) if (u.eq[k]) s += 2; return s; }
 function comeHome(G, m) {

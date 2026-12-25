@@ -13,6 +13,7 @@ import { liveSites } from '../world/history.js';
 import { downed, refresh } from './body.js';
 import { askBell } from './bell.js';
 import { bladeName } from './riddle.js';
+import { deed, recordOf } from './men.js';
 
 // ---- where things come from ----
 export function edge(G) {
@@ -72,6 +73,7 @@ export function leave(G, u) {
   return undefined;
 }
 function depart(G, u) {
+  if (u.host) deed(G, { k: 'left', host: u.host, man: recordOf(G, u) });
   u.gone = true;
   if (u.loot) {
     const it = G.items.get(u.loot);
@@ -116,14 +118,14 @@ function quarry(G, u) {
   let best = null, bd = 1e9;
   for (const m of G.units) {
     if (m.gone || m === u) continue;
-    const prey = m.k === 'mole' || m.k === 'trader' || m.k === 'guest' || m.k === 'ally' || (m.tamed && dist(m.i, u.i) < 8) || (u.berserk && hostile(m));
+    const prey = m.k === 'mole' || m.k === 'trader' || m.k === 'guest' || m.k === 'ally' || (m.k === 'host' && !m.enemy) || (m.tamed && dist(m.i, u.i) < 8) || (u.berserk && hostile(m));
     if (!prey || (m.k === 'mole' && m.enemy && !u.berserk)) continue;
-    const q = dist(u.i, m.i) + (u.last === m.id ? -2 : 0) + (m.k === 'mole' || m.k === 'ally' ? 0 : 6) + (downed(G, m) ? 4 : 0) - (u.lord && G.lord && G.lord.trait === 'proud' && bladeName(G, m) ? 12 : 0);
+    const q = dist(u.i, m.i) + (u.last === m.id ? -2 : 0) + (m.k === 'mole' || m.k === 'ally' || m.k === 'host' ? 0 : 6) + (downed(G, m) ? 4 : 0) - (u.lord && G.lord && G.lord.trait === 'proud' && bladeName(G, m) ? 12 : 0);
     if (q < bd) { bd = q; best = m; }
   }
   return best;
 }
-function batter(G, u, d) {
+export function batter(G, u, d) {
   const door = near8(u.i).map(j => G.buildings.get(G.bAt[j])).find(b => b && b.built && (b.type === 'door' || b.type === 'hatch') && b.locked);
   if (!door || !(u.path || u.angry)) return false;
   const hard = MATS[door.m || 0].hard || (MATS[door.m || 0].k === 'stone' ? 1.2 : .7);
@@ -134,7 +136,7 @@ function batter(G, u, d) {
   if (door.hp <= 0) { say(G, `${u.name} has battered down ${an(BUILD[door.type].n.toLowerCase())}!`, 2, u.i); removeBuilding(G, door, false); }
   return true;
 }
-function hunt(G, u, best) {
+export function hunt(G, u, best) {
   if (G.tick % 15 === u.id % 15) u.path = null;
   if (!u.path || !u.path.length) {
     const c = comps(G), stuck = G.noWay && G.noWay.c === c[u.i] && G.tick - G.noWay.t < 80 && c[best.i] !== c[u.i];
@@ -186,6 +188,7 @@ export function trapCheck(G, u) {
 }
 export function cage(G, u, m, i) {
   release(G, u);
+  if (u.host) { deed(G, { k: 'dead', host: u.host, uid: u.uid, n: u.name, how: 'was caught in a cage', by: 'a trap', byHost: 0 }); u.host = 0; u.band = 0; }
   u.gone = false; u.job = null; u.path = null;
   G.units.splice(G.units.indexOf(u), 1);
   G.unitById.delete(u.id);

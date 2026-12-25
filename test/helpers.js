@@ -39,7 +39,7 @@ export function check(G) { // what must hold at any moment
       assert.ok((G.itemsAt.get(it.i) || []).includes(it.id), `${n} is missing from the tile index`);
     } else { const u = G.unitById.get(it.res); assert.ok(it.held || (u && u.loot === it.id), `${n} is nowhere`); }
     assert.ok(G.byT.get(it.t) && G.byT.get(it.t).has(it), `${n} is missing from the type index`);
-    if (it.res && it.res > 0) { const u = G.unitById.get(it.res), kept = [...G.held, ...G.taken.map(t => t.u)].some(q => q.id === it.res); assert.ok(kept || (u && !u.gone), `${n} is reserved by nobody`); }
+    if (it.res && it.res > 0) { const u = G.unitById.get(it.res), kept = [...G.held, ...G.taken.map(t => t.u), ...G.away.flatMap(m => m.men)].some(q => q.id === it.res); assert.ok(kept || (u && !u.gone), `${n} is reserved by nobody`); }
   }
   for (const [i, d] of G.desig) if (d.w) assert.equal(G.unitById.get(d.w)?.job?.d, i, 'a mark has a stale worker');
   for (const b of G.buildings.values()) {

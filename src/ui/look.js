@@ -1,8 +1,8 @@
 // Looking at the map: tiles, goods, buildings, workshops and areas.
 import { L, T, F, MATS, ITEMS, UNITS, BUILD, ZONES, CATS, CHANNELS, RECIPES, CROPS, SEASONS, QUAL, SKILLS, TPD, itemName, itemValue } from '../data.js';
-import { itemsOn, folk, ofType, free, season, refreshWalk, wake, X, Y, Z } from '../sim/core.js';
-import { removeBuilding, roomValue, roomWord, addOrder, recipesFor, freeCage, unshow, unrested, honour, mid } from '../sim/build.js';
-import { cropsFor, delZone, designate } from '../sim/zones.js';
+import { itemsOn, folk, ofType, free, season, X, Y, Z } from '../sim/core.js';
+import { roomValue, roomWord, recipesFor, unrested, mid } from '../sim/build.js';
+import { cropsFor } from '../sim/zones.js';
 import { skill, tradeOf } from '../sim/units.js';
 import { KINDS, matches } from '../sim/match.js';
 import { sink } from '../render/cell.js';
@@ -13,7 +13,8 @@ import { ic } from './glyphs.js';
 import { needWord } from './hud.js';
 import { unitSheet } from './unit.js';
 import { panelRows, pacesFrom } from './tales.js';
-import { pending, leaveOut } from '../sim/works.js';
+import { pending } from '../sim/works.js';
+import { act } from './act.js';
 import { workLink, plannedHere } from './plans.js';
 import { ROOM } from '../sim/tapestry.js';
 
@@ -54,9 +55,9 @@ function groundText(G, i) {
   return bits.join(', ');
 }
 export function tileSheet(i) {
-  const G = G_();
   V.mark = { i, t: performance.now() + 900 };
   sheet(`Tile ${X(i)}, ${Y(i)}`, () => {
+    const G = G_();
     if (!G.seen[i]) return `<p>Nobody has seen what lies here.</p>${marked(G, i)}${plannedHere(G, i)}${searching(G, i)}`;
     const us = G.units.filter(u => !u.gone && u.i === i), its = itemsOn(G, i), b = B_(G.bAt[i]), zs = G.zones.filter(z => G.zset.get(z.id).has(i)), d = G.desig.get(i), en = G.engr.get(i);
     let h = kv([[groundName(G, i), esc(groundText(G, i)) || 'nothing'], G.water[i] && ['Water', `${G.water[i]} of 7 deep`], G.mag[i] && ['Emberflow', `${G.mag[i]} of 7 deep`, 'ill'], ['Sky', G.flag[i] & F.OUTSIDE ? 'open to the sky' : 'under cover']]) + (d ? marked(G, i) : '') + plannedHere(G, i);
@@ -90,10 +91,11 @@ export const iRow = it => btn(`${itemPic(it)}<span class="grow"><b>${esc(cap(ite
 
 // ---------- one thing ----------
 export function itemSheet(id) {
-  const G = G_(), it = G.items.get(+id);
-  if (!it) { toast('That is gone.'); return; }
-  sheet(cap(itemName(it)), () => {
-    if (!G.items.has(it.id)) return '<p>It is gone.</p>';
+  const now = G_().items.get(+id);
+  if (!now) { toast('That is gone.'); return; }
+  sheet(cap(itemName(now)), () => {
+    const G = G_(), it = G.items.get(+id);
+    if (!it) return '<p>It is gone.</p>';
     const d = ITEMS[it.t], m = MATS[it.m], own = it.held && (G.unitById.get(it.held) || G.buildings.get(it.held)), book = it.t === 'book' && G.world.books.find(k => k.n === it.title);
     const rel = it.rid !== undefined && G.world.relics[it.rid], text = it.desc || (book && `A ${book.kind} on ${book.topic}.`) || (it.dish && `A helping of ${it.dish}.`);
     const act = it.i >= 0 && !own;
@@ -116,17 +118,18 @@ function bState(b) {
   return 'ready';
 }
 export function buildingSheet(id) {
-  const b = B_(id), G = G_();
-  if (!b) { toast('That building is gone.'); return; }
-  const Bd = BUILD[b.type];
-  V.mark = { i: mid(b), t: performance.now() + 900 };
+  const now = B_(id);
+  if (!now) { toast('That building is gone.'); return; }
+  const Bd = BUILD[now.type];
+  V.mark = { i: mid(now), t: performance.now() + 900 };
   sheet(Bd.n, () => {
-    if (!G.buildings.has(b.id)) return '<p>It is gone.</p>';
+    const G = G_(), b = B_(id);
+    if (!b) return '<p>It is gone.</p>';
     let h = `<div class="who">${pic(`b:${b.type}`, 'big')}<div class="grow"><p>${esc(Bd.d)}</p><p class="dim">${esc(cap(bState(b)))}${b.hot ? ', heated by the emberflow' : ''}</p></div></div>`;
     if (b.built && !b.undo) h += Bd.shop ? shopBody(G, b) : partBody(G, b);
     h += `<div class="row wrap gap">${btn('What lies here', 'tile', { k: b.tiles[0] })}${workLink(b)}${!b.built ? btn('Cancel building', 'bcancel', { k: b.id, cls: 'bad' }) : undoBtn(b)}</div>`;
     return h;
-  }, { live: 1, tall: Bd.shop && b.built });
+  }, { live: 1, tall: Bd.shop && now.built });
 }
 const undoBtn = b => (BUILD[b.type].old ? '' : btn(b.undo ? 'Keep it after all' : 'Take it down', 'bundo', { k: b.id, cls: 'bad' }));
 const MODE = { n: o => `make ${o.n}`, keep: o => `keep ${o.n} in store`, inf: () => 'for ever' };
@@ -162,10 +165,9 @@ export function matsFor(G, r) {
   return Object.entries(c).sort((a, b) => b[1] - a[1]);
 }
 function orderSheet(bid, oid) {
-  const G = G_(), b = B_(bid), o = b && b.orders.find(q => q.id === +oid);
-  if (!o) { buildingSheet(bid); return; }
-  const r = RECIPES[o.r];
-  sheet(r.n, () => orderForm(G, o, r, 'o', { k: bid, b: bid, o: oid }), { back: 'bld', backData: { k: bid } });
+  const find = () => { const b = B_(bid); return b && b.orders.find(q => q.id === +oid); };
+  if (!find()) { buildingSheet(bid); return; }
+  sheet(RECIPES[find().r].n, () => { const o = find(); return o ? orderForm(G_(), o, RECIPES[o.r], 'o', { k: bid, b: bid, o: oid }) : '<p>It is done.</p>'; }, { back: 'bld', backData: { k: bid } });
 }
 export function orderForm(G, o, r, p, d) {
   const mats = matsFor(G, r);
@@ -220,11 +222,12 @@ PART.ballista = engine; PART.catapult = engine;
 
 // ---------- areas ----------
 export function zoneSheet(id) {
-  const z = Z_(id), G = G_();
-  if (!z) { toast('That area is gone.'); return; }
-  V.zone = z.id;
-  sheet(zName(z), () => {
-    if (!Z_(z.id)) return '<p>It is gone.</p>';
+  const now = Z_(id);
+  if (!now) { toast('That area is gone.'); return; }
+  V.zone = now.id;
+  sheet(zName(now), () => {
+    const G = G_(), z = Z_(id);
+    if (!z) return '<p>It is gone.</p>';
     const room = roomValue(G, z.tiles[0]);
     return `<p>${ZONES[z.type].d}</p>${ZB[z.type] ? ZB[z.type](G, z) : ''}${['hall', 'tavern', 'temple', 'library', 'museum', 'guild', 'hospital', 'barracks'].includes(z.type) ? kv([['Room', `${roomWord(room)} (${num(room)})`]]) : ''}
     <div class="row wrap gap">${btn('Show on map', 'goto', { k: z.tiles[0] })}${btn('Make it larger', 'zgrow', { k: z.id })}${btn('Remove', 'zdel', { k: z.id, cls: 'bad' })}</div>`;
@@ -244,38 +247,25 @@ const ZB = {
 const penWord = (G, u, z) => { if (u.pen === z.id) return 'lives here'; return u.pen ? 'in another pasture' : 'roams free'; };
 
 // ---------- actions ----------
-const onB = fn => d => { const b = B_(d.k); if (b) fn(b, d, G_()); redraw(); };
-const onO = fn => d => { const b = B_(d.k), o = b && b.orders.find(q => q.id === +d.o); if (o) fn(o, d, b); redraw(); };
-const onZ = fn => d => { const z = Z_(d.z || d.k); if (z) fn(z, d, G_()); redraw(); };
-const flip = (o, k) => { o[k] = o[k] ? 0 : 1; };
-const onI = fn => d => { const it = G_().items.get(+d.k); if (it) fn(it); redraw(); };
-export const stepN = (n, by) => (n === 1 && by === 10 ? 10 : Math.max(1, Math.min(500, n + by)));
+const with_ = (name, ...keys) => d => act(name, Object.fromEntries(keys.map(k => [k, +d[k]])));
 function chooser(title, list, act, extra, back) { sheet(title, () => list.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}</small></span>`, act, { ...extra, u: u.id, cls: 'li' })).join(''), { tall: 1, back: back[0], backData: back[1] }); }
 on({
-  tile: d => tileSheet(+d.k), unmark: d => { const i = +d.k, G = G_(); designate(G, 'cancel', { x0: X(i), y0: Y(i), x1: X(i), y1: Y(i) }, Z(i)); leaveOut(G, i); if (G.seen[i]) redraw(); else hideSheet(); }, bld: d => buildingSheet(+d.k), zone: d => zoneSheet(+d.k), item: d => itemSheet(+d.k), goto: d => { hideSheet(); app.goto(+d.k); },
-  iforbid: onI(it => flip(it, 'forbid')), idump: onI(it => { it.mark = it.mark ? 0 : 'dump'; it.forbid = 0; }), imelt: onI(it => flip(it, 'melt')),
-  bcancel: d => { const b = B_(d.k); hideSheet(); if (b && !b.built) { leaveOut(G_(), b.tiles[0]); if (G_().buildings.has(b.id)) removeBuilding(G_(), b, false); } },
-  bundo: onB(b => { b.undo = !b.undo; b.w = 0; if (b.undo) leaveOut(G_(), b.tiles[0], true); }),
-  block: onB((b, d, G) => { b.locked = !b.locked; for (const i of b.tiles) { refreshWalk(G, i); wake(G, i); } G.compDirty = true; }),
-  bpull: onB(b => { b.pull = true; }), bring: onB((b, d, G) => { b.pull = true; b.why = G.raid ? 'danger' : 'joy'; }), bstill: onB(b => flip(b, 'still')), bchan: d => { const b = B_(d.k); if (b) b.ch = +d.c; redraw(); }, bplate: onB(b => flip(b, 'all')), bcrank: onB(b => flip(b, 'crank')),
-  bstop: d => { const b = B_(d.b); b.role = d.k; redraw(); },
-  btame: onB(b => flip(b, 'tame')), bfree: onB((b, d, G) => { freeCage(G, b); hideSheet(); }),
-  bslab: d => { honour(G_(), B_(d.k), G_().dead.find(q => q.id === +d.d)); redraw(); }, bunshow: onB((b, d, G) => unshow(G, b)),
+  tile: d => tileSheet(+d.k), bld: d => buildingSheet(+d.k), zone: d => zoneSheet(+d.k), item: d => itemSheet(+d.k), goto: d => { hideSheet(); app.goto(+d.k); },
+  unmark: d => act('unmark', { i: +d.k }, () => { if (G_().seen[+d.k]) redraw(); else hideSheet(); }),
+  iforbid: with_('iforbid', 'k'), idump: with_('idump', 'k'), imelt: with_('imelt', 'k'),
+  bcancel: d => { hideSheet(); act('bcancel', { k: +d.k }); }, bundo: with_('bundo', 'k'), block: with_('block', 'k'), bpull: with_('bpull', 'k'), bring: with_('bring', 'k'), bstill: with_('bstill', 'k'),
+  bchan: with_('bchan', 'k', 'c'), bplate: with_('bplate', 'k'), bcrank: with_('bcrank', 'k'), bstop: d => act('bstop', { k: +d.b, r: d.k }), btame: with_('btame', 'k'), bfree: d => { hideSheet(); act('bfree', { k: +d.k }); },
+  bslab: with_('bslab', 'k', 'd'), bunshow: with_('bunshow', 'k'),
   bshow: d => { const G = G_(), l = [...G.items.values()].filter(it => free(it) && ['goods', 'gems', 'gear', 'dress', 'furn'].includes(ITEMS[it.t].cat)).sort((a, b) => itemValue(b) - itemValue(a)).slice(0, 40); sheet('Show off', () => l.map(it => btn(`${itemPic(it)}<span class="grow"><b>${esc(cap(itemName(it)))}</b><small>worth ${num(itemValue(it))}</small></span>`, 'bwant', { k: d.k, it: it.id, cls: 'li' })).join('') || '<p>There is nothing worth showing yet.</p>', { tall: 1, back: 'bld', backData: { k: d.k } }); },
-  bwant: d => { B_(d.k).want = +d.it; buildingSheet(+d.k); },
-  bowner: d => chooser('Whose bed is this?', folk(G_()), 'bgive', { k: d.k }, ['bld', { k: d.k }]),
-  bgive: d => { const G = G_(); for (const u of folk(G)) if (u.bed === +d.k) u.bed = 0; const u = G.unitById.get(+d.u); if (u) u.bed = +d.k; buildingSheet(+d.k); },
-  oadd: d => { const b = B_(d.k), r = d.r; const o = b.orders.find(q => q.r === r && q.mode === 'n' && !q.mat && !q.from); if (o) o.n++; else addOrder(G_(), b, r, 'n', 1); redraw(); },
-  odel: onO((o, d, b) => { b.orders.splice(b.orders.indexOf(o), 1); }), oup: onO((o, d, b) => { const k = b.orders.indexOf(o); if (k > 0) { b.orders.splice(k, 1); b.orders.splice(k - 1, 0, o); } }), oedit: d => orderSheet(+d.k, +d.o),
-  omode: d => { const b = B_(d.b), o = b.orders.find(q => q.id === +d.o); if (o) o.mode = d.k; redraw(); }, onum: onO((o, d) => { o.n = stepN(o.n, +d.n); o.wait = 0; }), omat: d => { const b = B_(d.b), o = b.orders.find(q => q.id === +d.o); if (o) { o.mat = d.k || null; o.wait = 0; } redraw(); }, opause: onO(o => { o.pause = !o.pause; }),
-  omaster: d => { const b = B_(d.k), lab = recipesFor(b.type)[0].lab; if (b.master) { b.master = 0; redraw(); return; } chooser('Who may work here?', folk(G_()).filter(u => !u.child).sort((a, q) => skill(q, lab) - skill(a, lab)), 'omast', { k: d.k }, ['bld', { k: d.k }]); },
-  omast: d => { B_(d.k).master = +d.u; buildingSheet(+d.k); },
-  zcat: onZ((z, d) => { flip(z.cats, d.c); }), zcats: onZ((z, d) => { for (const c in CATS) z.cats[c] = +d.v; }), zqual: onZ((z, d) => { z.minQ = +d.k; }), zprio: onZ(z => flip(z, 'prio')),
-  zcrop: onZ((z, d, G) => { z.plan = z.plan || [0, 1, 2, 3].map(() => z.crop); z.plan[+d.s] = d.k || null; for (const i of z.tiles) { const f = G.farm.get(i); if (f) f.wait = 0; } }),
-  zgod: onZ((z, d) => { if (d.k === '') delete z.god; else z.god = +d.k; }),
-  zpen: d => { const u = G_().unitById.get(+d.k); if (u) { u.pen = u.pen === +d.z ? 0 : +d.z; u.penWait = 0; } redraw(); }, zherd: d => { for (const u of G_().units) if (u.tamed && UNITS[u.k].graze) { u.pen = +d.k; u.penWait = 0; } redraw(); },
-  zward: d => { const u = G_().unitById.get(+d.k); if (u) u.ward = u.ward === +d.z ? 0 : +d.z; redraw(); },
+  bwant: d => act('bwant', { k: +d.k, it: +d.it }, () => buildingSheet(+d.k)),
+  bowner: d => chooser('Whose bed is this?', folk(G_()), 'bgive', { k: d.k }, ['bld', { k: d.k }]), bgive: d => act('bgive', { k: +d.k, u: +d.u }, () => buildingSheet(+d.k)),
+  oadd: d => act('oadd', { k: +d.k, r: d.r }), odel: with_('odel', 'k', 'o'), oup: with_('oup', 'k', 'o'), oedit: d => orderSheet(+d.k, +d.o),
+  omode: d => act('omode', { k: +d.b, o: +d.o, m: d.k }), onum: with_('onum', 'k', 'o', 'n'), omat: d => act('omat', { k: +d.b, o: +d.o, m: d.k || null }), opause: with_('opause', 'k', 'o'),
+  omaster: d => { const b = B_(d.k); if (!b) return; if (b.master) { act('omast', { k: b.id, u: 0 }); return; } const lab = recipesFor(b.type)[0].lab; chooser('Who may work here?', folk(G_()).filter(u => !u.child).sort((a, q) => skill(q, lab) - skill(a, lab)), 'omast', { k: d.k }, ['bld', { k: d.k }]); },
+  omast: d => act('omast', { k: +d.k, u: +d.u }, () => buildingSheet(+d.k)),
+  zcat: d => act('zcat', { z: +d.k, c: d.c }), zcats: d => act('zcats', { z: +d.k, v: +d.v }), zqual: d => act('zqual', { z: +d.z, q: +d.k }), zprio: d => act('zprio', { z: +d.k }),
+  zcrop: d => act('zcrop', { z: +d.z, s: +d.s, c: d.k || null }), zgod: d => act('zgod', d.k === '' ? { z: +d.z } : { z: +d.z, g: +d.k }),
+  zpen: d => act('zpen', { u: +d.k, z: +d.z }), zherd: d => act('zherd', { z: +d.k }), zward: d => act('zward', { u: +d.k, z: +d.z }), zdel: d => { hideSheet(); act('zdel', { z: +d.k }); },
   zgrow: d => { const z = Z_(d.k); if (!z) return; app.goto(z.tiles[0]); app.setTool({ k: 'zone', type: z.type, into: z.id, fixed: 1, pre: 'mixed' }); V.zone = z.id; },
-  zdel: d => { const z = Z_(d.k); hideSheet(); if (z) delZone(G_(), z); },
   zonelist: () => sheet('Your areas', () => G_().zones.map(zRow).join('') || '<p class="dim">You have marked no areas.</p>', { tall: 1, live: 1 }),
 });

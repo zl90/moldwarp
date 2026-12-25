@@ -6,6 +6,14 @@ const ENT = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 export const esc = s => String(s).replace(/[&<>"]/g, c => ENT[c]);
 export const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+// A page that draws itself again must wait while a finger is down, or the tap is lost.
+let pressed = false;
+if (typeof addEventListener === 'function') {
+  addEventListener('pointerdown', () => { pressed = true; }, true);
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { setTimeout(() => { pressed = false; }, 40); }, true);
+}
+export const pressing = () => pressed;
+
 const actions = new Map();
 export const on = table => { for (const [k, fn] of Object.entries(table)) actions.set(k, fn); };
 export function fire(el, name = el.dataset.a) {
@@ -53,7 +61,7 @@ export function sheet(title, draw, o = {}) {
 }
 export const redraw = () => { if (cur) cur.draw(); };
 export function tickSheet() {
-  if (!cur || !cur.live) return;
+  if (!cur || !cur.live || pressed) return;
   const f = document.activeElement;
   if (f && f.closest && f.closest('#sheet input, #sheet select')) return;
   cur.draw();
@@ -79,12 +87,14 @@ export function pullToClose(el) {
 const SIGN = ['leaf', 'star', 'bell'];
 let toastTap = null;
 export const setToastTap = fn => { toastTap = fn; };
-export function toast(t, lvl = 0, i = -1) {
+export function toast(t, lvl = 0, i = -1, tap = null) {
   const e = document.createElement('div');
   e.className = `toast l${lvl}`;
   e.innerHTML = `${ic(SIGN[lvl] || 'leaf')}<span>${esc(t)}</span>`;
-  if (i >= 0) e.classList.add('go');
-  if (i >= 0) e.onclick = () => { if (toastTap) toastTap(i); e.remove(); };
+  if (i >= 0 || tap) {
+    e.classList.add('go');
+    e.onclick = () => { if (tap) tap(); else if (toastTap) toastTap(i); e.remove(); };
+  }
   const b = $('#toasts');
   b.append(e);
   while (b.children.length > 4) b.firstChild.remove();

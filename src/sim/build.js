@@ -276,7 +276,7 @@ export function roomValue(G, i) {
   }
   if (big || G.flag[i] & F.OUTSIDE) v = Math.min(v, 60) * .3;
   v = Math.round(v);
-  G.roomCache.set(i, { t: G.tick, v });
+  if (!G.looking) G.roomCache.set(i, { t: G.tick, v });
   return v;
 }
 function wallValue(G, j) {

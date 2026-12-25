@@ -1,0 +1,344 @@
+// The war for the world map: marches, meetings, sieges, towns that change hands, and the warlords’ own plans.
+// Every function takes the core `C`, which holds the realm (C.R), its world (C.w) and the running battlefields.
+import { DAY, WILD_SIDE, addHost, dropHost, hostsAt, hostile, siteOn, seatOf, isFoe, garrison, countOf, menOfHost, tell, landOf, landLimit, livingLords, lordsOf, playersOf, riseLords, chief, rest, nid, chance, ri, pick, townsOf } from './state.js';
+import { hordeMen } from './men.js';
+import { route, crossing, apart, heading, around, lengthOf, validSquare } from './map.js';
+import { siteInfo } from '../world/site.js';
+
+export const CLAIM = 15; // beats that a host must stand on a square to claim it
+const nameOf = (R, id) => (R.sides[id] ? R.sides[id].n : 'Somebody');
+export const fightAt = (R, sq) => R.fights.find(f => f.at === sq);
+export const siegeOf = (R, side) => R.sieges.find(s => s.side === side);
+export const busy = h => h.k === 'field' || h.k === 'inside';
+
+// ---- marching ----
+export function march(C, h, to, goal = null) {
+  if (busy(h) || !validSquare(C.w, to)) return false;
+  const p = route(C.w, h.at, to);
+  lift(C, h);
+  h.goal = goal; h.since = C.R.t;
+  if (!p.length) { h.path = []; h.k = 'camp'; reached(C, h); return true; }
+  h.k = 'march'; h.path = p; h.due = C.R.t + crossing(C.w, h.at, p[0]);
+  return true;
+}
+export function halt(C, h) { if (h.k === 'march') { h.k = 'camp'; h.path = []; h.goal = null; h.since = C.R.t; } }
+export const goHome = (C, h) => { const s = C.R.sides[h.side]; return s && s.seat !== null && s.seat !== undefined ? march(C, h, s.seat, { k: 'home', to: s.seat }) : false; };
+function lift(C, h) { // a host that marches off leaves its siege
+  const s = C.R.sieges.find(q => q.hosts.includes(h.id));
+  if (!s) return;
+  s.hosts = s.hosts.filter(id => id !== h.id);
+  if (!s.hosts.length) endSiege(C, s, 'The siege was lifted.');
+}
+function move(C, h) {
+  const R = C.R, to = h.path.shift();
+  h.from = h.at; h.at = to; h.since = R.t;
+  if (h.path.length) h.due = R.t + crossing(C.w, to, h.path[0]); else h.k = 'camp';
+  if (meetFoes(C, h)) return;
+  C.shutLook(to, 'More fighters came to the camp.'); // whoever looks at the camp again sees the newcomers too
+  if (!h.path.length) reached(C, h);
+}
+// Two hostile hosts on one square fight for it.
+function meetFoes(C, h) {
+  const R = C.R, f = fightAt(R, h.at);
+  if (f) { f.hosts.push(h.id); if (!f.sides.includes(h.side)) f.sides.push(h.side); h.k = 'field'; h.path = []; C.enter(f, h); return true; }
+  const foes = hostsAt(R, h.at).filter(q => q !== h && !busy(q) && hostile(R, q.side, h.side) && q.k !== 'home');
+  if (!foes.length) return false;
+  startFight(C, h.at, [h, ...hostsAt(R, h.at).filter(q => q !== h && !busy(q) && q.k !== 'home' && (foes.includes(q) || !hostile(R, q.side, h.side)))]);
+  return true;
+}
+export function startFight(C, at, hosts) {
+  const R = C.R, f = { id: nid(R), at, hosts: hosts.map(h => h.id), sides: [...new Set(hosts.map(h => h.side))], t: R.t, look: 0 };
+  R.fights.push(f);
+  for (const h of hosts) { lift(C, h); h.k = 'field'; h.path = []; }
+  C.openField(f, hosts);
+  const a = nameOf(R, hosts[0].side), b = hosts.find(h => hostile(R, h.side, hosts[0].side));
+  if (b) for (const s of new Set(hosts.map(h => h.side))) if (R.sides[s].kind === 'player') C.warn(s, `Battle! ${a} meets ${nameOf(R, b.side)} ${placeOf(C, at)}.`, { fight: f.id, at });
+  return f;
+}
+export function placeOf(C, sq) {
+  const s = siteOn(C.R, C.w, sq), b = seatOf(C.R, sq);
+  if (b) return `at ${b.n}`;
+  return s ? `at ${s.n}` : `in ${C.w.regions[C.w.region[sq]].n}`;
+}
+// ---- the end of a march ----
+function reached(C, h) {
+  const R = C.R, g = h.goal || { k: 'go' }, own = R.sides[h.side];
+  h.k = 'camp'; h.path = []; h.since = R.t;
+  if (g.k === 'home' && own.seat === h.at) { h.k = 'home'; h.goal = null; C.home(h); return; }
+  const town = siteOn(R, C.w, h.at), burrow = seatOf(R, h.at);
+  if (town && R.sites[town.id].side !== h.side && R.sites[town.id].pop > 0 && own.kind === 'player') { if (g.k === 'storm') storm(C, h, town); return; }
+  if (burrow && burrow.id !== h.side) { if (own.kind === 'player') { if (g.k === 'siege') besiege(C, h, burrow); } else fallUpon(C, h, burrow); return; }
+  if (own.kind !== 'player') npcAt(C, h);
+}
+export const canStorm = (C, side, town) => { const o = C.R.sites[town.id], s = o && o.side ? C.R.sides[o.side] : null; if (!o || !(o.pop > 0)) return false; if (s) return hostile(C.R, side, s.id) && !(s.kind === 'player' && truceBetween(C.R, side, s.id)); return isFoe(C.w, town); };
+function storm(C, h, town) {
+  const R = C.R;
+  if (!canStorm(C, h.side, town)) { C.note(h.side, `${town.n} is at peace with us.`); return; }
+  const own = R.sides[R.sites[town.id].side];
+  if (own && own.kind === 'player') { takeTown(C, h.side, town); return; }
+  const g = garrison(R, C.w, town);
+  startFight(C, h.at, [h, g]).site = town.id;
+}
+function takeTown(C, side, town) {
+  const R = C.R, o = R.sites[town.id], was = R.sides[o.side];
+  o.side = side; o.pop = Math.max(12, Math.round(o.pop * .6)); o.held = R.t;
+  R.land[town.at] = side;
+  for (const sq of around(C.w, town.at)) if (!R.land[sq] || (was && R.land[sq] === was.id)) if (!seatOf(R, sq)) R.land[sq] = side;
+  tell(R, `${nameOf(R, side)} took ${town.n}${was ? ` from ${was.n}` : ''}.`, 2);
+  if (was && was.kind === 'lord') { was.site = null; was.seat = null; if (!was.dead) flee(C, was); }
+}
+function flee(C, lord) { // a warlord without a seat looks for another town of their kind
+  const R = C.R, l = C.w.sites.filter(s => R.sites[s.id] && R.sites[s.id].pop > 0 && !R.sites[s.id].side && isFoe(C.w, s));
+  if (!l.length) { lordDies(C, lord, 0, 'was hunted out of their last hole'); return; }
+  const s = pick(R.rng, l);
+  lord.site = s.id; lord.seat = s.at; R.sites[s.id].side = lord.id; R.land[s.at] = lord.id; lord.wounds = 1; lord.next = R.t + DAY * 10;
+  tell(R, `${lord.n} has fled to ${s.n}, and gathers a new horde there.`, 1);
+}
+export function lordDies(C, lord, by, how) {
+  const R = C.R;
+  if (lord.dead) return;
+  lord.dead = R.t || 1;
+  const p = R.sides[by];
+  if (p) p.lords = (p.lords || 0) + 1;
+  tell(R, `${lord.n}, who led ${lord.lord.horde}, ${how}.`, 3);
+  for (const k in R.land) if (R.land[k] === lord.id && Number(k) !== lord.seat) delete R.land[k];
+  for (const h of R.hosts.filter(q => q.side === lord.id && !busy(q))) if (h.k !== 'guard') dropHost(R, h);
+  for (const s of playersOf(R)) C.sys(s.id, '_cheer', { txt: `${lord.n} is dead! ${lord.lord.horde[0].toUpperCase()}${lord.lord.horde.slice(1)} breaks apart, and the whole country breathes again.`, v: by === s.id ? 24 : 12, days: 14 });
+  if (lord.site !== null && R.sites[lord.site]) R.sites[lord.site].side = 0;
+  if (!livingLords(R).length) { R.age.over = R.t; tell(R, `The last warlord has fallen. The ${ordinal(R.age.n)} age of the war is over, and ${leader(R)} stands first among the free burrows.`, 3); }
+}
+const ordinal = n => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n - 1] || `${n}th`;
+const leader = R => { const l = playersOf(R).sort((a, b) => (b.score || 0) - (a.score || 0)); return l.length ? l[0].n : 'nobody'; };
+
+// ---- burrows under attack ----
+export const truceBetween = (R, a, b) => { const p = R.sides[a], q = R.sides[b]; return ((p.truce && p.truce[b]) || 0) > R.t || ((q.truce && q.truce[a]) || 0) > R.t; };
+export function shielded(R, s) { return (s.day || 0) < R.rules.shieldDays || (s.folk || 0) < R.rules.shieldFolk; }
+export function whyNoSiege(C, side, target) {
+  const R = C.R, me = R.sides[side];
+  if (!R.rules.pvp) return 'The free burrows of this realm do not fight each other.';
+  if (!hostile(R, side, target.id)) return 'You have a pact with this burrow.';
+  if (shielded(R, target)) return 'This burrow is young. Nobody may attack it yet.';
+  if (shielded(R, me)) return 'Your own burrow is still young, and under protection. You may not attack another burrow yet.';
+  return truceBetween(R, side, target.id) ? 'There is a truce between you.' : '';
+}
+function besiege(C, h, target) {
+  const R = C.R, why = whyNoSiege(C, h.side, target);
+  if (why) { C.note(h.side, why); return; }
+  const old = siegeOf(R, target.id);
+  if (old) {
+    if (hostile(R, old.by, h.side)) return;
+    old.hosts.push(h.id); h.k = 'siege';
+    if (old.k === 'fight') sendIn(C, old, h);
+    return;
+  }
+  const awake = !!C.burrow(target.id), s = { id: nid(R), side: target.id, by: h.side, at: h.at, hosts: [h.id], k: 'camp', t: R.t, due: R.t + (awake ? R.rules.warn : R.rules.window), awake };
+  R.sieges.push(s); h.k = 'siege';
+  tell(R, `${nameOf(R, h.side)} laid siege to ${target.n}.`, 2);
+  C.warn(target.id, `${nameOf(R, h.side)} stands before our gates with ${countOf(h)} fighters!`, { at: h.at });
+  if (awake) C.sys(target.id, '_warn', { txt: `${nameOf(R, h.side)} stands before our gates with ${countOf(h)} fighters! The assault will begin in about a minute.` });
+}
+function sendIn(C, s, h) {
+  h.k = 'inside';
+  const [dx, dy] = heading(C.w, h.from, h.at);
+  C.sys(s.side, '_sides', { sides: C.sidesFor([h.side]) });
+  C.sys(s.side, '_assault', { host: h.id, side: h.side, dx: -dx, dy: -dy, bands: h.bands });
+}
+function siegeBeat(C, s) {
+  const R = C.R, target = R.sides[s.side], hosts = s.hosts.map(id => R.hosts.find(h => h.id === id)).filter(Boolean);
+  if (!hosts.length) { endSiege(C, s); return; }
+  if (s.k === 'camp') {
+    if (!s.awake && C.burrow(s.side)) { s.awake = true; s.due = Math.min(s.due, R.t + R.rules.grace); C.sys(s.side, '_warn', { txt: `${nameOf(R, s.by)} has camped before our gates. The assault will begin soon!` }); }
+    if (R.t < s.due) return;
+    if (!C.burrow(s.side)) { C.wake(s.side); return; }
+    s.k = 'fight'; s.t1 = R.t;
+    tell(R, `The assault on ${target.n} has begun.`, 1);
+    for (const h of hosts) sendIn(C, s, h);
+  }
+}
+export function endSiege(C, s, why) {
+  const R = C.R, k = R.sieges.indexOf(s);
+  if (k >= 0) R.sieges.splice(k, 1);
+  if (why && R.sides[s.side]) { tell(R, `${why} ${R.sides[s.side].n} is free.`, 1); C.sys(s.side, '_news', { txt: why, lvl: 1 }); }
+}
+export function siegeResult(C, side, d) {
+  const R = C.R, s = siegeOf(R, side), t = R.sides[side];
+  if (!s) return;
+  const by = R.sides[s.by], until = R.t + R.rules.truce;
+  t.truce = { ...(t.truce || {}), [s.by]: until };
+  if (d.k === 'yield') {
+    by.won = (by.won || 0) + 1; t.lost = (t.lost || 0) + 1;
+    t.tribute = { to: s.by, until: R.t + DAY * 28 };
+    tell(R, `${t.n} gave in to ${by.n}.`, 3);
+    C.warn(s.by, `${t.n} gave in to us! Our fighters carry off a share of the goods.`, { at: s.at, end: 1 });
+    const h = R.hosts.find(q => s.hosts.includes(q.id));
+    if (h && d.goods.length) h.loot = [...(h.loot || []), ...d.goods];
+  } else { t.won = (t.won || 0) + 1; by.lost = (by.lost || 0) + 1; tell(R, `${t.n} threw back the assault of ${by.n}.`, 3); C.warn(s.by, `Our assault on ${t.n} failed.`, { at: s.at, end: 1 }); }
+  s.k = 'done';
+}
+// The hordes of the realm do not wait. They fall upon a burrow whose folk are awake, and pass by one that sleeps.
+function fallUpon(C, h, target) {
+  const R = C.R, room = C.burrow(target.id);
+  if (!room) { h.k = 'camp'; h.goal = null; h.due = 0; turnBack(C, h); return; }
+  if (room.G.raid || room.G.assault) { h.k = 'camp'; h.goal = { k: 'raid', to: h.at }; h.wait = R.t + 20; return; }
+  const [dx, dy] = heading(C.w, h.from, h.at), lord = menOfHost(h).find(m => m.lord), own = R.sides[h.side];
+  h.k = 'inside';
+  C.sys(target.id, '_sides', { sides: C.sidesFor([h.side]) });
+  C.sys(target.id, '_horde', { host: h.id, side: h.side, dx: -dx, dy: -dy, men: menOfHost(h), lord: !!lord, title: lord ? `${own.n}, leader of ${own.lord.horde},` : `A band from ${h.home || 'the wild'}` });
+  tell(R, `${lord ? own.n : `Raiders${h.home ? ` from ${h.home}` : ''}`} fell upon ${target.n}.`, 1);
+}
+function turnBack(C, h) {
+  const own = C.R.sides[h.side], to = h.den ?? (own ? own.seat : null);
+  if (to === null || to === undefined || h.at === to) { dropHost(C.R, h); return; }
+  march(C, h, to, { k: 'den', to });
+}
+function npcAt(C, h) {
+  const R = C.R, g = h.goal;
+  if (g && g.k === 'den') { dropHost(R, h); return; }
+  if (g && g.k === 'land') { // they stay long enough to make the square their own
+    h.wait = R.t + CLAIM + 5;
+    return;
+  }
+  turnBack(C, h);
+}
+// ---- after a battle ----
+export function fightOver(C, f, team, loot) {
+  const R = C.R, hosts = f.hosts.map(id => R.hosts.find(h => h.id === id)).filter(Boolean), alive = hosts.filter(h => countOf(h) > 0);
+  R.fights = R.fights.filter(q => q !== f);
+  for (const h of hosts) if (!countOf(h)) { dropHost(R, h); C.lost(h); }
+  const winners = alive.filter(h => R.sides[h.side].team === team), losers = alive.filter(h => !winners.includes(h));
+  for (const h of alive) { h.k = 'camp'; h.path = []; h.since = R.t; }
+  if (!f.fight) { for (const h of alive) if (h.goal && h.goal.k === 'go') h.goal = null; return; }
+  const sides = f.sides, won = sides.filter(s => R.sides[s].team === team), beat = sides.filter(s => R.sides[s].team !== team);
+  if (team) {
+    tell(R, `${won.map(s => nameOf(R, s)).join(' and ')} beat ${beat.map(s => nameOf(R, s)).join(' and ')} ${placeOf(C, f.at)}.`, 2);
+    for (const s of won) R.sides[s].won = (R.sides[s].won || 0) + 1;
+    for (const s of beat) R.sides[s].lost = (R.sides[s].lost || 0) + 1;
+  } else tell(R, `Neither side won the battle ${placeOf(C, f.at)}.`, 1);
+  const first = winners.find(h => R.sides[h.side].kind === 'player');
+  if (first && loot.length) first.loot = [...(first.loot || []), ...loot].slice(0, 80);
+  const guard = f.site !== undefined, town = guard ? C.w.sites[f.site] : null;
+  if (guard && first) {
+    takeTown(C, first.side, town);
+    first.loot = [...(first.loot || []), ...spoils(R, R.sites[town.id].pop)];
+    for (const h of losers) if (h.site === town.id) dropHost(R, h);
+  } else if (guard) { const g = hosts.find(h => h.site === town.id); R.sites[town.id].pop = Math.max(10, R.sites[town.id].pop - 4); if (g) dropHost(R, g); }
+  for (const h of losers) if (R.hosts.includes(h)) retreatFrom(C, h, f.at);
+  for (const h of winners) if (R.hosts.includes(h)) { if (R.sides[h.side].kind !== 'player') { if (h.goal && h.goal.to !== undefined) march(C, h, h.goal.to, h.goal); else turnBack(C, h); } else if (h.goal && h.goal.k !== 'storm') march(C, h, h.goal.to ?? h.at, h.goal); else h.goal = null; }
+}
+// Beaten hosts, and those that broke off, fall back a square.
+export function retreatFrom(C, h, at) {
+  const R = C.R, own = R.sides[h.side];
+  if (own.kind !== 'player') { turnBack(C, h); return; }
+  const back = around(C.w, at).filter(sq => !hostsAt(R, sq).some(q => hostile(R, q.side, h.side)) && !fightAt(R, sq)).sort((a, b) => apart(C.w, a, own.seat ?? at) - apart(C.w, b, own.seat ?? at) || a - b)[0];
+  if (back === undefined) return;
+  h.from = at; h.at = back; h.k = 'camp'; h.goal = null; h.since = R.t;
+}
+function spoils(R, pop) {
+  const l = [];
+  for (let k = 0, n = 3 + Math.min(12, Math.round(pop / 12)); k < n; k++) l.push(pick(R.rng, SPOILS)(R));
+  return l;
+}
+const SPOILS = [R => ['bar', pick(R.rng, ['iron', 'copper', 'silver', 'bronze']), 1], () => ['cloth', 'linen', 1], () => ['hide', 'hide', 1], () => ['trinket', 'gold', 1], () => ['gem', 'garnet', 1], () => ['drink', 'gloomcap', 8, { drink: 'raiders’ grog' }], () => ['meal', 'nothing', 6, { dish: 'cold stew' }]];
+
+// ---- the beat ----
+export function beat(C) {
+  const R = C.R;
+  R.t++;
+  for (const h of [...R.hosts]) {
+    if (!R.hosts.includes(h)) continue;
+    if (h.k === 'march' && R.t >= h.due) move(C, h);
+    else if (h.k === 'camp') camp(C, h);
+  }
+  for (const s of [...R.sieges]) siegeBeat(C, s);
+  if (R.t % 60 === 0) rest(R);
+  if (R.t % 10 === 0) count(C);
+  if (R.t % DAY === 0) dayOf(C);
+  if (R.t % (DAY * 7) === 0) levy(C);
+  if (R.age.over && R.t - R.age.over > DAY * 10) { R.age = { n: R.age.n + 1, t0: R.t, over: 0 }; for (const s of lordsOf(R)) if (s.dead) delete R.sides[s.id]; riseLords(R, C.w); tell(R, `A new age of war begins. ${livingLords(R).map(s => s.n).join(', ')} gather their hordes.`, 3); }
+}
+function camp(C, h) {
+  const R = C.R, own = R.sides[h.side];
+  if (h.wait && R.t >= h.wait) { h.wait = 0; if (h.goal && h.goal.k === 'raid') { const b = seatOf(R, h.at); if (b) fallUpon(C, h, b); return; } if (own.kind !== 'player') { claim(C, h); turnBack(C, h); return; } }
+  if (R.t - h.since === CLAIM && own.kind === 'player') claim(C, h);
+}
+function claim(C, h) {
+  const R = C.R, own = R.sides[h.side], sq = h.at, was = R.sides[R.land[sq]];
+  if (R.land[sq] === h.side || seatOf(R, sq) || (siteOn(R, C.w, sq) && R.sites[siteOn(R, C.w, sq).id].side !== h.side)) return;
+  if (was && (!hostile(R, was.id, h.side) || (was.kind === 'player' && own.kind === 'player' && (truceBetween(R, was.id, h.side) || shielded(R, was))))) return;
+  if (own.kind === 'player' && landOf(R, h.side) >= landLimit(own)) { C.note(h.side, `We hold as much land as our folk can watch over. A larger burrow can hold more than ${landLimit(own)} squares.`); return; }
+  R.land[sq] = h.side;
+  if (was) { tell(R, `${own.n} took land from ${was.n} ${placeOf(C, sq)}.`, 0); if (was.kind === 'player') C.note(was.id, `${own.n} has taken a square of our land ${placeOf(C, sq)}.`); }
+}
+function count(C) {
+  const R = C.R;
+  for (const s of playersOf(R)) { const r = C.burrow(s.id); if (r) C.census(s, r); s.score = C.score(s); }
+}
+function dayOf(C) {
+  const R = C.R;
+  for (const id in R.sites) { const o = R.sites[id], w = C.w.sites[id]; if (o.pop > 0 && o.pop < w.pop && R.t % (DAY * 3) === 0) o.pop++; }
+  for (const lord of livingLords(R)) if (R.t >= lord.next) lordActs(C, lord);
+}
+// ---- goods from the land ----
+const YIELD = { forest: ['log', 'oak'], birch: ['log', 'birch'], pine: ['log', 'pine'], fernwood: ['log', 'ferntree'], mangrove: ['log', 'willow'], marsh: ['hide', 'hide'], moor: ['charcoal', 'nothing'], grass: ['crop', 'barrowcorn'], savanna: ['hide', 'hide'], dunes: ['block', 'red clay'], desert: ['gem', 'amber'], tundra: ['hide', 'hide'], glacier: ['gem', 'moonstone'], mountain: ['bar', 'iron'], lake: ['fish', 'brook trout'], sea: ['fish', 'brook trout'] };
+function levy(C) {
+  const R = C.R;
+  for (const s of playersOf(R)) {
+    if (!C.burrow(s.id)) continue;
+    const by = {};
+    for (const k in R.land) if (R.land[k] === s.id) { const b = C.w.biome[k]; by[b] = (by[b] || 0) + 1; }
+    const list = [];
+    for (const b in by) { const [t, m] = YIELD[b] || YIELD.grass, food = t === 'crop' || t === 'fish', n = Math.min(8, Math.ceil(by[b] / 2)); if (food) list.push([t, m, n * 3]); else for (let q = 0; q < n; q++) list.push([t, m, 1]); }
+    for (const id of townsOf(R, s.id)) list.push(pick(R.rng, SPOILS)(R), pick(R.rng, SPOILS)(R), pick(R.rng, SPOILS)(R), ...(C.w.sites[id].pop > 80 ? [pick(R.rng, SPOILS)(R)] : []));
+    if (list.length) C.goods(s.id, list, 'Our lands sent their share');
+  }
+}
+// ---- raids on the burrows that are awake ----
+// The same odds as in a burrow that plays alone, but the raiders march over the map, and all can see them come.
+export function burrowDay(C, s, G, d) {
+  const R = C.R, day = d % 7, season = Math.floor(d / 7) % 4, y = Math.floor(d / 28), n = s.folk;
+  if (day !== 3 || !(n >= 12 || s.wealth > 7000) || G.raid || G.assault || G.peace || d - (s.raided || 0) < 13) return;
+  if (!chance(R, y === 0 ? [0, .15, .4, .1][season] : .22 + (G.site.risk || 1) * .11)) return;
+  const most = Math.max(2, Math.ceil(n * (.12 + y * .06))), size = Math.min(34, most, Math.round((y ? 2 + y * 2 : 1) + s.wealth / 9000 + (G.site.risk || 1) + R.t % 3 * .5));
+  sendRaid(C, s, size, y);
+  s.raided = d;
+}
+export function sendRaid(C, s, n, y) {
+  const R = C.R, w = C.w, towns = w.sites.filter(q => R.sites[q.id] && R.sites[q.id].pop > 0 && isFoe(w, q) && !(R.sides[R.sites[q.id].side] || { kind: '' }).lord && (R.sides[R.sites[q.id].side] || { kind: '' }).kind !== 'player').sort((a, b) => apart(w, a.at, s.seat) - apart(w, b.at, s.seat)), t = towns[0];
+  const men = hordeMen(R.rng, () => nid(R), Math.max(1, n), t ? w.civs[t.civ].p : 'weasel', Math.min(6, y));
+  let at = t ? t.at : s.seat;
+  if (!t || apart(w, at, s.seat) > 9) { const p = route(w, s.seat, at), k = Math.min(p.length - 1, 7); at = k >= 0 ? p[k] : around(w, s.seat)[ri(R.rng, 0, 3)]; }
+  const h = addHost(R, WILD_SIDE, at, t ? `Raiders from ${t.n}` : 'Raiders', [{ n: 'Raiders', men }], { home: t ? t.n : '', den: t ? t.at : at });
+  march(C, h, s.seat, { k: 'raid', to: s.seat });
+  C.sys(s.id, '_warn', { txt: `Raiders${t ? ` from ${t.n}` : ''} are on the march, ${n} strong. They will be here in about ${Math.max(1, Math.round(lengthOf(w, h.at, h.path) / DAY))} days.` });
+  return h;
+}
+// ---- the plans of a warlord ----
+function lordActs(C, lord) {
+  const R = C.R, w = C.w;
+  lord.next = R.t + DAY * ri(R.rng, 8, 15);
+  if (lord.seat === null || R.hosts.some(h => h.side === lord.id && h.k !== 'guard')) return;
+  const awake = playersOf(R).filter(s => C.burrow(s.id) && apart(w, s.seat, lord.seat) < 30), able = awake.filter(s => (s.folk >= 12 || s.wealth > 8000) && s.day >= 18 && !C.burrow(s.id).G.raid);
+  const land = Object.keys(R.land).map(Number).filter(sq => { const o = R.sides[R.land[sq]]; return o && o.kind === 'player' && !seatOf(R, sq) && !siteOn(R, w, sq) && C.burrow(o.id) && apart(w, sq, lord.seat) < 26; }).sort((a, b) => apart(w, a, lord.seat) - apart(w, b, lord.seat));
+  const target = able.length ? able.sort((a, b) => (b.score || 0) / 10 - apart(w, b.seat, lord.seat) - (a.score || 0) / 10 + apart(w, a.seat, lord.seat))[0] : null;
+  if (target && (chance(R, .6) || !land.length)) { lordMarch(C, lord, target); return; }
+  if (land.length) {
+    const sq = land[0], o = R.sides[R.land[sq]], y = Math.floor((o.day || 0) / 28), n = Math.max(3, Math.min(16, Math.round(3 + (o.folk || 7) * .12 + lord.power)));
+    const h = addHost(R, lord.id, lord.seat, `A company of ${lord.lord.horde}`, [{ n: 'Company', men: hordeMen(R.rng, () => nid(R), n, kindOf(lord), Math.min(6, y), { sworn: lord.n }) }]);
+    march(C, h, sq, { k: 'land', to: sq });
+    C.note(o.id, `A company of ${lord.lord.horde} marches on our land ${placeOf(C, sq)}.`);
+    return;
+  }
+  lord.power = Math.min(8, lord.power + .5);
+}
+const kindOf = lord => ({ stoat: 'weasel', wildcat: 'rat' }[lord.lord.sp] || lord.lord.sp);
+export function lordMarch(C, lord, s) {
+  const R = C.R, y = Math.floor((s.day || 0) / 28), small = lord.lord.trait === 'brutal' ? .7 : 1, n = Math.min(32, Math.max(3, Math.round((s.folk * (.14 + y * .06) + lord.power) * small))), men = hordeMen(R.rng, () => nid(R), n, kindOf(lord), Math.min(6, y), { sworn: lord.n });
+  men.unshift(chief(R, lord, Math.min(6, y)));
+  const h = addHost(R, lord.id, lord.seat, lord.lord.horde, [{ n: 'Horde', men }], { home: lord.n });
+  march(C, h, s.seat, { k: 'raid', to: s.seat });
+  tell(R, `${lord.n} marches with ${n + 1} fighters.`, 1);
+  C.sys(s.id, '_warn', { txt: `War drums sound beyond the hills. ${lord.n} marches on us with ${n + 1} fighters of ${lord.lord.horde}.` });
+  C.warn(s.id, `${lord.n} marches on ${s.n}.`, { at: h.at });
+  return h;
+}
+export function riskAt(C, sq) { return siteInfo(C.w, sq % C.w.ww, Math.floor(sq / C.w.ww)).danger; }

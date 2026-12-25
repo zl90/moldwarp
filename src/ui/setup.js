@@ -34,6 +34,7 @@ export async function title() {
     btn('Create a new world', 'new', { cls: last ? 'full-w' : 'pri full-w' }),
     w ? btn(`Return to ${esc(w.name)}`, 'oldworld', { cls: 'full-w' }) : '',
     slots.length > 1 ? btn('Other saves', 'slots', { cls: 'full-w' }) : '',
+    btn('The shared war<small>One world map, with other players or on this device</small>', 'online', { cls: 'full-w' }),
     btn('Import a save', 'import'), btn('How to play', 'thelp'),
   ].join('');
 }
@@ -123,26 +124,28 @@ const intro = () => {
 };
 const an = n => `${/^[aeiou]/.test(n) ? 'an' : 'a'} ${n}`;
 const far = d => { if (d < 5) return 'very near'; if (d < 12) return 'near'; return d < 25 ? 'some way off' : 'far away'; };
-const near = o => (o ? `${rich(setup.world, `{c${o.civ}}`)}, ${far(o.d)}` : 'none left');
 const warmWord = t => { if (t < .25) return 'freezing'; if (t < .4) return 'cold'; return t < .65 ? 'mild' : 'hot'; };
 const soilWord = s => { if (s > 3) return 'deep'; return s > 2 ? 'good' : 'thin'; };
 const waterWord = s => { if (s.river === 2) return 'a great river'; if (s.river) return 'a river'; return s.brook ? 'a brook' : 'a small spring'; };
 const DANGER = { High: 'ill', Low: 'good', Moderate: '' };
 const says = l => l.filter(Boolean).map(([k, v, c]) => [k, cap(v), c]);
 function pickSite(x, y) {
-  const w = setup.world, s = setup.site = siteInfo(w, x, y), B = BIOMES[s.biome];
+  const w = setup.world, s = setup.site = siteInfo(w, x, y);
   setup.map.sel = s.i; setup.map.draw();
-  const extra = [s.volcano && 'fire-mountain', s.clay && 'clay', s.sand && 'sand', s.aquifer && 'wet stone', s.marble && 'marble', s.hills && 'hills'].filter(Boolean);
-  const trade = s.traders.filter(t => t.d < 40).sort((a, b) => a.d - b.d).slice(0, 3).map(near).join('; ');
   const go = s.ok ? btn('Settle here', 'pick', { cls: 'pri wide' }) : '<p class="dim">Moles cannot settle here. Try open land.</p>';
-  $('#below').innerHTML = `${go}<h3>${esc(cap(s.region))}</h3>${kv(says([
+  $('#below').innerHTML = `${go}<h3>${esc(cap(s.region))}</h3>${factsOf(w, s)}`;
+  $('#below').scrollTop = 0;
+}
+export function factsOf(w, s) { // what a settler would like to know about a square
+  const B = BIOMES[s.biome], near = o => (o ? `${rich(w, `{c${o.civ}}`)}, ${far(o.d)}` : 'none left'), extra = [s.volcano && 'fire-mountain', s.clay && 'clay', s.sand && 'sand', s.aquifer && 'wet stone', s.marble && 'marble', s.hills && 'hills'].filter(Boolean);
+  const trade = s.traders.filter(t => t.d < 40).sort((a, b) => a.d - b.d).slice(0, 3).map(near).join('; ');
+  return kv(says([
     ['Land', `${B.n}, ${warmWord(s.temp)}`], ['Mood', `${s.mood}`, s.align === 'blight' ? 'ill' : ''],
     s.taken !== undefined && ['Here stands', rich(w, `{s${s.taken}}`)],
     s.ok && ['Water', waterWord(s)], s.ok && ['Soil', soilWord(s.soil)], s.ok && s.rock && ['Rock', `${ROCKS[s.rock].n.toLowerCase()}, ${ROCKS[s.rock].d}`], s.mark !== null && ['Landmark', `${rich(w, `{l${s.mark}}`)}, ${an(MARK[w.marks[s.mark].k])}`], s.ok && ['Metals', s.metal.toLowerCase()], s.ok && ['Also', extra.join(', ') || 'nothing unusual'],
     s.ok && ['Danger', s.danger.toLowerCase(), DANGER[s.danger]], s.ok && ['Raiders', near(s.foe)], s.ok && ['Kin', near(s.home)], s.ok && ['Traders', trade || 'none in reach'],
     s.beast !== null && s.beastD < 15 && ['Beast', `${rich(w, `{b${s.beast}}`)}, ${far(s.beastD)}`, 'ill'], s.spire && ['Spire', `${rich(w, `{s${s.spire.id}}`)}, ${far(s.spire.d)}`, 'ill'],
-  ]))}`;
-  $('#below').scrollTop = 0;
+  ]));
 }
 function finder() {
   sheet('Find a site', () => `<p class="dim">Choose what the land must have. Matches glow on the map.</p><div class="chips">${WANTS.map(([k, n]) => btn(n, 'want', { k, cls: want[k] ? 'on' : '' })).join('')}</div><p>${setup.map.hits ? `${setup.map.hits.length} places match.` : ''}</p>${btn('Search', 'search', { cls: 'pri' })} ${btn('Clear', 'clearfind')}`, {});
@@ -158,5 +161,5 @@ on({
   want: d => { want[d.k] = !want[d.k]; finder(); },
   search: () => { setup.map.hits = findSites(setup.world, want); setup.map.draw(); finder(); if (setup.map.hits.length) hideSheet(); toast(`${setup.map.hits.length} places match.`); },
   clearfind: () => { for (const k in want) want[k] = false; setup.map.hits = null; setup.map.draw(); finder(); },
-  mapback: mapScreen,
+  mapback: () => { if (setup.app.link) setup.app.warMap(); else mapScreen(); },
 });

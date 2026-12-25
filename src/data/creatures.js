@@ -20,6 +20,7 @@ export const UNITS = {
   lesser: { n: 'horror', g: 'H', c: '#90c070', size: 260, body: 'folk', spd: 4, pw: 18, hostile: 1, boss: 1, verb: ['smashes', 'batters', 'rends'], hide: .7, breaker: 1 }, dread: { n: 'dread', g: 'D', c: '#ff5070', size: 700, body: 'beast', spd: 4, pw: 24, kind: 'cut', hostile: 1, boss: 1, verb: ['lashes', 'crushes', 'rends'], hide: 1.5, nopain: 1, breaker: 1 }, unlit: { n: 'unlit one', g: 'U', c: '#8040ff', size: 140, body: 'shade', spd: 3, pw: 19, kind: 'cut', hostile: 1, boss: 1, unlit: 1, verb: ['chills', 'rends', 'engulfs'], hide: 1.4, nopain: 1, noflesh: 1, fireproof: 1, breaker: 1 },
   // friends
   trader: { ...F0, n: 'trader', g: 'h', c: '#d8b080', spd: 4, friend: 1 }, guest: { ...F0, n: 'traveller', g: '@', c: '#90d8c8', spd: 3, friend: 1 }, ally: { ...F0, n: 'oath-friend', g: '@', c: '#8cf09c', spd: 3, friend: 1 },
+  host: { ...F0, n: 'soldier', g: '@', c: '#8cc8ff', kind: 'cut', verb: ['claws', 'scratches', 'headbutts'], friend: 1 },
 };
 // Species that may live in the settlement, with their looks for the tile set.
 export const FOLK = {

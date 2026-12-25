@@ -1,7 +1,7 @@
 // Opens every screen it can reach at many screen sizes, and looks for layout faults: controls off the screen,
 // covered or too small, text that is cut off or spills out, sideways scrolling, overlaps, and broken words.
 // Needs `npm start` in another terminal and Chrome on the machine.
-//   node scripts/ui-audit.cjs [address] [folder for screenshots] [name of one size]
+//   node scripts/ui-audit.cjs [address] [folder for screenshots] [name of one size, or all] [war, for only the shared war]
 const { chromium } = require('playwright');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
@@ -9,7 +9,7 @@ const { tmpdir } = require('node:os');
 
 const URL_ = process.argv[2] || 'http://localhost:8080/';
 const OUT = process.argv[3] || join(tmpdir(), 'moldwarp-audit');
-const ONLY = process.argv[4];
+const ONLY = process.argv[4] === 'all' ? '' : process.argv[4], WAR = process.argv[5] === 'war';
 const SIZES = {
   tiny: [320, 568], small: [360, 640], phone: [412, 839], tall: [360, 800], wide: [740, 360], wider: [915, 412], tablet: [768, 1024], desk: [1366, 768], big: [412, 839, 1.3], dark: [412, 839, 0, 'alder'],
 };
@@ -80,6 +80,53 @@ function look() {
   return bad;
 }
 
+// The shared war: the door, the war map with every panel, a battle, and a siege, on one realm inside the page.
+async function warScreens({ p, tap, check }) {
+  const until = (fn, ms = 60000) => p.waitForFunction(fn, null, { timeout: ms, polling: 60 }), run = fn => p.evaluate(fn);
+  await run(() => moldwarp.leaveGame()); await p.reload(); await p.waitForSelector('[data-a=online]');
+  await tap('[data-a=online]'); await p.waitForSelector('#saddr'); await check('war door');
+  await tap('[data-a=r_new]'); await p.waitForTimeout(60); await check('war realm grows');
+  await until(() => document.querySelector('.warscr'), 120000); await check('war map, no burrow');
+  await tap('[data-a=r_spot]'); await check('war place'); await tap('[data-a=r_settle]'); await check('war prepare'); await tap('[data-a=embark]');
+  await until(() => document.querySelector('#sheet [data-a=begin]')); await check('war founded'); await tap('#sheet [data-a=begin]'); await check('war home');
+  await run(async () => {
+    const { arm } = await import('./test/realm-kit.js'), L = moldwarp.link;
+    (await import('./src/ui/state.js')).V.autoPause = false;
+    arm(L.wire.core, L.side, 20); L.wire.send({ k: 'sync' });
+  });
+  await until(() => moldwarp.G.squads.length === 4);
+  await tap('#nav [data-a=wmap]'); await tap('[data-a=r_all]').catch(() => {}); await check('war overview');
+  for (const k of ['biome', 'civ', 'el', 'rock']) { await tap(`[data-a=r_layer][data-k=${k}]`); await check(`war layer ${k}`); }
+  await tap('[data-a=r_layer][data-k=war]');
+  await tap('[data-a=r_help]'); await check('war guide'); await tap('#sheet [data-a=close]');
+  await tap('[data-a=r_raise]'); await until(() => document.querySelector('[data-a=r_tick]')); await run(() => [...document.querySelectorAll('[data-a=r_tick]')].slice(0, 2).map(e => e.dataset.k).forEach(k => document.querySelector(`[data-a=r_tick][data-k="${k}"]`).click())); await check('war raise');
+  await tap('[data-a=r_go]'); await until(() => moldwarp.link.all('h').some(h => h.side === moldwarp.link.side)); await check('war own square');
+  await tap('[data-a=r_name]'); await check('war rename'); await tap('#sheet [data-a=close]');
+  await run(() => { // neighbors, an offer and a siege that only this page believes in
+    const L = moldwarp.link, m = L.mine, w = L.world, at = m.seat - 4, s = { ...m, id: 99, n: 'Underbramblewickhollow', who: 'Somebody Longname', col: '#60c8f0', team: 'p99', seat: at, land: [at, at + 1, at - 1], truce: [m.id], young: 1, lord: undefined };
+    L.map.set('s99', s); L.map.set(`p99-${m.id}`, { from: 99, to: m.id, t: 0 }); L.realm.rules = { ...L.realm.rules, pvp: true }; moldwarp.solo = () => false;
+    L.map.set('h98', { ...L.all('h')[0], id: 98, side: 99, n: 'The Long Column of Underbramblewickhollow', at, k: 'march', path: [m.seat], due: L.now + 90, since: L.now, bands: [['Company', 12]], c: 12 }); L.map.set('g97', { id: 97, side: m.id, by: 99, at: m.seat, k: 'camp', due: L.now + 9999, hosts: [98] });
+    L.map.set('chat', [{ id: 5, who: s.n, col: s.col, txt: 'A very long sentence, spoken slowly, about the weather in the hills and averyveryverylongwordthatnobodycouldeverbreakinhalfwithoutsomehelp' }]); L.map.set('news', [...(L.map.get('news') || []), { t: 5000, txt: 'Underbramblewickhollow threw back the assault of Great Underbramblewickhollow.', lvl: 3 }]);
+    window.at99 = at; return w.ww;
+  });
+  await run(() => { document.querySelector('[data-a=r_all]')?.click(); }); await check('war overview, under siege');
+  await tap('[data-a=r_news]'); await check('war news'); await tap('[data-a=r_tab][data-k=rank]'); await check('war ranks'); await tap('[data-a=r_tab][data-k=chat]'); await check('war chat');
+  await tap('[data-a=r_tab][data-k=rank]'); await tap('[data-a=r_see][data-k="' + await run(() => String(window.at99)) + '"]'); await check('war rival');
+  await run(async () => { const O = await import('./src/ui/dom.js'), B = moldwarp.link; O.fire({ dataset: { k: B.all('s').find(s => s.kind === 'lord').seat } }, 'r_sq'); }); await check('war lord');
+  const goal = '#below [data-a=r_send][data-g=storm]';
+  await tap(goal); await p.waitForTimeout(400); await check('war marching');
+  await run(() => { moldwarp.solo = () => true; moldwarp.link.map.delete('g97'); moldwarp.pace(8); }); await until(() => moldwarp.link.all('f').length, 240000);
+  await run(() => { moldwarp.link.map.delete('h98'); moldwarp.link.map.delete('s99'); moldwarp.pace(1); }); await check('war battle on the map');
+  await run(() => moldwarp.goTo({ at: moldwarp.link.all('f')[0].at })); await until(() => moldwarp.G && !document.querySelector('.warscr')); await p.waitForTimeout(400); await check('war battle');
+  await tap('[data-a=b_look]'); await check('war battle, looking'); await tap('[data-a=b_look]');
+  await run(() => { [...document.querySelectorAll('[data-a=b_band]')].pop().click(); }); await check('war battle, one band');
+  await tap('[data-a=b_do][data-k=fight]'); await run(() => moldwarp.pace(8)); await until(() => /After the battle/.test(document.querySelector('#sheet').innerText), 240000); await check('war aftermath');
+  await run(async () => { await moldwarp.goTo('home'); moldwarp.pace(1); const L = moldwarp.link; L.map.set('g97', { id: 97, side: L.side, by: L.side, at: 0, k: 'camp', due: L.now + 9999, hosts: [] }); (await import('./src/ui/hud.js')).tickHud(true); }); await p.waitForTimeout(700); await check('war siege bar');
+  await run(async () => { const O = await import('./src/ui/dom.js'); O.fire({ dataset: {} }, 'b_yield'); }); await check('war give in'); await tap('#sheet [data-a=close]');
+  await tap('#nav [data-a=more]'); await check('war more'); await tap('[data-a=r_leave]'); await check('war leave'); await tap('#sheet [data-a=title]');
+  await p.waitForSelector('[data-a=online]'); await tap('[data-a=online]'); await p.waitForSelector('[data-a=r_local]'); await check('war door with a realm'); await tap('[data-a=r_del]'); await check('war delete'); await tap('[data-a=r_dely]'); await p.waitForTimeout(200);
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'chrome' });
   let faults = 0;
@@ -99,13 +146,15 @@ function look() {
       faults += fresh.length;
     };
     p.on('pageerror', e => note([['error', '', e.stack.split('\n').slice(0, 4).join(' ')]]));
-    p.on('console', m => { if (m.type() === 'error') note([['console', '', m.text()]]); });
+    p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) note([['console', '', m.text()]]); });
     const check = async at => { where = at; await p.waitForTimeout(30); await note(await p.evaluate(look)); };
     const tap = s => p.evaluate(q => { const e = document.querySelector(q); if (!e) throw new Error(`no ${q}`); e.click(); }, s);
     if (bark) await p.addInitScript(b => localStorage.setItem('mw-view', JSON.stringify({ bark: b })), bark);
     await p.goto(URL_);
     await p.waitForSelector('[data-a=new]');
     if (zoom) await p.addStyleTag({ content: `html{-webkit-text-size-adjust:${zoom * 100}%}body{font-size:${16 * zoom}px!important}` });
+    const war = () => warScreens({ p, tap, check }).catch(async e => { await p.screenshot({ path: join(OUT, `${name}-stopped.png`) }); await note([['stopped', where, e.message.split('\n')[0]]]); });
+    if (WAR) { await war(); console.log(`${name}: walked through the war`); await ctx.close(); continue; }
     await check('title');
     await tap('[data-a=thelp]'); await check('help'); await tap('#sheet [data-a=close]');
     await tap('[data-a=new]'); await check('new world');
@@ -176,7 +225,9 @@ function look() {
     // the largest numbers and longest names the status bar must hold
     await p.evaluate(async () => { const D = await import('./src/ui/dom.js'), H = await import('./src/ui/hud.js'); D.hideSheet(); window.moldwarp.G.wealth = 1234567; window.moldwarp.G.name = 'Great Underbramblewickhollow'; H.tickHud(true); for (let k = 0; k < 4; k++) D.toast('A very long line of news that tells of a siege by three hundred rats, two trolls and a captain of dreadful fame', k % 3); });
     await check('full status bar');
-    console.log(`${name}: walked ${await p.evaluate(() => window.trod.size)} controls`);
+    const walked = await p.evaluate(() => window.trod.size);
+    await war();
+    console.log(`${name}: walked ${walked} controls, and through the war`);
     await ctx.close();
   }
   await browser.close();

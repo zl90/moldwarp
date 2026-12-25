@@ -43,21 +43,44 @@ export function steps(G, i, lvl) {
 export const oneStep = (G, i, lvl = 1) => { const b = steps(G, i, lvl); return Array.from(b.subarray(0, b[39])); };
 const q = new Int32Array(N);
 export function calcComp(G) {
-  const c = G.comp;
+  const c = G.comp, w = G.walk, t = G.tile;
+  let n = 0, links = 0;
   c.fill(0);
-  let id = 0;
-  for (let s = 0; s < N; s++) {
-    if (c[s] || G.walk[s] !== 1) continue;
-    id++;
-    let h = 0, e = 0;
-    q[e++] = s; c[s] = id;
-    while (h < e) {
-      const b = steps(G, q[h++], 1), n = b[39];
-      for (let k = 0; k < n; k++) if (!c[b[k]]) { c[b[k]] = id; q[e++] = b[k]; }
+  // Each unbroken row of walkable tiles gets a number. A diagonal step always has a straight way around it, so rows
+  // that touch by a side are all that matters on one level.
+  for (let i = w.indexOf(1); i >= 0; i = w.indexOf(1, i)) {
+    const end = i - i % W + W, back = i % L >= W;
+    n++;
+    root[n] = n; first[n] = i;
+    for (let was = 0; i < end && w[i] === 1; i++) {
+      c[i] = n;
+      if (t[i] === T.RAMP || t[i] === T.STAIR) q[links++] = i;
+      const o = back ? c[i - W] : 0;
+      if (o && o !== was) merge(n, o);
+      was = o;
     }
+  }
+  for (let h = 0; h < links; h++) { // ramps and stairs join the levels
+    const i = q[h], up = i + L;
+    if (up >= N) continue;
+    if (t[i] === T.STAIR) { if (t[up] === T.STAIR && w[up] === 1) merge(c[i], c[up]); continue; }
+    if (t[up] !== T.AIR || w[up]) continue;
+    const x = i % W, y = ((i / W) | 0) % H;
+    for (let k = 0; k < 8; k++) {
+      const a = x + DX[k], b = y + DY[k], j = up + DX[k] + DY[k] * W;
+      if (a >= 0 && b >= 0 && a < W && b < H && w[j] === 1 && t[j] !== T.AIR) merge(c[i], c[j]);
+    }
+  }
+  let id = 0;
+  for (let k = 1; k <= n; k++) { // the first row of each region is its root
+    const v = name[k] = root[k] === k ? ++id : name[find(k)];
+    for (let i = first[k], end = i - i % W + W; i < end && w[i] === 1; i++) c[i] = v;
   }
   G.compN = id; G.compDirty = false;
 }
+const root = new Int32Array(N + 1), name = new Int32Array(N + 1), first = new Int32Array(N + 1);
+function find(k) { while (root[k] !== k) { root[k] = root[root[k]]; k = root[k]; } return k; }
+function merge(a, b) { a = find(a); b = find(b); if (a < b) root[b] = a; else root[a] = b; }
 
 // ---- A* with a reusable heap ----
 const g = new Float32Array(N), from = new Int32Array(N), mark = new Uint32Array(N), closed = new Uint32Array(N), goal = new Uint32Array(N);

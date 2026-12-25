@@ -1,6 +1,6 @@
 // One creature: what they do, think, know, wear, and who they love.
-import { UNITS, ITEMS, RECIPES, BUILD, FACETS, NEEDS, DREAMS, LABOR_GROUPS, LABORS, SKILLS, FOLK, rankOf, levelOf, xpFor, itemName } from '../data.js';
-import { hostile } from '../sim/core.js';
+import { UNITS, ITEMS, RECIPES, BUILD, FACETS, NEEDS, DREAMS, LABOR_GROUPS, SKILLS, FOLK, rankOf, levelOf, xpFor, itemName } from '../data.js';
+import { foeOf } from '../render/frame.js';
 import { ageOf, speciesOf, tradeOf, first, an } from '../sim/units.js';
 import { health, downed, stamina } from '../sim/body.js';
 import { wounds } from './anatomy.js';
@@ -9,6 +9,7 @@ import { officesOf } from '../sim/life.js';
 import { squadOf, ORDERS } from '../sim/squads.js';
 import { esc, cap, btn, meter, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
 import { app, V, fmtDay } from './state.js';
+import { act, ours } from './act.js';
 import { pic, itemPic } from './icons.js';
 import { moodWord, needWord } from './hud.js';
 
@@ -41,14 +42,14 @@ export function doing(G, u) {
 const TABS = [['now', 'Now'], ['mind', 'Mind'], ['work', 'Labour'], ['skill', 'Skills'], ['body', 'Health'], ['gear', 'Gear'], ['kin', 'Kin'], ['log', 'Fights']];
 let tab = 'now';
 export function unitSheet(id, t) {
-  const G = app.G, u = find(id);
+  const u = find(id);
   if (!u) { toast('They are not here any more.'); return; }
   const isFolk = u.k === 'mole';
   if (t) tab = t;
   if (!isFolk && !['now', 'body', 'log', 'gear'].includes(tab)) tab = 'now';
   V.sel = u.id;
   const tabs = TABS.filter(([k]) => isFolk || ['now', 'body', 'log'].includes(k)).map(([k, n]) => btn(n, 'utab', { k, u: u.id, cls: k === tab ? 'on' : '' })).join('');
-  sheet(cap(u.name), () => (u.gone ? `<p>${esc(cap(u.name))} is gone.</p>` : BODY[tab](G, u)), { live: 1, tall: isFolk && tab !== 'now', tabs });
+  sheet(cap(u.name), () => { const q = find(id); return !q || q.gone ? `<p>${esc(cap(u.name))} is gone.</p>` : BODY[tab](app.G, q); }, { live: 1, tall: isFolk && tab !== 'now', tabs });
 }
 const bar = (n, v, c) => `<span>${n}</span>${meter(v, c)}`;
 const hue = v => { if (v > 60) return '#70c060'; return v > 30 ? '#e0b040' : '#e05040'; };
@@ -98,13 +99,14 @@ const un = m => VERB[m] || m;
 const word = (v, a, b) => { if (v < .36) return a; return v > .64 ? b : ''; };
 export const list = a => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
 function other(G, u) {
-  const d = UNITS[u.k], foe = hostile(u), caged = G.held.includes(u), st = [];
-  if (foe) st.push('A foe'); else if (u.tamed) st.push(u.owner && find(u.owner) ? `Belongs to ${find(u.owner).name}` : 'Tame'); else if (u.k === 'guest') st.push('A visitor'); else if (u.k === 'ally') st.push('A sworn friend'); else if (u.k === 'trader') st.push('With the caravan'); else st.push('Wild');
+  const d = UNITS[u.k], foe = foeOf(G, V, u), caged = G.held.includes(u), st = [];
+  const under = u.side && G.sides[u.side];
+  if (under) st.push(`${foe ? 'A foe' : 'A friend'}, of ${under.n}`); else if (foe) st.push('A foe'); else if (u.tamed) st.push(u.owner && find(u.owner) ? `Belongs to ${find(u.owner).name}` : 'Tame'); else if (u.k === 'guest') st.push('A visitor'); else if (u.k === 'ally') st.push('A sworn friend'); else if (u.k === 'trader') st.push('With the caravan'); else st.push('Wild');
   if (caged) st.push('caged'); else if (downed(G, u)) st.push('down');
   if (u.job) st.push(doing(G, u).toLowerCase());
   const own = u.tamed && !caged;
   let h = `<div class="who">${pic(`u:${u.id}`, 'big')}<div class="grow"><b>${esc(cap(FOLK[u.peo] ? speciesOf(u) : d.n))}</b><p>${esc(st.join(', '))}.</p>${u.desc ? `<p>${esc(u.desc)}</p>` : ''}</div></div><div class="meters">${bar('Health', health(u) * 100, hue(health(u) * 100))}</div>`;
-  if (foe && !caged && G.squads.length) h += `<h3>Send a squad</h3><div class="row wrap">${G.squads.map(s => btn(esc(s.n), 'ukill', { k: u.id, s: s.id, cls: s.order.who === u.id ? 'on' : '' })).join('')}</div>`;
+  if (foe && !caged && G.squads.length && ours()) h += `<h3>Send a squad</h3><div class="row wrap">${G.squads.map(s => btn(esc(s.n), 'ukill', { k: u.id, s: s.id, cls: s.order.who === u.id ? 'on' : '' })).join('')}</div>`;
   if (own) {
     const pens = G.zones.filter(z => z.type === 'pasture');
     h += `<p class="dim">${[d.eggs && 'Lays eggs in a nest box', d.milk && 'gives milk', d.wool && 'gives wool', d.graze && 'needs grass'].filter(Boolean).join(', ')}</p><h3>Pasture</h3><div class="chips">${btn('Roams free', 'upen', { k: u.id, z: 0, cls: u.pen ? '' : 'on' })}${pens.map((z, k) => btn(z.n || `Pasture ${k + 1}`, 'upen', { k: u.id, z: z.id, cls: u.pen === z.id ? 'on' : '' })).join('')}</div>
@@ -112,19 +114,16 @@ function other(G, u) {
   }
   return `${h}<div class="row wrap gap">${caged ? '' : btn(V.follow === u.id ? 'Stop following' : 'Follow', 'ufollow', { k: u.id })}</div>`;
 }
-const onU = fn => d => { const u = find(d.u || d.k); if (u) fn(u, d, app.G); redraw(); };
-const flip = (o, k) => { o[k] = o[k] ? 0 : 1; };
 on({
   unit: d => { const u = find(d.k); if (!u) { toast('They are gone.'); return; } if (app.G.unitById.has(u.id)) app.goto(u.i, true); unitSheet(u.id); },
   utab: d => { tab = d.k; unitSheet(+d.u); },
   ufollow: d => { V.follow = V.follow === +d.k ? 0 : +d.k; if (V.follow) hideSheet(); else redraw(); },
   uname: d => { const u = find(d.k); sheet('Rename', () => `<div class="row"><input id="nn" class="grow" maxlength="32" value="${esc(u.name)}" aria-label="New name">${btn('Save', 'unamed', { k: u.id, cls: 'pri' })}</div>`, { back: 'unit', backData: { k: u.id } }); },
-  unamed: d => { const u = find(d.k), v = document.querySelector('#nn').value.trim(); if (v) u.name = v; unitSheet(u.id); },
-  ulab: onU((u, d) => flip(u.lab, d.k)), uall: onU((u, d) => { for (const k in LABORS) u.lab[k] = +d.v; }),
-  ubest: onU(u => { const b = Object.keys(LABORS).sort((a, q) => (u.sk[q] || 0) - (u.sk[a] || 0)).slice(0, 3); for (const k in LABORS) u.lab[k] = b.includes(k) && u.sk[k] ? 1 : 0; }),
+  unamed: d => { const n = document.querySelector('#nn').value.trim(); if (n) act('uname', { u: +d.k, n }, () => unitSheet(+d.k)); else unitSheet(+d.k); },
+  ulab: d => act('ulab', { u: +d.u, l: d.k }), uall: d => act('uall', { u: +(d.u || d.k), v: +d.v }), ubest: d => act('ubest', { u: +(d.u || d.k) }),
   usquad: d => { const G = app.G, u = find(d.k); sheet(`Squad for ${first(u)}`, () => `<div class="grid">${btn('<b>None</b><small>A civilian</small>', 'usq', { k: u.id, s: 0, cls: `card ${u.squad ? '' : 'on'}` })}${G.squads.map(s => btn(`<b>${esc(s.n)}</b><small>${s.men.length} serving</small>`, 'usq', { k: u.id, s: s.id, cls: `card ${u.squad === s.id ? 'on' : ''}` })).join('')}${btn('<b>A new squad</b><small>Led by them</small>', 'usq', { k: u.id, s: 'new', cls: 'card' })}</div>`, { back: 'unit', backData: { k: u.id } }); },
   uward: d => { const G = app.G, u = find(d.k), w = G.zones.filter(z => z.type === 'burrow'); sheet(`Ward for ${first(u)}`, () => `<p class="dim">A ward keeps somebody inside an area. Mark wards in Areas.</p><div class="chips">${btn('Free to roam', 'uwd', { k: u.id, z: 0, cls: u.ward ? '' : 'on' })}${w.map(z => btn(esc(z.n), 'uwd', { k: u.id, z: z.id, cls: u.ward === z.id ? 'on' : '' })).join('')}</div>`, { back: 'unit', backData: { k: u.id } }); },
-  uwd: onU((u, d) => { u.ward = +d.z; }),
-  ukill: d => { const s = app.G.squads.find(q => q.id === +d.s); s.order = { k: 'kill', who: +d.k }; toast(`${s.n} will hunt it down.`); redraw(); },
-  upen: onU((u, d) => { u.pen = +d.z; u.penWait = 0; }), ucull: onU(u => flip(u, 'cull')), udrill: onU(u => flip(u, 'drill')),
+  uwd: d => act('uwd', { u: +d.k, z: +d.z }),
+  ukill: d => act('sqorder', { s: +d.s, o: { k: 'kill', who: +d.k } }, ok => { const s = app.G.squads.find(q => q.id === +d.s); if (ok && s) toast(`${s.n} will hunt it down.`); redraw(); }),
+  upen: d => act('upen', { u: +d.k, z: +d.z }), ucull: d => act('ucull', { u: +d.k }), udrill: d => act('udrill', { u: +d.k }),
 });

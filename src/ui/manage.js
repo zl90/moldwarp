@@ -5,18 +5,19 @@ import { countFood, countDrink } from '../sim/match.js';
 import { tradeOf, skill, ageOf } from '../sim/units.js';
 import { needsCare, describe } from '../sim/body.js';
 import { stockOf } from '../sim/craft.js';
-import { OFFICES, holder, appoint, convict, officesOf } from '../sim/life.js';
-import { UNIFORMS, ORDERS, newSquad, enlist, disband, menOf } from '../sim/squads.js';
-import { trade, priceOf, offerOf, sellable, ASKABLE, broker, answer, MISSIONS, targets, sendOut } from '../sim/visitors.js';
+import { OFFICES, holder, officesOf } from '../sim/life.js';
+import { UNIFORMS, ORDERS, menOf } from '../sim/squads.js';
+import { priceOf, offerOf, sellable, ASKABLE, broker, MISSIONS, targets } from '../sim/visitors.js';
 import { PEOPLES } from '../world/peoples.js';
 import { $, esc, cap, btn, picCard, chips, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
 import { app, fmtDay, num } from './state.js';
+import { act } from './act.js';
 import { pic, itemPic } from './icons.js';
 import { ic } from './glyphs.js';
 import { moodWord } from './hud.js';
 import { doing, nameOf, list } from './unit.js';
 import { taleCards } from './tales.js';
-import { itemSheet, iRow, orderForm, ridOf, stepN, bRow } from './look.js';
+import { itemSheet, iRow, orderForm, ridOf, bRow } from './look.js';
 
 const G_ = () => app.G;
 const st = { folk: 'folk', sort: 'name', lab: 'dig', stores: 'stock', cat: '', q: '', news: 'news', squad: 0 };
@@ -28,7 +29,7 @@ const uRow = (u, sub, extra = '') => btn(`${pic(`u:${u.id}`)}<span class="grow">
 const FTABS = [['folk', 'Everyone'], ['labour', 'Labours'], ['squads', 'Squads'], ['health', 'Infirmary'], ['beasts', 'Beasts'], ['ask', 'Petitions'], ['dead', 'The dead']];
 const SORT = { name: (a, b) => (a.name < b.name ? -1 : 1), mood: (a, b) => a.mood - b.mood, trade: (a, b) => (tradeOf(a) < tradeOf(b) ? -1 : 1), idle: (a, b) => (b.idle || 0) - (a.idle || 0), age: (a, b) => a.born - b.born };
 function folkSheet() {
-  const G = G_(), n = G.petitions.length;
+  const n = G_().petitions.length;
   sheet('Folk', () => FB[st.folk](G_()), { live: 1, tall: 1, tabs: tabBar(FTABS.map(([k, t]) => [k, k === 'ask' && n ? `${t} (${n})` : t]), 'ftab', st.folk) });
 }
 const FB = {
@@ -62,20 +63,21 @@ const FB = {
   dead(G) { return G.dead.slice().reverse().map(d => `<div class="ev"><b>${fmtDay(d.t)}</b>${esc(d.n)} ${esc(d.how)}.${d.rest ? '' : ' <span class="ill">Not at rest.</span>'}</div>`).join('') || '<p class="good">Nobody has died here.</p>'; },
 };
 function squadSheet(id) {
-  const G = G_(), s = G.squads.find(q => q.id === +id);
-  if (!s) { st.folk = 'squads'; folkSheet(); return; }
-  sheet(s.n, () => {
+  const find = () => G_().squads.find(q => q.id === +id);
+  if (!find()) { st.folk = 'squads'; folkSheet(); return; }
+  sheet(find().n, () => {
+    const G = G_(), s = find();
+    if (!s) return '<p>This squad is no more.</p>';
     const m = menOf(G, s);
     return `<h3>Orders</h3><div class="chips">${['train', 'off'].map(k => btn(ORDERS[k], 'sqord', { k, s: s.id, cls: s.order.k === k ? 'on' : '' })).join('')}${btn('Station…', 'sqstation', { s: s.id, cls: s.order.k === 'station' ? 'on' : '' })}${btn('Patrol…', 'sqpatrol', { s: s.id, cls: s.order.k === 'patrol' ? 'on' : '' })}${btn('Attack…', 'sqkill', { s: s.id, cls: s.order.k === 'kill' ? 'on' : '' })}</div>${s.order.k === 'kill' ? `<p>Hunting ${esc(nameOf(s.order.who))}.</p>` : ''}
     ${btn(s.full ? 'On duty every day' : 'On duty every other day', 'sqfull', { s: s.id, cls: s.full ? 'on' : '' })}
     <h3>Kit</h3>${chips(Object.entries(UNIFORMS).map(([k, u]) => [k, u.n]), 'squni', s.uni, { s: s.id })}<p class="dim">${UNIFORMS[s.uni].d}</p>${s.uni === 'archer' ? '' : chips([['', 'Best weapon'], ['sword', 'Swords'], ['axe', 'Axes'], ['spear', 'Spears'], ['maul', 'Mauls']], 'sqwpn', s.wpn || '', { s: s.id })}
     <h3>Serving (${m.length})</h3>${m.map(u => `<div class="li">${pic(`u:${u.id}`)}<span class="grow" data-a="unit" data-k="${u.id}"><b>${esc(u.name)}</b><small>fighting ${skill(u, 'fight')}, ${armsOf(G, u)}</small></span>${btn(ic('close'), 'sqout', { k: u.id, s: s.id, aria: 'Discharge' })}</div>`).join('') || '<p class="dim">Nobody yet.</p>'}
-    <div class="row wrap gap">${btn('Add folk', 'sqadd', { s: s.id, cls: 'pri' })}${btn('Rename', 'sqname', { s: s.id })}${btn('Send on a journey', 'world')}${btn('Disband', 'sqdis', { s: s.id, cls: 'bad' })}</div>`;
+    <div class="row wrap gap">${btn('Add folk', 'sqadd', { s: s.id, cls: 'pri' })}${btn('Rename', 'sqname', { s: s.id })}${app.link ? btn('Send to war', 'r_raise') : btn('Send on a journey', 'world')}${btn('Disband', 'sqdis', { s: s.id, cls: 'bad' })}</div>`;
   }, { live: 1, tall: 1, back: 'fopen', backData: { k: 'squads' } });
 }
 const armsOf = (G, u) => { const w = G.items.get(u.eq.weapon), n = ['helm', 'mail', 'plate', 'gaunt', 'greaves', 'shield'].filter(k => u.eq[k]).length; return `${w ? esc(itemName(w)) : 'no weapon'}, ${n} armour`; };
 const S_ = d => G_().squads.find(q => q.id === +d.s);
-const onS = fn => d => { const s = S_(d); if (s) fn(s, d, G_()); redraw(); };
 
 // ---------- stores and work orders ----------
 const STABS = [['stock', 'Stores'], ['orders', 'Work orders'], ['add', 'New order'], ['shops', 'Workshops']];
@@ -128,7 +130,9 @@ const NB = {
 };
 // ---------- more ----------
 const MORE = [['trade', 'Trade', 'Deal with the caravan.', 'i:cart:#a87c48'], ['offices', 'Offices', 'Who leads, counts and heals.', 'i:idol:#e0b040'], ['law', 'Law', 'Crimes, lock-ups and demands.', 'i:cage:#a0a0ac'], ['world', 'Wide world', 'Send squads beyond the hills.', 'i:boots:#8a5c38'], ['wmap', 'World map', 'Where you are in the land.', 'i:paper:#e8dcc0'], ['legend', 'Legends', 'The history of this world.', 'i:book:#b04848'], ['sum', 'The burrow', 'Wealth, records and fame.', 'i:chest:#a87c48'], ['opts', 'Settings', 'Looks, sound and alerts.', 'i:gear:#c0b080'], ['help', 'How to play', 'A guide for new diggers.', 'i:lantern:#c0a060'], ['menu', 'Save and leave', 'Save, export, retire.', 'i:bed']];
-function more() { sheet('More', () => `<div class="grid">${MORE.map(([a, n, d, s]) => picCard(a, pic(s), n, a === 'trade' && G_().caravan ? 'A caravan is on the map.' : d)).join('')}</div><h3>Tales of the burrow</h3><div class="grid">${taleCards(G_()).map(([a, n, d, s, cls]) => picCard(a, pic(s), n, esc(d), { cls })).join('')}</div>`, { tall: 1 }); }
+const NEWS = ['news', 'News', 'What happened in the burrow.', 'i:book:#b06040'], LEAVE = ['r_leave', 'Leave the realm', 'The war goes on, and the burrow sleeps.', 'i:bed'];
+const moreCards = () => (app.link ? [NEWS, ...MORE.filter(m => m[0] !== 'world' && m[0] !== 'menu'), LEAVE] : MORE);
+function more() { sheet('More', () => `<div class="grid">${moreCards().map(([a, n, d, s]) => picCard(a, pic(s), n, a === 'trade' && G_().caravan ? 'A caravan is on the map.' : d)).join('')}</div><h3>Tales of the burrow</h3><div class="grid">${taleCards(G_()).map(([a, n, d, s, cls]) => picCard(a, pic(s), n, esc(d), { cls })).join('')}</div>`, { tall: 1 }); }
 const back = { back: 'more' };
 function offices() {
   sheet('Offices', () => { const G = G_(); return Object.entries(OFFICES).map(([k, o]) => { const u = holder(G, k); return btn(`${u ? pic(`u:${u.id}`) : ''}<span class="grow"><b>${o.n}: ${u ? esc(u.name) : 'nobody'}</b><small>${o.d}${o.at > 1 ? ` Comes once ${o.at} live here.` : ''}</small></span>`, 'offpick', { k, cls: 'li' }); }).join(''); }, { ...back, live: 1, tall: 1 });
@@ -157,7 +161,7 @@ function tradeSheet() {
     sheet('Trade', () => `<p>${c && !c.leaving ? 'The traders are on their way to the trading post.' : 'No caravan is here. One comes in spring, summer and autumn if you have a trading post.'}</p>${[...G.buildings.values()].some(b => b.type === 'post' && b.built) ? '' : '<p class="ill">You have no trading post. Build one near the surface, where porters can reach it.</p>'}`, back);
     return;
   }
-  sheet(`Trade with ${c.name}`, () => tradeBody(G, c), { ...back, tall: 1 });
+  sheet(`Trade with ${c.name}`, () => tradeBody(G_()), { ...back, tall: 1 });
 }
 function sellGroups(G) {
   const m = new Map();
@@ -166,8 +170,9 @@ function sellGroups(G) {
 }
 const SHOWCATS = ['goods', 'dress', 'gems', 'gear', 'food', 'drink', 'furn', 'cloth', 'bars', 'wood', 'cont', 'seeds', 'ore', 'animal'];
 let sellCache = [];
-function tradeBody(G, c) {
-  if (!G.caravan || G.caravan.leaving) return '<p>The traders are packing up. There is nothing more to be done here.</p>';
+function tradeBody(G) {
+  const c = G.caravan;
+  if (!c || c.leaving) return '<p>The traders are packing up. There is nothing more to be done here.</p>';
   sellCache = sellGroups(G);
   const mine = sellCache.filter(([, g]) => (T.cat ? ITEMS[g.it.t].cat === T.cat : ['goods', 'dress', 'gems', 'food', 'drink'].includes(ITEMS[g.it.t].cat))), [vs, vb] = totals(G, c), b = broker(G);
   const asks = G.asks[c.civ] || [];
@@ -183,7 +188,7 @@ const totals = (G, c) => [picked().reduce((a, id) => a + offerOf(G, G.items.get(
 function world() {
   sheet('Wide world', () => {
     const G = G_(), w = G.world, L = targets(G);
-    return `${G.away.length ? `<h3>Away now</h3>${G.away.map(m => `<p>${m.men.length} went to ${esc(w.sites[m.site].n)}. Back in ${daysOf(Math.max(0, Math.ceil((m.back - G.tick) / TPD)))}.</p>`).join('')}` : ''}${G.taken.length ? `<p class="ill">Stolen away: ${esc(G.taken.map(t => t.u.name).join(', '))}. Free them from a raider camp.</p>` : ''}<h3>Within reach</h3>${L.map(t => { const c = w.civs[t.s.civ]; return btn(`<i class="dot" style="background:${PEOPLES[c.p].c}"></i><span class="grow"><b>${esc(cap(t.s.n))}</b><small class="${t.foe ? 'ill' : ''}">${t.s.pop > 0 ? `${esc(PEOPLES[c.p].n)}, ${esc(t.s.kind)}` : 'a ruin'}, ${Math.ceil(1.5 + t.d * .22)} days there and back${t.relics.length ? `. They say ${esc(t.relics[0].n)} lies here` : ''}</small></span>`, 'wsite', { k: t.s.id, cls: 'li' }); }).join('') || '<p class="dim">Nobody lives near enough.</p>'}`;
+    return `${G.away.length ? `<h3>Away now</h3>${G.away.map(m => `<p>${m.men.length} went ${m.host ? 'to war' : `to ${esc(w.sites[m.site].n)}`}. ${m.host ? 'They march as a host.' : `Back in ${daysOf(Math.max(0, Math.ceil((m.back - G.tick) / TPD)))}.`}</p>`).join('')}` : ''}${G.taken.length ? `<p class="ill">Stolen away: ${esc(G.taken.map(t => t.u.name).join(', '))}. Free them from a raider camp.</p>` : ''}<h3>Within reach</h3>${L.map(t => { const c = w.civs[t.s.civ]; return btn(`<i class="dot" style="background:${PEOPLES[c.p].c}"></i><span class="grow"><b>${esc(cap(t.s.n))}</b><small class="${t.foe ? 'ill' : ''}">${t.s.pop > 0 ? `${esc(PEOPLES[c.p].n)}, ${esc(t.s.kind)}` : 'a ruin'}, ${Math.ceil(1.5 + t.d * .22)} days there and back${t.relics.length ? `. They say ${esc(t.relics[0].n)} lies here` : ''}</small></span>`, 'wsite', { k: t.s.id, cls: 'li' }); }).join('') || '<p class="dim">Nobody lives near enough.</p>'}`;
   }, { ...back, live: 1, tall: 1 });
 }
 function siteTarget(id) {
@@ -196,42 +201,43 @@ function summary() {
   sheet(G.name, () => `${kv([['Founded', `year ${G.y0}`], ['Today', dateStr(G)], ['Age', `${year(G)} year${year(G) === 1 ? '' : 's'}`], ['Folk', folk(G).length], ['Wealth', `${num(G.wealth)} acorns`], ['Tiles dug', num(s.dug)], ['Things made', num(s.made)], ['Crops reaped', num(s.crops)], ['Traded', num(s.trades)], ['Newcomers', num(s.migrants)], ['Foes slain', num(s.slain)], ['Deaths', num(s.deaths)]])}${r.length ? `<h3>Relics here</h3>${r.map(a => `<p><b>${esc(cap(a.n))}.</b> ${esc(a.desc || '')}</p>`).join('')}` : ''}${Object.keys(G.found).length ? `<h3>Found below</h3><p>${esc(cap(list(Object.keys(G.found))))}.</p>` : ''}`, { ...back, tall: 1 });
 }
 const W_ = d => G_().work.find(o => o.id === +d.k);
-const onW = fn => d => { const o = W_(d); if (o) fn(o, d, G_()); redraw(); };
 on({
   folk: folkSheet, stores, news, more, offices, law, trade: tradeSheet, world, sum: summary,
-  ftab: d => { st.folk = d.k; folkSheet(); }, fopen: d => { st.folk = d.k || 'folk'; folkSheet(); }, fsort: d => { st.sort = d.k; redraw(); }, fllab: d => { const u = G_().unitById.get(+d.k); if (u) u.lab[st.lab] = u.lab[st.lab] ? 0 : 1; redraw(); }, flall: d => { for (const u of folk(G_())) if (!u.child) u.lab[st.lab] = +d.v; redraw(); }, flabsel: (d, el) => { st.lab = el.value; redraw(); },
-  fcap: d => { G_().cap = +d.k; redraw(); }, fkids: d => { G_().kidsOn = d.k === '1'; redraw(); }, pyes: d => { answer(G_(), +d.k, true); folkSheet(); }, pno: d => { answer(G_(), +d.k, false); folkSheet(); },
-  squad: d => squadSheet(+d.k), sqnew: () => squadSheet(newSquad(G_()).id),
-  usq: d => { const G = G_(), u = G.unitById.get(+d.k), s = d.s === 'new' ? newSquad(G) : G.squads.find(q => q.id === +d.s); if (u) enlist(G, u, s); if (s) squadSheet(s.id); else { st.folk = 'folk'; folkSheet(); } },
-  sqord: onS((s, d) => { s.order = { k: d.k }; }), sqfull: onS(s => { s.full = !s.full; }), squni: onS((s, d) => { s.uni = d.k; }), sqwpn: onS((s, d) => { s.wpn = d.k || null; }),
-  sqout: onS((s, d, G) => { const u = G.unitById.get(+d.k); if (u) enlist(G, u, null); }), sqdis: d => { const s = S_(d); if (s) disband(G_(), s); st.folk = 'squads'; folkSheet(); },
-  sqadd: d => { const s = S_(d), G = G_(); sheet(`Join ${s.n}`, () => folk(G).filter(u => !u.child && !u.squad).sort((a, b) => fightOf(b) - fightOf(a)).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}, fighting ${skill(u, 'fight')}, age ${ageOf(G, u)}</small></span>`, 'sqjoin', { k: u.id, s: s.id, cls: 'li' })).join('') || '<p>Everyone serves already.</p>', { tall: 1, back: 'squad', backData: { k: s.id } }); },
-  sqjoin: onS((s, d, G) => { const u = G.unitById.get(+d.k); if (u) enlist(G, u, s); }),
+  ftab: d => { st.folk = d.k; folkSheet(); }, fopen: d => { st.folk = d.k || 'folk'; folkSheet(); }, fsort: d => { st.sort = d.k; redraw(); }, fllab: d => act('ulab', { u: +d.k, l: st.lab }), flall: d => act('flall', { l: st.lab, v: +d.v }), flabsel: (d, el) => { st.lab = el.value; redraw(); },
+  fcap: d => act('cap', { n: +d.k }), fkids: d => act('kids', { on: +d.k }), pyes: d => act('answer', { id: +d.k, yes: 1 }, folkSheet), pno: d => act('answer', { id: +d.k, yes: 0 }, folkSheet),
+  squad: d => squadSheet(+d.k), sqnew: () => act('sqnew', {}, id => { if (id) squadSheet(id); else toast('You have squads enough.'); }),
+  usq: d => act('enlist', { u: +d.k, s: d.s === 'new' ? -1 : +d.s }, id => { if (id) squadSheet(id); else { st.folk = 'folk'; folkSheet(); } }),
+  sqord: d => act('sqorder', { s: +d.s, o: { k: d.k } }), sqfull: d => act('sqfull', { s: +d.s }), squni: d => act('squni', { s: +d.s, k: d.k }), sqwpn: d => act('sqwpn', { s: +d.s, w: d.k || null }),
+  sqout: d => act('enlist', { u: +d.k, s: 0 }), sqdis: d => act('sqdis', { s: +d.s }, () => { st.folk = 'squads'; folkSheet(); }),
+  sqadd: d => { const s = S_(d); sheet(`Join ${s.n}`, () => folk(G_()).filter(u => !u.child && !u.squad).sort((a, b) => fightOf(b) - fightOf(a)).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}, fighting ${skill(u, 'fight')}, age ${ageOf(G_(), u)}</small></span>`, 'sqjoin', { k: u.id, s: s.id, cls: 'li' })).join('') || '<p>Everyone serves already.</p>', { tall: 1, back: 'squad', backData: { k: s.id } }); },
+  sqjoin: d => act('enlist', { u: +d.k, s: +d.s }),
   sqname: d => { const s = S_(d); sheet('Name the squad', () => `<div class="row"><input id="nn" class="grow" maxlength="32" value="${esc(s.n)}" aria-label="Squad name">${btn('Save', 'sqnamed', { s: s.id, cls: 'pri' })}</div>`, { back: 'squad', backData: { k: s.id } }); },
-  sqnamed: d => { const s = S_(d), v = $('#nn').value.trim(); if (v) s.n = v; squadSheet(s.id); },
-  sqstation: d => { const s = S_(d); app.setTool({ k: 'aim', title: `Station ${s.n}`, hint: 'Tap where they must stand.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there.'); return; } s.order = { k: 'station', at: i }; app.setTool(null); toast(`${s.n} will hold there.`); } }); },
-  sqpatrol: d => { const s = S_(d), pts = []; app.setTool({ k: 'aim', title: `Patrol for ${s.n}`, hint: 'Tap each stop on the route, then tap Done.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there.'); return; } pts.push(i); s.order = { k: 'patrol', pts: [...pts] }; } }); },
+  sqnamed: d => { const n = $('#nn').value.trim(); if (n) act('sqname', { s: +d.s, n }, () => squadSheet(+d.s)); else squadSheet(+d.s); },
+  sqstation: d => { const s = S_(d); app.setTool({ k: 'aim', title: `Station ${s.n}`, hint: 'Tap where they must stand.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there.'); return; } act('sqorder', { s: s.id, o: { k: 'station', at: i } }, () => { app.setTool(null); toast(`${s.n} will hold there.`); }); } }); },
+  sqpatrol: d => { const s = S_(d), pts = []; app.setTool({ k: 'aim', title: `Patrol for ${s.n}`, hint: 'Tap each stop on the route, then tap Done.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there.'); return; } pts.push(i); act('sqorder', { s: s.id, o: { k: 'patrol', pts: [...pts] } }); } }); },
   sqkill: d => { const G = G_(), s = S_(d); sheet('Attack whom?', () => G.units.filter(u => !u.gone && u.k !== 'mole' && !u.tamed && u.k !== 'trader' && u.k !== 'guest' && u.k !== 'ally' && u.k !== 'ghost' && G.seen[u.i]).sort((a, b) => (b.raid || 0) - (a.raid || 0)).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b></span>`, 'ukill', { k: u.id, s: s.id, cls: 'li' })).join('') || '<p>There is nobody to attack.</p>', { tall: 1, back: 'squad', backData: { k: s.id } }); },
   stab: d => { st.stores = d.k; stores(); }, scat: d => { st.cat = d.k; redraw(); $('#sheet .body').scrollTop = 0; },
   sgroup: d => { const G = G_(), a = G.items.get(+d.k); if (!a) { redraw(); return; } const n = itemName({ ...a, n: 1 }), ids = groups(G, ITEMS[a.t].cat).find(g => g[0] === n)[1].ids; if (ids.length === 1) { itemSheet(ids[0]); return; } sheet(cap(n), () => `<div class="row wrap">${btn('Forbid all', 'sall', { k: n, c: ITEMS[a.t].cat, w: 'forbid' })}${btn('Allow all', 'sall', { k: n, c: ITEMS[a.t].cat, w: 'claim' })}${btn('Dump all', 'sall', { k: n, c: ITEMS[a.t].cat, w: 'dump' })}</div>${ids.slice(0, 60).map(i => G.items.get(i)).filter(Boolean).map(iRow).join('')}`, { back: 'stores', tall: 1 }); },
-  sall: d => { const G = G_(), g = groups(G, d.c).find(q => q[0] === d.k); if (g) for (const id of g[1].ids) { const it = G.items.get(id); if (it.i < 0) continue; if (d.w === 'dump') it.mark = 'dump'; else { it.forbid = d.w === 'forbid' ? 1 : 0; it.mark = 0; } } redraw(); },
+  sall: d => { const g = groups(G_(), d.c).find(q => q[0] === d.k); if (g) act('sall', { ids: g[1].ids.slice(0, 4000), w: d.w }); },
   wq: (d, el) => { st.q = el.value; const p = el.selectionStart; redraw(); const e = $('#wq'); e.focus(); e.setSelectionRange(p, p); },
-  wadd: d => { const G = G_(), o = { id: G.nid++, r: d.r, mode: 'n', n: 5, mat: null, done: 0 }; G.work.push(o); wedit(o); },
-  wedit: d => { const o = W_(d); if (o) wedit(o); }, wdel: onW((o, d, G) => { G.work.splice(G.work.indexOf(o), 1); for (const b of G.buildings.values()) b.orders = b.orders.filter(q => q.from !== o.id); }), wup: onW((o, d, G) => { const k = G.work.indexOf(o); if (k > 0) { G.work.splice(k, 1); G.work.splice(k - 1, 0, o); } }),
-  wmode: d => { const o = G_().work.find(q => q.id === +d.w); if (o) o.mode = d.k; redraw(); }, wnum: d => { const o = G_().work.find(q => q.id === +d.w); if (o) o.n = stepN(o.n, +d.n); redraw(); }, wmat: d => { const o = G_().work.find(q => q.id === +d.w); if (o) o.mat = d.k || null; redraw(); },
-  ntab: d => { st.news = d.k; news(); }, offpick: d => pickOffice(d.k), offset: d => { appoint(G_(), d.k, G_().unitById.get(+d.u)); offices(); },
-  lawflip: () => { G_().law = (G_().law ?? 1) ? 0 : 1; redraw(); }, convict: d => { convict(G_(), G_().crimes[+d.k]); redraw(); },
+  wadd: d => act('wadd', { r: d.r }, id => { if (id) wedit(id); }),
+  wedit: d => { if (W_(d)) wedit(+d.k); }, wdel: d => act('wdel', { k: +d.k }), wup: d => act('wup', { k: +d.k }),
+  wmode: d => act('wmode', { k: +d.w, m: d.k }), wnum: d => act('wnum', { k: +d.w, n: +d.n }), wmat: d => act('wmat', { k: +d.w, m: d.k || null }),
+  ntab: d => { st.news = d.k; news(); }, offpick: d => pickOffice(d.k), offset: d => act('office', { k: d.k, u: +d.u }, offices),
+  lawflip: () => act('law'), convict: d => act('convict', { k: +d.k }),
   tbuy: d => { if (T.buy.has(d.k)) T.buy.delete(d.k); else T.buy.add(d.k); redraw(); }, tcat: d => { T.cat = d.k; const s = $('#sheet .scroll').scrollLeft; redraw(); $('#sheet .scroll').scrollLeft = s; },
   tsell: d => { const g = sellCache.find(q => q[0] === d.k); if (!g) return; T.sell.set(d.k, Math.max(0, Math.min(g[1].ids.length, (T.sell.get(d.k) || 0) + +d.n))); redraw(); },
-  tdeal: () => {
-    const G = G_(), r = trade(G, picked(), [...T.buy]);
-    if (r.ok) { toast('A deal is struck. The goods are at the trading post.', 1); T.sell.clear(); T.buy.clear(); } else if (G.caravan && !G.caravan.leaving) toast('They want more than that, and they are getting cross.', 1);
+  tdeal: () => act('trade', { sell: picked(), buy: [...T.buy] }, r => {
+    if (r.ok) { toast('A deal is struck. The goods are at the trading post.', 1); T.sell.clear(); T.buy.clear(); } else if (!r.gone) toast('They want more than that, and they are getting cross.', 1);
     redraw();
-  },
-  task: d => { const G = G_(), c = G.caravan, a = G.asks[c.civ] = G.asks[c.civ] || []; if (a.includes(d.k)) a.splice(a.indexOf(d.k), 1); else if (a.length < 3) a.push(d.k); else toast('Three is enough. They have only so many carts.'); redraw(); },
-  wsite: d => siteTarget(+d.k), wsend: d => { const G = G_(), s = G.squads.find(q => q.id === +d.s); if (sendOut(G, s, +d.t, d.k)) { hideSheet(); toast(`${s.n} set out.`); } else toast('Nobody in that squad is fit to travel.'); },
+  }),
+  task: d => act('ask', { t: d.k }, ok => { if (!ok) toast('Three is enough. They have only so many carts.'); redraw(); }),
+  wsite: d => siteTarget(+d.k), wsend: d => act('sendout', { s: +d.s, t: +d.t, k: d.k }, ok => { const s = S_(d); if (ok) { hideSheet(); toast(`${s.n} set out.`); } else toast('Nobody in that squad is fit to travel.'); }),
 });
 const fightOf = u => (u.sk.fight || 0) + Math.max(0, ...['sword', 'axe', 'spear', 'maul', 'shot', 'wrestle'].map(k => u.sk[k] || 0));
-function wedit(o) { const G = G_(); sheet(RECIPES[o.r].n, () => orderForm(G, o, RECIPES[o.r], 'w', { w: o.id }), { back: 'wback' }); }
+function wedit(id) {
+  const find = () => W_({ k: id }), r = RECIPES[find().r];
+  sheet(r.n, () => { const o = find(); return o ? orderForm(G_(), o, r, 'w', { w: id }) : '<p>It is done.</p>'; }, { back: 'wback' });
+}
 on({ wback: () => { st.stores = 'orders'; stores(); } });
 

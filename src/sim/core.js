@@ -11,7 +11,7 @@ export const dateStr = G => `${day(G) % DPS + 1} ${SEASONS[season(G)]}, ${worldY
 export const hour = G => (G.tick % TPD) / TPD * 24;
 
 // Fields rebuilt after loading and never saved.
-export const RUNTIME = ['walk', 'comp', 'bAt', 'zAt', 'itemsAt', 'byT', 'active', 'activeM', 'unitById', 'fx', 'lastComp', 'loose', 'compDirty', 'compN', 'onAlert', 'onSound', 'incoming', 'roomCache', 'shore', 'shoreDirty', 'foes', 'wantSave', 'paused', 'zset', 'redraw', 'power', 'powerDirty', 'folkCache', 'stockN', 'shots'];
+export const RUNTIME = ['walk', 'comp', 'bAt', 'zAt', 'itemsAt', 'byT', 'active', 'activeM', 'unitById', 'fx', 'lastComp', 'loose', 'compDirty', 'compN', 'onAlert', 'onSound', 'incoming', 'roomCache', 'shore', 'shoreDirty', 'foes', 'wantSave', 'paused', 'zset', 'redraw', 'power', 'powerDirty', 'folkCache', 'stockN', 'shots', 'looking'];
 export function initRuntime(G) {
   Object.assign(G, {
     walk: new Uint8Array(N), comp: new Int32Array(N), bAt: new Int32Array(N), zAt: new Int32Array(N), itemsAt: new Map(), byT: new Map(), active: new Set(), activeM: new Set(), unitById: new Map(), fx: [], lastComp: -99, loose: [],
@@ -34,7 +34,12 @@ export function strip(G) {
   return o;
 }
 // The tales that a burrow may live through, and its great works. Older saves lack some of these.
-export const newTales = () => ({ feasts: [], riddle: null, blades: 0, lord: null, coming: [], pacts: null, works: [] });
+export const newTales = () => ({ feasts: [], riddle: null, blades: 0, lord: null, coming: [], pacts: null, works: [], bands: [], sides: {}, deeds: [], assault: null });
+// An empty burrow or battlefield, for its maker to fill.
+export const blank = o => ({
+  v: 2, id: '', name: '', nid: 1, units: [], items: new Map(), buildings: new Map(), zones: [], desig: new Map(), farm: new Map(), engr: new Map(), warned: new Set(), wells: new Set(), seeps: [], log: [], combat: [], dead: [], held: [], away: [], taken: [], crimes: [], squads: [], work: [], petitions: [], promises: [], refused: {}, mandates: [], offices: {}, asks: {},
+  found: {}, made: {}, stats: { dug: 0, made: 0, deaths: 0, slain: 0, crops: 0, trades: 0, migrants: 0 }, alarm: false, caravan: null, raid: null, feast: null, over: false, speed: 1, hearts: 0, caves: 0, ...newTales(), goals: {}, weather: { k: 'clear', wet: false, cold: .5 }, wind: .3, cap: 120, wealth: 0, ...o,
+});
 export function revive(o) {
   const n = newTales();
   const old = o.works === undefined; // before version 2.4 a roof gave no shelter
@@ -68,6 +73,7 @@ export const itemsOn = (G, i) => (G.itemsAt.get(i) || []).map(id => G.items.get(
 
 // ---- walkability ----
 export function comps(G) {
+  if (G.looking) return G.comp; // the interface only looks, and leaves the count to the next tick
   if (G.compDirty && G.tick - G.lastComp >= 5) { calcComp(G); G.lastComp = G.tick; }
   return G.comp;
 }
@@ -83,7 +89,8 @@ export function meeting(G) {
     const i = k + G.surf[k] * L, d = Math.max(Math.abs(X(k) - x), Math.abs(Y(k) - y));
     if (d < near && G.walk[i] === 1 && c[i] === main) { best = i; near = d; }
   }
-  return G.meet = best;
+  if (!G.looking) G.meet = best;
+  return best;
 }
 export const reach = (G, a, b) => { const c = comps(G); return c[a] === c[b] && c[a] > 0; };
 export function refreshWalk(G, i) {
@@ -195,6 +202,7 @@ export const fx = (G, i, ch, c, life = 8) => { if (G.fx.length < 90) G.fx.push({
 // ---- units ----
 export const isFolk = u => u.k === 'mole';
 export function folk(G) {
+  if (G.looking) return G.units.filter(u => u.k === 'mole' && !u.gone && !u.away);
   if (!G.folkCache || G.folkCache.t !== G.tick || G.folkCache.n !== G.units.length) G.folkCache = { t: G.tick, n: G.units.length, l: G.units.filter(u => u.k === 'mole' && !u.gone && !u.away) };
   return G.folkCache.l.filter(u => !u.gone && u.k === 'mole');
 }

@@ -64,6 +64,6 @@ export function beastSprite(u, flip) {
     if (boss) monster(r, seed, u.k === 'dread'); else if (DRAW[u.k]) DRAW[u.k](r, c); else quad(r, c, {});
   }, 24, 24);
 }
-export const TWO_LEGS = new Set(['mole', 'trader', 'guest', 'thief', 'snatcher', 'weasel', 'rat', 'foxguard', 'stoat', 'wildcat', 'warlord', 'ally', 'husk', 'ghost']);
+export const TWO_LEGS = new Set(['mole', 'trader', 'guest', 'thief', 'snatcher', 'weasel', 'rat', 'foxguard', 'stoat', 'wildcat', 'warlord', 'ally', 'host', 'husk', 'ghost']);
 // How large to draw each creature, against one tile.
 export const SCALE = { wildcat: 1.35, warlord: 1.4, dread: 2.6, lesser: 1.9, moonbeast: 1.4, unlit: 1.4, deepone: 1.2, cow: 1.1, beetle: 1.15, rabbit: .8, hen: .75, duck: .75, crow: .7, frog: .75, kit: .85, pheasant: .8, cavefowl: .7, blindnewt: .85, adder: .85, vole_pest: .5 };

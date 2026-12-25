@@ -5,6 +5,7 @@ import { refresh } from './body.js';
 import { say, worldYear } from './core.js';
 
 export const GROWN = 8;            // children take up work at this age
+export const learns = u => u.k === 'mole' || u.k === 'host'; // fighters who get better with practice
 export const skill = (u, s) => levelOf(u.sk[s]);
 export const an = n => (/^[aeiou]/i.test(n) ? `an ${n}` : `a ${n}`);
 export const first = u => u.name.split(' ')[0];

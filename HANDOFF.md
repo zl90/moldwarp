@@ -6,7 +6,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 
 ## Conventions
 
-- The game uses plain ES modules, with no build step and no runtime dependencies.
+- The game uses plain ES modules, with no build step. Only the server has a runtime dependency, `ws`.
 - `G` is the whole settlement state. The fields in `RUNTIME` (`src/sim/core.js`) are rebuilt on load and never saved. All other fields must survive a structured clone, so do not store functions in them.
 - A tile index is `x + y * 96 + z * 9216`. Level 23 is ordinary ground.
 - Jobs live on the creature (`u.job`). Always end a job through `release(G, u)` or `jobDone(u)`, so that reserved goods and workers become free.
@@ -25,18 +25,34 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - A plan claims the ground outside each of its doors, so that no later plan shuts somebody in.
 - `crewCost` in `src/sim/jobs.js` limits the share of folk that a work takes. Without the limit, a castle starves its burrow.
 - `G.start` never changes, because the riddle counts its steps from there. For a place that folk can reach, use `meeting(G)`.
+- Every change that a player makes to a burrow goes through `act(name, args)` in `src/ui/act.js`. The names and the shapes of the arguments are in `src/sim/orders.js`. Never change `G` from a page.
 - When you add a file under `src/`, add it to the list in `sw.js`. A test compares the list with the folder.
 - Never write a nested ternary. ESLint rejects it.
+
+## The shared war
+
+- `src/realm/core.js` runs a realm: the world map, each burrow that is awake and each battlefield. It knows nothing about sockets or files. The server and the page use the same code.
+- A map under a player is a room. The core and each viewer run the same simulation, and orders carry the tick after which they apply. The core sends no positions, only orders.
+- Every 50 ticks the core sends a hash. If a copy differs, the page asks for a new snapshot. `link.faults` counts these cases, and it must stay 0.
+- For this reason, the simulation must be exact. Use `G.rng` and never `Math.random` or the time of day in `src/sim/`.
+- Reading must not change anything. The page reads with `G.looking` set, so a function that stores a result must not store it then.
+- After a snapshot, the page holds a new `G`. A page must find its object again by id each time it draws.
+- `src/realm/war.js` holds the rules of the war, and `src/sim/host.js` holds the fighters of a host on a map.
+- `src/sim/field.js` makes the ground of a square. The same square always gives the same ground.
+- The version in `src/version.js` and in `package.json` must be equal. A server refuses a page with another version, because the two would not stay in step.
+- A map is thrown out of step by any change to the simulation. Raise the version when you change `src/sim/`, `src/realm/` or `src/data/`.
 
 ## Tests
 
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
 - `test/tales.test.js` covers the five stories. `tell(G)` in `test/tell.js` starts all of them at once for the browser checks.
 - `test/castle.test.js` covers the plans, the works and fighting from walls. `setDown` and `rush` in `test/tell.js` raise a building at once.
+- `test/field.test.js`, `test/realm.test.js` and `test/server.test.js` cover battles, the realm and the server. `test/realm-kit.js` has players and a clock for them.
+- `npm run war` plays the shared war through real touches. With `-- --server` it plays two people on a server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
-- To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`.
+- To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`. Add `war` after the size to audit only the shared war.
 
 ## Limits
 

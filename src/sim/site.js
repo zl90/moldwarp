@@ -13,6 +13,7 @@ export function genSite(info) {
   const S = {
     B, s, rng, info, tile: new Uint8Array(N), mat: new Uint8Array(N), water: new Uint8Array(N), mag: new Uint8Array(N), seen: new Uint8Array(N), flag: new Uint16Array(N), surf: new Uint8Array(L), wood: new Uint8Array(L),
   };
+  if (info.field) return genField(S);
   const stream = waterCourse(S);
   shapeLand(S, stream);
   fillStrata(S);
@@ -69,7 +70,7 @@ function fillStrata({ B, s, rng, info, tile, mat, flag, surf }) {
       else if (n < .25 && info.sand) mat[i] = M.sand;
     } else mat[i] = stoneAt(z + Math.round((noise(x * .05, y * .05, s + 43) - .5) * 2));
     tile[i] = T.WALL;
-    if (z === h) { tile[i] = T.FLOOR; flag[i] = F.OUTSIDE | (mat[i] === M.sand ? 0 : F.GRASS); }
+    if (z === h) { tile[i] = T.FLOOR; flag[i] = F.OUTSIDE | (mat[i] === M.sand || (B.bare && h > BASE) ? 0 : F.GRASS); }
   }
 }
 function veins({ rng, info, tile, mat }) {
@@ -164,5 +165,84 @@ function revealSky({ tile, flag, seen }) {
     const i = x + y * W + z * L;
     if (tile[i] !== T.WALL) continue;
     if (D8.some(([dx, dy]) => inside(x + dx, y + dy) && flag[i + dx + dy * W] & F.OUTSIDE)) seen[i] = 1;
+  }
+}
+
+// ---------- the ground of one square of the world map ----------
+// Open country, where hosts meet. It has no depths to dig in, and every side of it can be reached from the middle.
+function genField(S) {
+  const { B, info } = S, stream = B.flood ? { off: () => 99, isWater: () => false } : waterCourse(S);
+  if (!info.brook) { stream.off = () => 99; stream.isWater = () => false; }
+  shapeLand(S, stream);
+  fillStrata(S);
+  if (B.flood) flood(S); else cutStream(S, stream);
+  if (info.volcano) lavaPools(S);
+  dressSurface(S);
+  if (info.village) village(S);
+  openWays(S);
+  S.seen.fill(1);
+  return { tile: S.tile, mat: S.mat, water: S.water, mag: S.mag, seen: S.seen, flag: S.flag, surf: S.surf, wood: S.wood };
+}
+// The sea and the lakes are fought over in the shallows, between sandbars.
+function flood({ s, tile, mat, water, flag, surf }) {
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = x + y * W, i = c + surf[c] * L, v = fbm(x * .05, y * .05, s + 21);
+    mat[i] = M.sand; flag[i] = F.OUTSIDE | F.SOURCE; tile[i] = T.FLOOR;
+    if (v > .56) { flag[i] = F.OUTSIDE; continue; }
+    water[i] = v > .4 ? 3 : 7;
+  }
+}
+function lavaPools({ rng, tile, mat, flag, surf }) {
+  for (let k = 0; k < 4; k++) {
+    const cx = ri(rng, 12, W - 13), cy = ri(rng, 12, H - 13);
+    if (Math.hypot(cx - W / 2, cy - H / 2) < 16) continue;
+    for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) {
+      const d = Math.hypot(x - cx, y - cy), c = x + y * W, i = c + surf[c] * L;
+      if (d > 3.4) continue;
+      mat[i] = M.basalt; flag[i] &= ~F.GRASS;
+      if (d < 2 && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => surf[c + dx + dy * W] === surf[c])) tile[i] = T.EMBER;
+    }
+  }
+}
+// Straight ways from the middle to each side and corner: no trees, and a ford through any deep water.
+const WAYS = [[0, 0], [48, 0], [95, 0], [0, 48], [95, 48], [0, 95], [48, 95], [95, 95]];
+function openWays(S) {
+  const { tile, water, flag, surf, mat } = S;
+  for (const [ex, ey] of WAYS) for (let k = 0; k <= 96; k++) for (let q = -1; q <= 1; q++) for (let r = -1; r <= 1; r++) {
+    const x = Math.round(48 + (ex - 48) * k / 96) + q, y = Math.round(48 + (ey - 48) * k / 96) + r;
+    if (!inside(x, y)) continue;
+    const c = x + y * W, i = c + surf[c] * L;
+    if (tile[i] === T.TREE || tile[i] === T.EMBER || (tile[i] === T.WALL && flag[i] & F.BUILT)) {
+      tile[i] = T.FLOOR; flag[i] &= ~(F.BUILT | F.SMOOTH);
+      if (tile[i + L] === T.FLOOR) { tile[i + L] = T.AIR; flag[i + L] = F.OUTSIDE; }
+    }
+    if (water[i] > 3) water[i] = 3;
+    if (D8.some(([dx, dy]) => inside(x + dx, y + dy) && surf[x + dx + (y + dy) * W] > surf[c])) tile[i] = T.RAMP;
+    else if (flag[i] & F.SOURCE && !S.B.flood) mat[i] = M.sand;
+  }
+}
+// Huts, and a palisade when the people who live here expect trouble.
+function village(S) {
+  const { rng, info, tile, mat, flag, surf } = S, v = info.village, wood = M[pick(rng, S.B.wood)], stuff = v.stone ? M.limestone : wood;
+  const wall = (x, y) => {
+    const c = x + y * W, i = c + surf[c] * L;
+    if (!inside(x, y) || flag[i] & F.SOURCE || tile[i] === T.RAMP || tile[i] === T.EMBER) return;
+    tile[i] = T.WALL; mat[i] = stuff; flag[i] = F.OUTSIDE | F.BUILT | F.SMOOTH;
+    tile[i + L] = T.FLOOR; mat[i + L] = stuff; flag[i + L] = F.CAP | F.OUTSIDE;
+  };
+  if (v.foe) for (let a = 0; a < 720; a++) {
+    const t = a / 720 * Math.PI * 2;
+    if (Math.abs(Math.sin(t * 2 + .4)) < .12) continue; // four gaps
+    wall(Math.round(48 + Math.cos(t) * 26), Math.round(48 + Math.sin(t) * 26));
+  }
+  for (let k = 0, n = Math.min(14, 3 + Math.round(v.pop / 12)); k < n; k++) {
+    const t = k / n * Math.PI * 2 + .35, r = 11 + (k % 2) * 8, x0 = Math.round(48 + Math.cos(t) * r) - 3, y0 = Math.round(48 + Math.sin(t) * r) - 2, w = ri(rng, 5, 6), h = ri(rng, 4, 5), door = ri(rng, 1, w - 2), top = rnd(rng) < .5;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const rim = !x || !y || x === w - 1 || y === h - 1, gap = x === door && y === (top ? 0 : h - 1);
+      if (rim && !gap) { wall(x0 + x, y0 + y); continue; }
+      const c = x0 + x + (y0 + y) * W, i = c + surf[c] * L;
+      if (tile[i] === T.TREE || tile[i] === T.SHRUB) tile[i] = T.FLOOR;
+      flag[i] &= ~F.GRASS;
+    }
   }
 }

@@ -15,6 +15,11 @@ import './ui/manage.js';
 import './ui/tales.js';
 import './ui/prepare.js';
 import './ui/help.js';
+import './ui/online.js';
+import * as War from './ui/war.js';
+import { battleTap, aftermath, fresh, mineIn, troopAt } from './ui/battle.js';
+import { ours } from './ui/act.js';
+import { menIn } from './sim/host.js';
 import * as Setup from './ui/setup.js';
 import { legends, rich, setLegendWorld, hooks } from './ui/legends.js';
 import { WorldMap, LAYERS } from './ui/worldmap.js';
@@ -45,7 +50,7 @@ function zoomTo(css, px, py) { // keep the point under the fingers still
   V.x = wx - px / V.ts; V.y = wy - py / V.ts;
   clamp();
 }
-app.level = d => { V.z = Math.max(0, Math.min(D - 1, V.z + d)); tickHud(true); };
+app.level = d => { V.troop = false; V.z = Math.max(0, Math.min(D - 1, V.z + d)); tickHud(true); };
 app.at = at;
 app.zoom = css => zoomTo(css, V.w / 2, V.h * .42);
 app.look = () => { drawDock(); tickHud(true); };
@@ -63,19 +68,24 @@ let last = 0, bank = 0, hudAt = 0, lost = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const G = app.G, dt = Math.min(120, now - last);
-  if (!G || dt < 15) return;
+  if ((!G && !app.link) || dt < 15) return;
   last = now;
-  if (!app.paused && !G.over && !document.hidden) {
+  if (app.link) app.link.run(dt);
+  if (app.link && $('.warscr')) { War.frame(now); return; }
+  if (!G || $('#hud').hidden) return;
+  if (app.link) V.frac = app.link.frac;
+  else if (!app.paused && !G.over && !document.hidden) {
     bank += dt / 1000 * RATE[G.speed || 1];
     const end = performance.now() + 34;
     while (bank >= 1 && performance.now() < end) { Sim.tick(G); bank--; if (app.paused || G.over) bank = 0; }
     if (bank > 4) bank = 0;
     V.frac = Math.min(1, bank);
   }
-  if (V.follow) follow(G);
+  if (V.follow) follow(G); else if (V.troop && app.link && !ours() && !pts.size) march(G, dt);
   if (drag && drag.rect) edgePan(dt);
   drawMap(ctx, G, V, now);
   if (now - hudAt > 450) { hudAt = now; tickHud(); if (sheetOpen()) tickSheet(); }
+  if (app.link) return;
   if (G.wantSave) { G.wantSave = false; save(true); }
   if (G.over && !lost) { lost = true; fallen(G); }
 }
@@ -84,6 +94,14 @@ function follow(G) {
   if (!u || u.gone) { V.follow = 0; return; }
   const x = u.i % W + .5 - V.w / V.ts / 2, y = ((u.i / W) | 0) % H + .5 - V.h / V.ts * .42;
   V.x += (x - V.x) * .15; V.y += (y - V.y) * .15; V.z = (u.i / L) | 0;
+  clamp();
+}
+function march(G, dt) { // in a battle the view stays with our own fighters
+  const o = troopAt(G);
+  if (!o) return;
+  const f = Math.min(1, dt / 500);
+  V.x += (o.x + .5 - V.w / V.ts / 2 - V.x) * f; V.y += (o.y + .5 - V.h / V.ts * .42 - V.y) * f;
+  if (V.z !== o.z) { V.z = o.z; tickHud(true); }
   clamp();
 }
 function edgePan(dt) { // dragging a mark near the edge scrolls the map
@@ -122,7 +140,7 @@ cv.addEventListener('pointermove', e => {
   if (drag.two) {
     if (pts.size < 2) return;
     const q = pinch();
-    V.follow = 0;
+    V.follow = 0; V.troop = false;
     V.x -= (q.x - drag.x) / V.ts; V.y -= (q.y - drag.y) / V.ts;
     drag.x = q.x; drag.y = q.y;
     zoomTo(drag.css * q.d / Math.max(20, drag.d), q.x, q.y);
@@ -132,7 +150,7 @@ cv.addEventListener('pointermove', e => {
   if (Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 9 * dpr()) drag.moved = true;
   if (drag.rect) { stretch(); return; }
   if (!drag.moved) return;
-  V.follow = 0;
+  V.follow = 0; V.troop = false;
   V.x = drag.x - (p[0] - drag.start[0]) / V.ts; V.y = drag.y - (p[1] - drag.start[1]) / V.ts;
   clamp();
 });
@@ -146,8 +164,8 @@ function lift(e) {
   if (!d || d.two || e.type === 'pointercancel') return;
   if (d.rect && V.tool) { applyTool(V.tool, d.from, tileAt(d.at)); Audio.play('ui'); return; }
   if (d.moved || !inside(d.at)) return;
-  const t = tileAt(d.at);
-  inspect(at(t.x, t.y, V.z), unitsNear(d.at));
+  const t = tileAt(d.at), i = at(t.x, t.y, V.z), near = unitsNear(d.at);
+  if (!battleTap(i, near)) inspect(i, near);
 }
 for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, lift);
 for (const t of ['touchstart', 'touchmove', 'touchend']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
@@ -170,9 +188,9 @@ document.addEventListener('change', e => { if (e.target.dataset.change) fire(e.t
 document.addEventListener('input', e => { if (e.target.dataset.input) fire(e.target, e.target.dataset.input); });
 const KEYS = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] };
 addEventListener('keydown', e => {
-  if (!app.G || e.target.matches('input, select, textarea') || e.metaKey || e.ctrlKey) return;
+  if (!app.G || $('.warscr') || e.target.matches('input, select, textarea') || e.metaKey || e.ctrlKey) return;
   const m = KEYS[e.key];
-  if (m) { V.follow = 0; V.x += m[0]; V.y += m[1]; clamp(); } else if (e.key === '<') app.level(1); else if (e.key === '>') app.level(-1); else if (e.key === ' ') { app.paused = !app.paused; tickHud(true); } else if (e.key === 't') { V.ascii = !V.ascii; app.savePrefs(); app.look(); } else if (e.key === 'Escape') { if (V.tool) setTool(null); else closeSheet(); } else return;
+  if (m) { V.follow = 0; V.x += m[0]; V.y += m[1]; clamp(); } else if (e.key === '<') app.level(1); else if (e.key === '>') app.level(-1); else if (e.key === ' ') fire({ dataset: {} }, 'pause'); else if (e.key === 't') { V.ascii = !V.ascii; app.savePrefs(); app.look(); } else if (e.key === 'Escape') { if (V.tool) setTool(null); else closeSheet(); } else return;
   e.preventDefault();
 });
 
@@ -189,18 +207,55 @@ function enter(G) {
   app.goto(u ? u.i : G.start);
   hooks.showOnMap = null;
 }
+// A map of a shared realm. When it is opened again, only the game under the view is replaced.
+app.showRoom = (G, again) => {
+  G.onAlert = alert_; G.onSound = Audio.play;
+  const same = again && app.G && app.G.id === G.id && !$('#hud').hidden;
+  app.G = G; useWorld(app.link.world);
+  if (same) { tickHud(true); return; }
+  lost = false; fresh();
+  V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = V.plan = null;
+  setLegendWorld(G.world); Setup.clearScreen(); hideSheet(); forget();
+  $('#hud').hidden = false;
+  drawHud(); size();
+  const b = ours() ? null : mineIn(G)[0], u = b ? menIn(G, b)[0] : folk(G)[0] || G.units[0];
+  app.goto(u ? u.i : G.start);
+  V.troop = !!b;
+};
+// The realm shut the map that we were looking at.
+app.closeRoom = (m, was) => {
+  const G = app.G;
+  V.tool = null; V.rect = V.plan = null;
+  const guest = was.kind === 'burrow' && was.side !== app.link.side && m.why === 'gates';
+  if ((guest || (was.kind === 'field' && !was.fight.look)) && G && !$('.warscr')) { drawDock(); aftermath(G, app.lastNote || WHY[m.why] || m.why); app.lastNote = ''; return; }
+  app.G = null; $('#hud').hidden = true;
+  if (m.why === 'fallen') { War.show(); toast('Nobody is left in the burrow. The lamps burn down one by one.', 2); return; }
+  War.show(was.fight ? was.fight.at : undefined);
+  toast(WHY[m.why] || m.why, 1);
+};
+const WHY = { gates: 'The assault is over, and the gates are shut behind us.', asleep: 'The burrow has gone to sleep.', fault: 'Something went wrong on that map, and the realm closed it.' };
+app.tell = n => {
+  if (n.end) { app.lastNote = n.txt; if (!ours() && !$('.warscr')) return; }
+  if (n.fight && V.autoPause && app.solo() && app.link.speed) app.pace(0);
+  const tap = n.at === undefined ? null : () => War.show(n.at);
+  toast(n.txt, n.lvl, -1, n.home ? () => app.goTo('home') : tap);
+  Audio.play(n.lvl > 1 ? 'warn' : 'note');
+};
 function alert_(lvl, txt, i) {
   if (lvl) { toast(txt, lvl, i); Audio.play(lvl > 1 ? 'warn' : 'note'); }
-  if (lvl > 1 && V.autoPause) { app.paused = true; tickHud(true); }
+  if (lvl > 1 && V.autoPause && app.link) { if (app.solo() && app.link.speed && ours()) app.pace(0); } else if (lvl > 1 && V.autoPause) { app.paused = true; tickHud(true); }
 }
 app.enter = enter;
+app.mapSheet = () => mapSheet();
 app.start = (world, site, plan, name) => {
+  if (app.link) { app.found(site, plan, name); return; }
   const G = Sim.newGame(world, site, plan, name);
   enter(G);
   save(true);
   sheet(name, () => `<p>Seven moles, a cart, and a hill nobody has dug yet. The sun is up, the ground is soft, and winter is three seasons away.</p><p>Dig a shaft. Get everyone under a roof. Brew something.</p><div class="row wrap gap">${btn('Begin', 'begin', { cls: 'pri' })}${btn('How to play', 'help')}</div>`);
 };
 app.leaveGame = () => {
+  if (app.link) app.shut();
   if (app.G) { app.G.onAlert = app.G.onSound = null; }
   app.G = null; V.tool = null;
   $('#hud').hidden = true; $('#hud').innerHTML = '';
@@ -209,6 +264,7 @@ app.leaveGame = () => {
 let saving = null;
 function save(quiet) {
   const G = app.G;
+  if (app.link) return app.saveRealm();
   if (!G || G.over) return Promise.resolve();
   if (saving) return saving;
   const n = folk(G).length;
@@ -266,11 +322,11 @@ function mapSheet() {
   on({ glayer: d => { layer = d.k; mapSheet.m.layer = d.k; mapSheet.m.draw(); document.querySelectorAll('[data-a=glayer]').forEach(b => b.classList.toggle('on', b.dataset.k === d.k)); } });
 }
 on({
-  cont: d => load(d.k), import: bringIn, begin: () => { hideSheet(); app.paused = false; tickHud(true); },
+  cont: d => load(d.k), import: bringIn, begin: () => { hideSheet(); if (app.solo()) app.pace(1); else app.paused = false; tickHud(true); },
   delslot: d => ask('Delete this save?', 'The burrow will be gone for good.', 'delyes', d.k), delyes: async d => { await Store.dropSave(d.k); hideSheet(); Setup.title(); },
   menu, msave: () => save(), mexport: sendOut, mleave: async () => { await save(true); hideSheet(); Setup.title(); },
   mretire: () => ask('Retire this burrow?', 'You will not be able to play it again. It will live on in the history of the world.', 'rejoin', 0), mquit: () => ask('Abandon this burrow?', 'Everyone leaves and it falls to ruin. You cannot undo this.', 'rejoin', 1),
-  rejoin: d => rejoin(d.k === '1'), wmap: mapSheet, legend: () => { legends(app.G.world, 'more'); }, openref: d => { legends(app.G.world, 'more'); fire({ dataset: { a: 'ref', k: d.k } }); },
+  rejoin: d => rejoin(d.k === '1'), legend: () => { legends(app.G.world, 'more'); }, openref: d => { legends(app.G.world, 'more'); fire({ dataset: { a: 'ref', k: d.k } }); },
 });
 
 // ---------- the back button of the phone ----------
@@ -278,7 +334,7 @@ on({
 function goBack() {
   if (sheetOpen()) { const b = document.querySelector('#sheet header [aria-label=Back]'); if (b) fire(b); else closeSheet(); return true; }
   if (V.tool) { setTool(null); return true; }
-  if (app.G) { fire({ dataset: {} }, 'menu'); return true; }
+  if (app.G && !$('.warscr')) { fire({ dataset: {} }, app.link ? 'wmap' : 'menu'); return true; }
   const b = document.querySelector('#screen header [aria-label=Back]');
   if (b) fire(b);
   return !!b;
