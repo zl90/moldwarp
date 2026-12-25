@@ -2,15 +2,17 @@
 import { F, MATS, ITEMS, BUILD, NEEDS, TPD, itemName } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { dist, near8, near4, sees, oneStep } from './path.js';
-import { comps, say, free, moveItem, release, assign, jobDone, folk, hostile, ofType, zonesOf, inZone, fx, year, carried, chronicle, Z } from './core.js';
+import { SPECIAL, comps, say, free, moveItem, release, assign, jobDone, folk, hostile, ofType, zonesOf, inZone, fx, year, carried, chronicle, Z } from './core.js';
 import { an, skill, train, think, step, meet, bond, friendly, first, ageOf } from './units.js';
 import { findItem, builts, edible, allowed } from './match.js';
-import { findWork, runJob, go, SPECIAL, shoreFor, fetching, consume, freeBed } from './jobs.js';
+import { findWork, runJob, go, shoreFor, fetching, consume, freeBed } from './jobs.js';
 import { roomValue, removeBuilding, mid } from './build.js';
 import { addSeeds, writeBook } from './craft.js';
 import { attack, die, brawl } from './combat.js';
 import { needsCare, downed, canUse } from './body.js';
 import { soldierTick, onDuty, equip } from './squads.js';
+import { partake } from './feast.js';
+import { admirePanel } from './tapestry.js';
 
 export function folkTick(G, u) {
   const t = G.tick;
@@ -362,7 +364,7 @@ const ACT = {
   fight(G, u) { train(G, u, 'fight', 20); think(G, u, 'bout', 'enjoyed a practice bout', 3, 2); },
   help(G, u) { think(G, u, 'help', 'sat with the sick', 5, 3); },
   shop(G, u) { think(G, u, 'fine', 'admired fine things', 4, 2); },
-  party(G, u) { think(G, u, 'party', `danced and ate at the ${G.feast ? G.feast.n : 'feast'}`, 16, 7); for (const k of ['friends', 'feast', 'music', 'drink', 'rest']) meet(u, k); const o = mate(G, u, 5); if (o) { bond(G, u, o, 20); courting(G, u, o); } },
+  party(G, u) { partake(G, u); for (const k of ['friends', 'feast', 'music', 'drink', 'rest']) meet(u, k); const o = mate(G, u, 5); if (o) { bond(G, u, o, 20); courting(G, u, o); } },
 };
 const mate = (G, u, d) => { const l = folk(G).filter(o => o !== u && !o.child && !o.asleep && dist(o.i, u.i) <= d); return l.length ? pick(G.rng, l) : null; };
 SPECIAL.act = (G, u, j) => {
@@ -414,7 +416,8 @@ function courting(G, u, o) {
   chronicle(G, `${u.name} and ${o.name} were wed at {s${G.home}}.`, 0);
 }
 function admire(G, u) {
-  const b = near8(u.i).map(k => G.buildings.get(G.bAt[k])).find(q => q && q.built && ['statue', 'pedestal', 'lantern', 'window', 'altar'].includes(q.type));
+  const b = near8(u.i).map(k => G.buildings.get(G.bAt[k])).find(q => q && q.built && ['statue', 'pedestal', 'lantern', 'window', 'altar', 'bell', 'tapestry'].includes(q.type));
+  if (b && b.type === 'tapestry' && admirePanel(G, u, b)) { meet(u, 'art', 55); return; }
   if (b) { think(G, u, 'art', b.type === 'pedestal' ? 'gazed at a treasure' : `admired ${an(BUILD[b.type].n.toLowerCase())}`, 3 + Math.min(9, (b.q || 0) * 2), 2); meet(u, 'art', 40); }
   if (G.flag[u.i] & F.ENGRAVED) { think(G, u, 'eng', 'admired an engraving', 5, 2); meet(u, 'art', 30); }
 }

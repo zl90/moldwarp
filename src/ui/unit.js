@@ -19,7 +19,7 @@ const thing = j => { const it = j.items && app.G.items.get(j.items[0]); return i
 const MARKS = { dig: 'Digging', stair: 'Digging a shaft', ramp: 'Digging a ramp', pit: 'Digging a pit', chop: 'Felling a tree', pick: 'Gathering plants', smooth: 'Smoothing stone', engrave: 'Engraving', unmake: 'Taking down stonework' };
 const DOES = {
   desig: j => { const d = app.G.desig.get(j.d); return MARKS[d ? d.t : j.k] || 'Working'; }, make: j => `Making: ${RECIPES[j.r].n.toLowerCase()}`, build: j => { const b = app.G.buildings.get(j.b); return b ? `Building ${an(BUILD[b.type].n.toLowerCase())}` : 'Building'; },
-  haul: j => `Carrying ${thing(j)}`, bury: () => 'Burying the dead', undo: () => 'Taking something down', reload: () => 'Resetting a trap', pull: () => 'Going to a lever', crank: () => 'Pumping', fire: () => 'Working a siege engine', tame: () => 'Taming a beast', sow: j => `Sowing ${j.crop}`, reap: () => 'Harvesting', tend: j => `Tending ${target(j)}`, feed: j => `Bringing food to ${target(j)}`,
+  haul: j => `Carrying ${thing(j)}`, bury: () => 'Burying the dead', undo: () => 'Taking something down', reload: () => 'Resetting a trap', pull: j => ((app.G.buildings.get(j.b) || {}).type === 'bell' ? 'Going to ring the great bell' : 'Going to a lever'), search: () => 'Searching for an old secret', crank: () => 'Pumping', fire: () => 'Working a siege engine', tame: () => 'Taming a beast', sow: j => `Sowing ${j.crop}`, reap: () => 'Harvesting', tend: j => `Tending ${target(j)}`, feed: j => `Bringing food to ${target(j)}`,
   fish: () => 'Fishing', clean: () => 'Cleaning', slaughter: () => 'Slaughtering a beast', milk: () => 'Milking', shear: () => 'Shearing', pasture: () => 'Fetching a beast', lead: j => `Leading ${target(j)}`, drill: () => 'Training a war beast', fill: () => 'Filling a pond', hunt: j => `Hunting ${target(j)}`, show: () => 'Setting up a display',
   eat: () => 'Eating', drink: () => 'Drinking', sleep: () => 'Sleeping', wear: () => 'Getting dressed', quiver: () => 'Fetching bolts', fight: j => `Fighting ${target(j)}`, flee: () => 'Running away', rescue: j => `Carrying ${target(j)} to bed`, relic: () => 'Working on something strange', post: () => 'Practising at a post', butts: () => 'Practising at the butts', spar: j => `Sparring with ${target(j)}`,
 };
@@ -99,7 +99,7 @@ const word = (v, a, b) => { if (v < .36) return a; return v > .64 ? b : ''; };
 export const list = a => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
 function other(G, u) {
   const d = UNITS[u.k], foe = hostile(u), caged = G.held.includes(u), st = [];
-  if (foe) st.push('A foe'); else if (u.tamed) st.push(u.owner && find(u.owner) ? `Belongs to ${find(u.owner).name}` : 'Tame'); else if (u.k === 'guest') st.push('A visitor'); else if (u.k === 'trader') st.push('With the caravan'); else st.push('Wild');
+  if (foe) st.push('A foe'); else if (u.tamed) st.push(u.owner && find(u.owner) ? `Belongs to ${find(u.owner).name}` : 'Tame'); else if (u.k === 'guest') st.push('A visitor'); else if (u.k === 'ally') st.push('A sworn friend'); else if (u.k === 'trader') st.push('With the caravan'); else st.push('Wild');
   if (caged) st.push('caged'); else if (downed(G, u)) st.push('down');
   if (u.job) st.push(doing(G, u).toLowerCase());
   const own = u.tamed && !caged;

@@ -12,6 +12,7 @@ import { paint, pic } from './ui/icons.js';
 import { drawHud, tickHud, drawDock, setTool, applyTool, previewRect } from './ui/hud.js';
 import { inspect } from './ui/look.js';
 import './ui/manage.js';
+import './ui/tales.js';
 import './ui/prepare.js';
 import './ui/help.js';
 import * as Setup from './ui/setup.js';

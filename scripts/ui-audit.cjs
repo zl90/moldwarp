@@ -132,6 +132,7 @@ function look() {
       if (!G.site.traders.length) G.site.traders.push({ civ: G.world.civs.find(c => c.alive).id, d: 5 });
       if (!G.caravan) V.makeCaravan(G);
       for (let k = 0; k < 4000 && !(G.caravan && G.caravan.here); k++) S.tick(G);
+      (await import('./test/tell.js')).tell(G);
       window.moldwarp.enter(G); window.bot = bot;
       return Object.keys(U).length;
     });

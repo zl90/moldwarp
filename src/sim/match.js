@@ -12,8 +12,8 @@ const yes = () => true;
 export const KINDS = {
   any: [['boulder', 'block', 'log'], yes], rock: [['boulder', 'block'], yes], fuel: [['charcoal', 'ore'], it => it.t === 'charcoal' || MATS[it.m].k === 'fuel'], ore: [['ore'], it => !!MATS[it.m].bar], metal: [['bar'], yes],
   flux: [['boulder'], it => !!MATS[it.m].flux], brewable: [['crop'], it => has(it, 'drink')], cookable: [['crop', 'meat', 'fish', 'egg', 'cheese', 'honey', 'flour', 'tallow', 'oil'], it => it.t !== 'crop' || has(it, 'eat')],
-  carcass: [['corpse'], it => !it.mole && UNITS[it.kind] && UNITS[it.kind].meat > 0], decorable: [DECOR, it => !it.deco && !it.held], meltable: [METAL_GOODS, it => it.melt && MATS[it.m].k === 'metal'], threshable: [['crop'], it => has(it, 'thresh')],
-  millable: [['crop'], it => { const c = CROPS[MATS[it.m].n]; return !!c && c.mill === 'flour'; }], fat: [['tallow', 'oil'], yes], weapon: [BLADES, yes], cage: [['cage'], it => !it.who], fullcage: [['cage'], it => !!it.who],
+  carcass: [['corpse'], it => !it.mole && UNITS[it.kind] && UNITS[it.kind].meat > 0], decorable: [DECOR, it => !it.deco && !it.held && !it.hero], meltable: [METAL_GOODS, it => it.melt && !it.hero && MATS[it.m].k === 'metal'], threshable: [['crop'], it => has(it, 'thresh')],
+  millable: [['crop'], it => { const c = CROPS[MATS[it.m].n]; return !!c && c.mill === 'flour'; }], fat: [['tallow', 'oil'], yes], weapon: [BLADES, it => !it.hero], cage: [['cage'], it => !it.who], fullcage: [['cage'], it => !!it.who],
 };
 export const typesOf = k => (KINDS[k] ? KINDS[k][0] : [k]);
 export function matches([k, mn], it) {

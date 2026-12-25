@@ -1,5 +1,5 @@
 // The turning of days: families, offices, law, beasts, weather and the household of the burrow.
-import { T, F, L, N, W, H, M, MATS, ITEMS, UNITS, BUILD, CROPS, TPD, DPS, BIOMES, LABORS, itemValue } from '../data.js';
+import { T, F, L, N, W, H, M, MATS, ITEMS, UNITS, BUILD, CROPS, TPD, BIOMES, LABORS, itemValue } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { dist, near8, near4, oneStep } from './path.js';
 import { say, folk, addItem, delItem, itemsOn, ofType, setTile, chronicle, day, year, season, worldYear, zonesOf, inZone as within, free, wake, refreshWalk, release, comps, moveItem } from './core.js';
@@ -252,16 +252,6 @@ export function healDay(G) {
 const lame = u => partsOf(u).some((p, k) => /leg|foot/.test(p.r) && !p.f.includes('c') && lost(u, k)) || (u.legs < 1 && (u.scars || []).some(s => s.nerve)) || (u.legs < .34 && u.wo.some(w => w.x & 3));
 function take(G, c) { moveItem(G, c, -1); }
 // ---- feasts, at the turn of each season ----
-const FEASTS = ['Feast of First Buds', 'Midsummer Bonfire', 'Harvest Table', 'Long Night Supper'];
-export function feastDay(G) {
-  const s = season(G), z = zonesOf(G, 'tavern')[0] || zonesOf(G, 'hall')[0];
-  if (day(G) % DPS !== [3, 3, 6, 3][s] || !z || G.raid || G.alarm) return;
-  let meals = 0;
-  for (const it of ofType(G, 'meal')) meals += it.n;
-  if (meals < folk(G).length) { if (folk(G).length > 9) say(G, `It is time for the ${FEASTS[s]}, but there are not enough hot meals.`, 1); return; }
-  G.feast = { n: FEASTS[s], at: z.tiles.filter(i => G.walk[i] === 1), end: G.tick + TPD * .55 };
-  say(G, `The ${FEASTS[s]} begins! There will be songs, and second helpings.`, 1, z.tiles[0]);
-}
 // ---- the steward shares out work orders ----
 export function stewardTick(G, RECIPES, stockOf) {
   if (!G.work.length || !holder(G, 'steward')) return;

@@ -120,6 +120,25 @@ mkdirSync(OUT, { recursive: true });
   assert.notEqual((await state()).items, items);
   step('a trade');
 
+  await p.evaluate(async () => { const G = window.moldwarp.G; window.told = (await import('./test/tell.js')).tell(G); window.moldwarp.paused = true; document.querySelector('#sheet').hidden = true; });
+  const tale = async a => { await tap('#nav [data-a=more]'); await tap(`#sheet [data-a=${a}]`); }, G_ = fn => p.evaluate(`(G => ${fn})(window.moldwarp.G)`);
+  await tale('triddle'); await shot('7-riddle');
+  await tap('#sheet [data-a=taim]'); await wait(300);
+  const port = p.viewportSize();
+  await p.touchscreen.tap(port.width / 2, port.height / 2); await wait(200);
+  assert.ok(await G_('G.riddle.mark >= 0'), 'no search mark'); await shot('8-search');
+  await tap('[data-a=tdone]');
+  await tale('tlord'); await shot('9-warlord'); await tap('#sheet [data-a=tturnip]');
+  assert.equal(await G_('G.lord.plan'), 'march'); await tap('#sheet [data-a=close]');
+  await tale('toath'); await tap('#sheet [data-a=bld]'); await tap('#sheet [data-a=bring]');
+  assert.ok(await G_('[...G.buildings.values()].some(b => b.type === "bell" && b.pull)')); await tap('#sheet [data-a=close]');
+  await tale('ttap'); await shot('10-tapestry'); await tap('#sheet [data-a=close]');
+  await tale('tgreat'); await shot('11-table'); await tap('#sheet [data-a=close]');
+  await tap('#nav [data-a=more]'); await tap('[data-a=menu]'); await tap('[data-a=msave]'); await wait(500);
+  const told = await p.evaluate(async () => { const { listSaves, get } = await import('./src/store.js'); const l = await listSaves(), o = await get(l[0].id) || await get(`save:${l[0].id}`); return o ? { step: o.riddle.step, plan: o.lord.plan } : Object.keys(l[0]); });
+  assert.deepEqual(told, { step: 0, plan: 'march' }, 'the tales are not in the save');
+  step('riddle, warlord, bell, tapestry and table by touch');
+
   await p.evaluate(() => { document.querySelector('#sheet').hidden = true; });
   await tap('#side [data-a=look]'); await wait(200); await shot('5-ascii'); await tap('#side [data-a=look]');
   await tap('#nav [data-a=more]'); await tap('[data-a=menu]'); await tap('[data-a=mretire]'); await tap('[data-a=rejoin]');

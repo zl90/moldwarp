@@ -11,6 +11,8 @@ import { wander } from './folk.js';
 import { makeBeast } from '../world/peoples.js';
 import { liveSites } from '../world/history.js';
 import { downed, refresh } from './body.js';
+import { askBell } from './bell.js';
+import { bladeName } from './riddle.js';
 
 // ---- where things come from ----
 export function edge(G) {
@@ -75,7 +77,7 @@ function depart(G, u) {
     const it = G.items.get(u.loot);
     if (it) {
       say(G, `${u.name} escaped with ${itemName(it)}!`, 2);
-      if (it.t === 'relic') { chronicle(G, `{a${it.rid}} was stolen from {s${G.home}}.`); const a = G.world.relics[it.rid]; if (a) a.state = 'lost'; }
+      if (it.rid !== undefined) { chronicle(G, `{a${it.rid}} was stolen from {s${G.home}}.`); const a = G.world.relics[it.rid]; if (a) a.state = 'lost'; }
       delItem(G, it);
     }
   }
@@ -114,9 +116,9 @@ function quarry(G, u) {
   let best = null, bd = 1e9;
   for (const m of G.units) {
     if (m.gone || m === u) continue;
-    const prey = m.k === 'mole' || m.k === 'trader' || m.k === 'guest' || (m.tamed && dist(m.i, u.i) < 8) || (u.berserk && hostile(m));
+    const prey = m.k === 'mole' || m.k === 'trader' || m.k === 'guest' || m.k === 'ally' || (m.tamed && dist(m.i, u.i) < 8) || (u.berserk && hostile(m));
     if (!prey || (m.k === 'mole' && m.enemy && !u.berserk)) continue;
-    const q = dist(u.i, m.i) + (u.last === m.id ? -2 : 0) + (m.k === 'mole' ? 0 : 6) + (downed(G, m) ? 4 : 0);
+    const q = dist(u.i, m.i) + (u.last === m.id ? -2 : 0) + (m.k === 'mole' || m.k === 'ally' ? 0 : 6) + (downed(G, m) ? 4 : 0) - (u.lord && G.lord && G.lord.trait === 'proud' && bladeName(G, m) ? 12 : 0);
     if (q < bd) { bd = q; best = m; }
   }
   return best;
@@ -235,7 +237,7 @@ export function raiseGhost(G, d) {
 }
 // ---- raids ----
 const ARMS = ['sword', 'axe', 'spear', 'maul', 'dagger'];
-function arm(G, u, t, m, q = 0) { const it = addItem(G, t, m, -1, { q }); it.res = it.held = u.id; u.eq[ITEMS[t].wear || t] = it.id; }
+export function arm(G, u, t, m, q = 0) { const it = addItem(G, t, m, -1, { q }); it.res = it.held = u.id; u.eq[ITEMS[t].wear || t] = it.id; }
 export function raid(G, force) {
   const R = G.rng, w = G.world, y = year(G), rich = G.wealth || 0;
   const foes = w.civs.filter(c => c.alive && ['weasel', 'fox', 'rat'].includes(c.p) && liveSites(w, c).length);
@@ -244,8 +246,18 @@ export function raid(G, force) {
   const n = force || Math.min(34, most, Math.round((y ? 2 + y * 2 : 1) + rich / 9000 + (G.site.risk || 1) + rnd(R) * 1.5)), e = edge(G);
   G.lastRaid = G.tick;
   if (e < 0) return;
-  const cap = civ && civ.leader !== null && civ.leader !== undefined ? w.figs[civ.leader] : null, until = G.tick + TPD * 4;
+  const cap = civ && civ.leader !== null && civ.leader !== undefined ? w.figs[civ.leader] : null;
   const kind = { weasel: 'weasel', fox: 'foxguard', rat: 'rat' }[civ ? civ.p : 'weasel'];
+  band(G, e, n, kind, G.tick + TPD * 4, y, cap);
+  G.raid = { n, k0: G.stats.deaths, civ: civ ? civ.id : null, t: G.tick };
+  G.stats.raids = (G.stats.raids || 0) + 1;
+  say(G, `${n} raiders${civ ? ` from ${civ.n}` : ''} are upon us! To arms!`, 2, e, 'fight');
+  chronicle(G, `${civ ? `{c${civ.id}}` : 'Raiders'} attacked {s${G.home}} with ${n} warriors.`);
+  askBell(G, 'danger');
+}
+// A band of raiders steps onto the map at tile e, armed as the years allow.
+export function band(G, e, n, kind, until, y, cap = null) {
+  const R = G.rng;
   let metal = 'copper';
   if (y > 0) metal = 'bronze';
   if (y > 2) metal = 'iron';
@@ -260,14 +272,10 @@ export function raid(G, force) {
     if (rnd(R) < .15 + y * .1) arm(G, u, 'mail', y > 2 ? metal : 'hide');
     if (rnd(R) < .4) arm(G, u, 'shield', 'oak');
   }
-  G.raid = { n, k0: G.stats.deaths, civ: civ ? civ.id : null, t: G.tick };
-  G.stats.raids = (G.stats.raids || 0) + 1;
-  say(G, `${n} raiders${civ ? ` from ${civ.n}` : ''} are upon us! To arms!`, 2, e, 'fight');
-  chronicle(G, `${civ ? `{c${civ.id}}` : 'Raiders'} attacked {s${G.home}} with ${n} warriors.`);
 }
 export function raidWatch(G) {
   const r = G.units.filter(u => u.raid && !u.gone);
-  if (!r.length) { say(G, 'The raid is over.', 1); chronicle(G, `{s${G.home}} stood against the raiders.`, 0); G.raid = null; return; }
+  if (!r.length) { say(G, 'The raid is over.', 1); if (!G.raid.lord) chronicle(G, `{s${G.home}} stood against the raiders.`, 0); G.raid = null; return; }
   if (G.raid.over) return;
   const few = r.length <= G.raid.n * .4, sated = G.stats.deaths - G.raid.k0 >= 3 + year(G) * 2;
   if (!few && !sated) return;

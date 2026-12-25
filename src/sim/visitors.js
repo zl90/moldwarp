@@ -11,6 +11,8 @@ import { attack } from './combat.js';
 import { wander } from './folk.js';
 import { mid } from './build.js';
 import { menOf } from './squads.js';
+import { befriend } from './bell.js';
+import { reply, welcome } from './warlord.js';
 import { PEOPLES } from '../world/peoples.js';
 import { wdist, useWorld } from '../world/dims.js';
 
@@ -55,7 +57,7 @@ export const priceOf = (G, g) => Math.ceil((g.beast ? UNITS[g.beast].price * 1.6
 export const offerOf = (G, it) => Math.max(1, Math.round(itemValue(it) * (G.caravan && ITEMS[it.t].cat === G.caravan.want ? 1.6 : 1)));
 export const broker = G => { const u = G.unitById.get(G.offices.broker) || G.unitById.get(G.offices.elder); return u && !u.gone ? u : null; };
 const brokerSkill = G => { const b = broker(G); return b ? skill(b, 'appraise') : 0; };
-export const sellable = G => [...G.items.values()].filter(it => free(it) && !RARE.includes(it.t) && !it.mole && ITEMS[it.t].cat !== 'corpse' && ITEMS[it.t].cat !== 'refuse' && it.t !== 'boulder' && comps(G)[it.i] > 0);
+export const sellable = G => [...G.items.values()].filter(it => free(it) && !it.hero && !RARE.includes(it.t) && !it.mole && ITEMS[it.t].cat !== 'corpse' && ITEMS[it.t].cat !== 'refuse' && it.t !== 'boulder' && comps(G)[it.i] > 0);
 export function traderTick(G, u) {
   const c = G.caravan;
   if (u.cd > 0 || u.out > G.tick) return undefined;
@@ -82,7 +84,7 @@ export function trade(G, sell, buy, gift) {
     delete o.id; delete o.dear;
     addItem(G, g.t, g.m, at(), o);
   }
-  if (vs > vb * 1.25 || gift) { c.mood = Math.min(5, c.mood + 1); G.goodwill = (G.goodwill || 0) + 2; }
+  if (vs > vb * 1.25 || gift) { c.mood = Math.min(5, c.mood + 1); G.goodwill = (G.goodwill || 0) + 2; befriend(G, 2); }
   G.stats.trades += vs;
   if (s.length && b.length) G.dealt = 1;
   return { ok: true, vs, vb };
@@ -91,7 +93,7 @@ export function addBeast(G, k, i, o = {}) {
   return addUnit(G, k, i, { name: an(UNITS[k].n), tamed: 1, milkAt: G.tick + TPD, woolAt: G.tick + TPD * 6, born: worldYear(G), day0: G.tick, ...o });
 }
 // ---- newcomers ----
-const FOLKS = ['mole', 'mole', 'mole', 'mole', 'mole', 'mouse', 'hedgehog', 'squirrel', 'otter', 'vole', 'badger'];
+const FOLKS = ['mole', 'mole', 'mole', 'mole', 'mole', 'mouse', 'hedgehog', 'squirrel', 'otter', 'vole', 'badger', 'hare'];
 export function migrants(G, n) {
   const R = G.rng, e = edge(G);
   if (e < 0) return;
@@ -109,6 +111,15 @@ export function migrants(G, n) {
   G.stats.migrants += came;
   say(G, `${came} newcomer${came > 1 ? 's have' : ' has'} arrived, looking for a home.`, 2, e, 'folk');
 }
+// Captives from a broken horde come in at the edge of the map.
+export function freed(G, n) {
+  const e = edge(G);
+  if (e < 0) return 0;
+  for (let k = 0; k < n; k++) { const u = settler(G, e, { peo: pick(G.rng, FOLKS) }); u.freed = 1; think(G, u, 'free', 'walked out of a camp and into a home', 25, 40); }
+  G.stats.migrants += n;
+  say(G, `${n} freed captives have come home with us.`, 1, e, 'folk');
+  return n;
+}
 function settler(G, e, o) {
   const R = G.rng, u = addFolk(G, e, o);
   u.sk[pick(R, Object.keys(LABORS))] = ri(R, 150, 2200);
@@ -119,7 +130,7 @@ function settler(G, e, o) {
   return u;
 }
 // ---- travellers at the tavern ----
-const GUESTS = { bard: { sk: 'music', n: 'bard' }, scholar: { sk: 'scholar', n: 'scholar' }, sellsword: { sk: 'sword', n: 'sellsword' }, pilgrim: { sk: 'pray', n: 'pilgrim' }, healer: { sk: 'surgery', n: 'healer' } };
+const GUESTS = { bard: { sk: 'music', n: 'bard' }, scholar: { sk: 'scholar', n: 'scholar' }, sellsword: { sk: 'sword', n: 'sellsword' }, pilgrim: { sk: 'pray', n: 'pilgrim' }, healer: { sk: 'surgery', n: 'healer' }, neighbour: { sk: 'social', n: 'neighbor' } };
 export function guests(G) {
   const R = G.rng, draw = ['tavern', 'library', 'temple'].filter(t => zonesOf(G, t).length);
   if (!draw.length || G.raid || G.units.filter(u => u.k === 'guest').length > 5 || rnd(R) > .3 + draw.length * .12) return;
@@ -152,6 +163,7 @@ export function guestTick(G, u) {
 export function answer(G, id, yes) {
   const p = G.petitions.find(q => q.id === id);
   if (!p) return;
+  if (p.k === 'tribute') { if (!reply(G, yes)) say(G, 'The stores cannot spare enough to pay the tribute.', 1); return; }
   G.petitions.splice(G.petitions.indexOf(p), 1);
   if (p.k === 'join') {
     const u = G.unitById.get(p.who);
@@ -160,7 +172,8 @@ export function answer(G, id, yes) {
     u.k = 'mole'; u.until = 0; u.came = G.tick; u.path = null; u.hu = 30; u.th2 = 30; u.ti = 20;
     say(G, `${u.name} is now one of us.`, 1, u.i, 'folk');
     G.stats.migrants++;
-  } else if (yes) { p.ok = 1; p.end = G.tick + TPD * 28; G.promises.push(p); say(G, `A promise was made: ${p.n}`, 0); } else for (const m of folk(G)) if (p.side.includes(m.id)) think(G, m, 'refused', 'was refused by the elder', -8, 8);
+  } else if (p.k === 'captives') welcome(G, p, yes);
+  else if (yes) { p.ok = 1; p.end = G.tick + TPD * 28; G.promises.push(p); say(G, `A promise was made: ${p.n}`, 0); } else for (const m of folk(G)) if (p.side.includes(m.id)) think(G, m, 'refused', 'was refused by the elder', -8, 8);
 }
 // Followers of a god ask for a temple. Workers of one trade ask for a guildhall.
 export function askFor(G) {
@@ -259,5 +272,5 @@ const RESULT = {
     addItem(G, 'relic', pick(G.rng, ['gold', 'silver', 'steel', 'marble']), e, { name: a.n, desc: a.desc || `A ${a.type} made in ${a.made}.`, val: 2400, q: 5, rid: a.id });
     say(G, `${name} brought home ${a.n}, ${an(a.type)}!${tail}`, 2, e); chronicle(G, `Warriors of {s${G.home}} carried {a${a.id}} home from {s${s.id}}.`);
   },
-  treaty(G, m, s, e, name) { G.goodwill = (G.goodwill || 0) + 6; const c = s.civ; if (!G.site.traders.some(t => t.civ === c)) G.site.traders.push({ civ: c, site: s.id, d: m.d }); say(G, `${name} were made welcome at ${s.n}. Their traders will visit.`, 1, e); },
+  treaty(G, m, s, e, name) { G.goodwill = (G.goodwill || 0) + 6; befriend(G, 9); const c = s.civ; if (!G.site.traders.some(t => t.civ === c)) G.site.traders.push({ civ: c, site: s.id, d: m.d }); say(G, `${name} were made welcome at ${s.n}. Their traders will visit.`, 1, e); },
 };

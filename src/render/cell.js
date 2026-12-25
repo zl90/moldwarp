@@ -2,6 +2,7 @@
 import { W, H, L, T, F, M, MATS, ITEMS, BUILD, CROPS, BIOMES, TPD, CHANNELS, ZONES } from '../data.js';
 import { ground, wall, water, ember, plant, treeLook, shadow } from '../art/tiles.js';
 import { partArt, itemArt, shopArt, shopColours, wheelArt } from '../art/things.js';
+import { tapestryArt } from '../art/panels.js';
 import { shade } from '../art/paint.js';
 import { hash2 } from '../rng.js';
 import { season } from '../sim/core.js';
@@ -44,7 +45,9 @@ export function cellKey(G, V, i, x, y, ph, blink) {
   if (G.water[k] || G.mag[k] || G.tile[k] === T.EMBER) h = mix(h, ph + 11);
   if (G.bAt[k]) {
     const b = G.buildings.get(G.bAt[k]);
-    if (b) h = mix(h, b.id * 64 + (b.built ? 1 : 2 + (blink ? 1 : 0)) + (b.open ? 4 : 0) + (b.up ? 8 : 0) + (b.sprung ? 16 : 0) + (b.locked ? 32 : 0) + (b.undo ? 7 + blink : 0) + (b.lack ? 5 : 0) + ((b.ch || 0) << 12) + ((b.show || b.holds || b.who ? 1 : 0) << 16) + (b.on && ph ? 1 << 17 : 0) + (b.upAt && G.tick - b.upAt < 20 ? 1 << 18 : 0));
+    if (b) h = mix(h, b.id * 64 + (b.built ? 1 : 2 + (blink ? 1 : 0)) + (b.open ? 4 : 0) + (b.up ? 8 : 0) + (b.sprung ? 16 : 0) + (b.locked ? 32 : 0) + (b.undo ? 7 + blink : 0) + (b.lack ? 5 : 0) + ((b.ch || 0) << 12) + ((b.show || b.holds || b.who ? 1 : 0) << 16) + (b.on && ph ? 1 << 17 : 0) + (b.upAt && G.tick - b.upAt < 20 ? 1 << 18 : 0) + ((b.panels ? b.panels.length : 0) << 20));
+    if (b && b.type === 'table' && laid(G, k)) h = mix(h, 31);
+    if (b && b.type === 'bell' && G.tick - (b.rung || -99) < 60) h = mix(h, 37 + ph);
   }
   const a = G.itemsAt.get(k);
   if (a) { const it = G.items.get(a[a.length - 1]); if (it) h = mix(mix(h, it.id * 8 + (it.forbid ? 1 : 0) + (it.mark ? 2 : 0) + (it.melt ? 4 : 0)), a.length + (it.t === 'relic' ? blink * 1000 : 0)); }
@@ -187,23 +190,34 @@ function farm(P, i) {
 const GLOW = { gate: b => (b.open ? 'gateopen' : 'gate'), trap: b => (b.sprung ? 'trap0' : 'trap'), wtrap: b => (b.sprung ? 'trap0' : 'wtrap'), ctrap: b => (b.sprung ? 'trap0' : 'ctrap'), drawbridge: b => (b.up ? 'bridgeup' : 'bridge') };
 const ASCII_B = { gate: b => (b.open ? '∩' : '#'), door: b => (b.locked ? 'Φ' : '+'), trap: b => (b.sprung ? '_' : '^'), wtrap: b => (b.sprung ? '_' : '^'), ctrap: b => (b.sprung ? '_' : '^'), drawbridge: b => (b.up ? '▓' : '═') };
 const PATTERN = ['╔', '═', '╗', '║', ' ', '║', '╚', '═', '╝'];
+function bodyColour(b, m) { // a bell shows its metal, and everything else its main material
+  if (b.type === 'bell') return MATS[(b.used && b.used[0] && b.used[0].m) || M.bronze].c;
+  return b.m ? m.c : '#8a6236';
+}
 function building(P, i) {
   const { G, c, s, X, Y } = P, b = G.buildings.get(G.bAt[i]);
   if (!b) return;
-  const B = BUILD[b.type], m = MATS[b.m || 0], col = b.m ? m.c : '#8a6236', k = b.tiles.indexOf(i), ch = b.ch === undefined ? '#f0d060' : CHANNELS[b.ch];
+  const B = BUILD[b.type], m = MATS[b.m || 0], col = bodyColour(b, m), k = b.tiles.indexOf(i), ch = b.ch === undefined ? '#f0d060' : CHANNELS[b.ch];
   c.globalAlpha = b.built ? 1 : .45;
   if (b.type === 'waterwheel') {
     if (P.asc) P.ch('☼', P.ph && b.on ? '#e0c080' : '#a87c48', NIL); else { const w = wheelArt(b.turn ? 1 : 0); if (b.turn) c.drawImage(w, 0, k * 16, 16, 16, X, Y, s, s); else c.drawImage(w, k * 16, 0, 16, 16, X, Y, s, s); }
+  } else if (b.type === 'tapestry') {
+    if (P.asc) P.ch(b.panels && b.panels.length ? '▒' : '░', ['#d8a838', '#c05048', '#6090c0'][k], '#3c1c1c'); else c.drawImage(tapestryArt(b.panels), k * 16, 0, 16, 16, X, Y, s, s);
   } else if (b.tiles.length === 9) {
     if (P.asc) { const [d, a] = shopColours(b.type); P.ch(k === 4 ? B.g : PATTERN[k], k === 4 ? '#ffffff' : a, shade(d, -.62)); } else c.drawImage(shopArt(b.type), (k % 3) * 16, ((k / 3) | 0) * 16, 16, 16, X, Y, s, s);
   } else if (P.asc) P.ch(ASCII_B[b.type] ? ASCII_B[b.type](b) : B.g, b.ch === undefined ? shade(col, .25) : ch, '#16131c');
   else { P.put(partArt(GLOW[b.type] ? GLOW[b.type](b) : b.type, col, ch)); if (b.locked) P.put(partArt('lock', col), .28, .3, .5); if (b.type === 'spikes' && b.upAt && G.tick - b.upAt < 20) P.ch('↑', '#e0e8f0'); }
   c.globalAlpha = 1;
+  if (b.built && b.type === 'table' && laid(G, i)) { if (P.asc) P.ch('%', '#ffd070', '#2c1c10'); else P.put(itemArt(DISHES[(i + b.id) % 5], '#a87c48', '#f0b050'), .1, -.12, .8); }
+  if (b.type === 'bell' && G.tick - (b.rung || -99) < 60) P.ch(P.ph ? '(' : ')', '#ffe080');
   if (b.show && b.built) { const it = G.items.get(b.show); if (it) P.put(itemArt(it.t, MATS[it.m].c), .1, -.18, .8); }
   if (b.holds) { const u = G.held.find(q => q.id === b.holds); if (u) P.ch((u.name.replace(/^(a|an|the) /, '')[0] || '?'), '#ff9080'); }
   if (!b.built && k === b.tiles.length >> 1 && P.blink) P.ch(b.lack ? '!' : '?', b.lack ? '#ff8060' : '#ffe080');
   if (b.undo && P.blink) P.ch('×', '#ff5050');
 }
+// Is a feast on, and is this table at it?
+const laid = (G, i) => { const f = G.feast; if (!f || !f.menu) return false; const z = G.zones.find(q => q.type === f.z && q.tiles.includes(f.at[0])); return !!z && G.zset.get(z.id).has(i); };
+const DISHES = ['meal', 'cheese', 'meal', 'honey', 'drink'];
 const NEUTRAL = '#8a6a58';
 export function itemColour(it) { const m = MATS[it.t === 'drink' ? it.bm || M.oak : it.m] || MATS[0]; if (it.dyed) return '#5078e8'; return m.id ? m.c : NEUTRAL; }
 function item(P, i) {

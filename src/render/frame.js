@@ -44,13 +44,13 @@ function drawLand(ctx, G, V, now) {
     y += h;
   }
 }
-const LETTER = { mole: 'm', mouse: 'u', hedgehog: 'h', squirrel: 'q', otter: 'o', vole: 'v', badger: 'b', toad: 't' };
+export const LETTER = { mole: 'm', mouse: 'u', hedgehog: 'h', squirrel: 'q', otter: 'o', vole: 'v', badger: 'b', hare: 'l', toad: 't' };
 const TINT = ['#f0d0a0', '#e8b8e0', '#a8d0f8', '#b8e8a8', '#f0e090', '#f8b8a0'];
 export function unitGlyph(u, blink = 0) {
   const d = UNITS[u.k];
-  if (!['mole', 'guest', 'trader'].includes(u.k)) return [d.g, d.c];
+  if (!['mole', 'guest', 'trader', 'ally'].includes(u.k)) return [d.g, d.c];
   let g = LETTER[u.peo] || d.g;
-  if (u.squad || u.k === 'trader') g = g.toUpperCase();
+  if (u.squad || u.k === 'trader' || u.k === 'ally') g = g.toUpperCase();
   if (u.child) g = '·' + g;
   if (u.berserk) return ['!', '#ff5050'];
   if (u.asleep) return [g, '#808098'];
@@ -172,6 +172,7 @@ function drawTool(ctx, G, V, now, px, py) {
     const o = s.order, pts = o.pts || (o.at === undefined ? [] : [o.at]);
     for (const i of pts) if (((i / L) | 0) === V.z) ctx.drawImage(glyph('⚑', o.k === 'patrol' ? '#ffb060' : '#ff6060', ts), px(i % W), py(((i / W) | 0) % H));
   }
+  if (G.riddle && G.riddle.mark >= 0 && ((G.riddle.mark / L) | 0) === V.z) ctx.drawImage(glyph('?', '#ffe080', ts), px(G.riddle.mark % W), py(((G.riddle.mark / W) | 0) % H));
   if (V.rect) {
     const r = V.rect, X = px(Math.min(r.x0, r.x1)), Y = py(Math.min(r.y0, r.y1)), w = Math.abs(r.x1 - r.x0) + 1, h = Math.abs(r.y1 - r.y0) + 1;
     ctx.fillStyle = r.bad ? 'rgba(255,80,80,.3)' : 'rgba(255,224,128,.25)'; ctx.fillRect(X, Y, w * ts, h * ts);

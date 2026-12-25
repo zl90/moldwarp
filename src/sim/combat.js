@@ -1,4 +1,6 @@
 // Fighting, wounds and death. Every blow lands on one body part, and must get through armour, coat, muscle and bone.
+import { allyFalls, askBell } from './bell.js';
+import { lordFalls } from './warlord.js';
 import { T, F, UNITS, ITEMS, MATS, TPD, COMBAT, COAT } from '../data.js';
 import { rnd, pick } from '../rng.js';
 import { say, fx, addItem, release, moveItem, delItem, folk, hostile, sound, chronicle, ofType, near8, Z } from './core.js';
@@ -230,9 +232,9 @@ function blow(G, a, b, sk, w, W, answer) {
     const m = MATS[w.m], hard = coverOf(G, b, part) > 1.1, alt = ALT[w.t] && rnd(R) < (hard ? .35 : .15) ? pick(R, ALT[w.t].filter(q => !hard || q[0] === 'blunt')) : null;
     kind = alt ? alt[0] : W.kind;
     if (alt) { verb = pick(R, alt[2]); end = alt[3]; }
-    force = Math.max(force, W.pw * (alt ? alt[1] : 1) * (kind === 'blunt' ? .6 + (m.wt || 1) * .7 : m.edge || .55) * (1 + (w.q || 0) * .08));
+    force = Math.max(force, W.pw * (alt ? alt[1] : 1) * (kind === 'blunt' ? .6 + (m.wt || 1) * .7 : m.edge || .55) * (1 + (w.q || 0) * .08) * (w.boon || 1));
   }
-  const withW = W ? ` with ${end}${their(a, `${MATS[w.m].n} ${W.n}`)}` : '';
+  const withW = W ? ` with ${end}${w.hero ? w.name : their(a, `${MATS[w.m].n} ${W.n}`)}` : '';
   if (!answer) { a.cd = Math.max(5, a.cd + st.cd); if (spend(G, a, st.cost + (W && W.kind === 'blunt' ? 1.5 : 0) + (a.eq.plate ? .8 : 0) + (a.eq.mail ? .5 : 0))) line(G, `${a.name} is gasping for breath.`, a); }
   const miss = avoid(G, a, b, sk, false, st.ease);
   if (miss) { line(G, `${a.name} strikes at ${b.name}, who ${miss}.`, a, b); if (!answer) riposte(G, a, b, miss, st); return; }
@@ -392,6 +394,7 @@ function folkDies(G, u, how, by) {
   say(G, `${u.name} ${how}.`, 2, u.i, 'death');
   G.dead.push({ id: u.id, n: u.name, how, t: G.tick, col: u.col, hat: u.hat, peo: u.peo, came: u.came, rest: 0 });
   G.stats.deaths++;
+  askBell(G, 'toll');
   chronicle(G, `${u.name} of {s${G.home}} ${how}.`, 0);
   addItem(G, 'corpse', 0, u.i, { of: u.name, uid: u.id, mole: 1, peo: u.peo, dt: G.tick, kind: 'mole' });
   if (by && by.k === 'mole' && !u.berserk && !u.enemy) G.crimes.push({ t: G.tick, who: by.id, k: 'murder', n: `the killing of ${u.name}`, state: 'open' });
@@ -411,6 +414,8 @@ function otherDies(G, u, how, by) {
     say(G, `${u.name} ${how}.`, u.boss || d.boss ? 2 : 0, u.i, 'fight');
     for (const m of folk(G)) think(G, m, 'win', 'is glad an enemy has fallen', 4, 3);
   } else if (u.tamed || d.tame) say(G, `${u.name} ${how}.`, 0, u.i);
+  if (u.lord) lordFalls(G, u, by);
+  if (u.k === 'ally') allyFalls(G, u);
   if (u.owner) { const o = G.unitById.get(u.owner); if (o && !o.gone) think(G, o, 'petdead', `misses ${u.name} dreadfully`, -18, 9); }
   if (u.rose) addItem(G, 'corpse', 0, u.i, { ...u.rose, still: 1, dt: G.tick });
   else if (!d.unlit && !d.ghost && !d.pest && !d.undead && u.k !== 'emberling') addItem(G, 'corpse', 0, u.i, { of: u.name, uid: u.id, kind: u.k, dt: G.tick, peo: u.peo });

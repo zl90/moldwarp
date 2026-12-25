@@ -2,10 +2,10 @@
 import { ITEMS, MATS, TPD } from '../data.js';
 import { rnd, pick } from '../rng.js';
 import { dist, near8, sees, oneStep } from './path.js';
-import { comps, release, assign, moveItem, day, folk, zonesOf, say, hostile, sound } from './core.js';
+import { SPECIAL, comps, release, assign, moveItem, day, folk, zonesOf, say, hostile, sound } from './core.js';
 import { train, skill, think, meet, step, bond } from './units.js';
 import { findItem, builts } from './match.js';
-import { go, SPECIAL } from './jobs.js';
+import { go } from './jobs.js';
 import { shoot, bestBolts, weaponOf, useBolt, line } from './combat.js';
 import { canUse } from './body.js';
 import { wear } from './folk.js';
@@ -54,7 +54,7 @@ export function onDuty(G, u) {
   return true;
 }
 const worth = it => (MATS[it.m].hard || .4) * (ITEMS[it.t].ar || 1) * (1 + (it.q || 0) * .1);
-const edge = it => { const m = MATS[it.m], d = ITEMS[it.t]; return d.pw * (d.kind === 'blunt' ? .6 + (m.wt || .6) * .7 : m.edge || .5) * (1 + (it.q || 0) * .08); };
+const edge = it => { const m = MATS[it.m], d = ITEMS[it.t]; return d.pw * (d.kind === 'blunt' ? .6 + (m.wt || .6) * .7 : m.edge || .5) * (1 + (it.q || 0) * .08) * (it.boon || 1); };
 export function equip(G, u) {
   if (u.eqAt > G.tick || !canUse(u)) return false;
   u.eqAt = G.tick + 90;
@@ -63,10 +63,11 @@ export function equip(G, u) {
   const U = UNIFORMS[s.uni].slots;
   for (const slot in U) {
     const cur = G.items.get(u.eq[slot]), weapon = slot === 'weapon', score = weapon ? edge : worth;
+    if (cur && cur.bearer === u.id) continue;
     const types = weapon ? weaponTypes(U.weapon, s) : [slot];
     const now = cur && types.includes(cur.t) ? score(cur) : 0;
     let best = null, bs = now * 1.12 + .01;
-    for (const t of types) { const it = findItem(G, u, [t], null, x => score(x) > bs); if (it) { bs = score(it); best = it; } }
+    for (const t of types) { const it = findItem(G, u, [t], null, x => score(x) > bs && (!x.hero || x.bearer === u.id)); if (it) { bs = score(it); best = it; } }
     if (best) { wear(G, u, slot, best); return true; }
   }
   if (U.weapon === 'bow' && !myBolts(G, u)) { const it = findItem(G, u, ['bolt']); if (it) { assign(G, u, { type: 'quiver', at: it.i }, [it]); return true; } }

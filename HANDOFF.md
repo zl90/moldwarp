@@ -13,12 +13,17 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - To move a creature by one tile, choose from `oneStep(G, i)`. It follows the same rules as a path.
 - Saved wounds refer to a body part by its position. Add new parts only at the end of a list in `src/data/bodies.js`.
 - `upgrade(w)` in `src/world/history.js` adds missing fields to worlds from older versions. Extend it when you add a field to the world.
+- Five long stories live in `src/sim/feast.js`, `riddle.js`, `warlord.js`, `bell.js` and `tapestry.js`. Their pages are in `src/ui/tales.js`. `newTales()` in `src/sim/core.js` lists their saved fields, and `revive` adds the fields to older saves.
+- Drawing code must never use `G.rng`, because the same save must always continue in the same way.
+- Put handlers for special jobs into `SPECIAL` from `src/sim/core.js`. The simulation modules import each other, so a handler table elsewhere can load too late.
+- `sceneOf` in `src/sim/tapestry.js` chooses a picture from the words of an event. When you add a kind of event, add a rule there and a picture in `src/art/panels.js`.
 - When you add a file under `src/`, add it to the list in `sw.js`. A test compares the list with the folder.
 - Never write a nested ternary. ESLint rejects it.
 
 ## Tests
 
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
+- `test/tales.test.js` covers the five stories. `tell(G)` in `test/tell.js` starts all of them at once for the browser checks.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.

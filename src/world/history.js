@@ -493,7 +493,7 @@ function march(w, h) {
 function riddles(w) {
   const r = w.rng;
   if (rnd(r) > .05) return;
-  const lost = w.relics.find(a => a.state === 'hidden');
+  const lost = w.relics.find(a => a.state === 'hidden' && !a.kept);
   if (lost && rnd(r) < .4) {
     const s = pick(r, w.live.filter(q => q.pop > 0)), c = s && w.civs[s.civ], f = c && livingFigs(w, c).find(q => age(w, q) > 9 && q.clever > .5);
     if (!f) return;

@@ -7,6 +7,7 @@ import { harm, crush } from './combat.js';
 import { settle } from './cavein.js';
 import { fluidOpen } from './fluid.js';
 import { builts } from './match.js';
+import { takeDown } from './tapestry.js';
 
 const OPEN = [T.FLOOR, T.AIR, T.RAMP, T.SHRUB];
 export const sizeOfB = (type, turn) => { const B = BUILD[type]; return turn && B.turn ? [B.h, B.w] : [B.w, B.h]; };
@@ -115,6 +116,7 @@ export function removeBuilding(G, b, give) {
   if (give && b.used) for (const o of b.used) addItem(G, o.t, o.m, b.tiles[0], { q: o.q, name: o.name, desc: o.desc, val: o.val, n: o.n || 1 });
   if (b.holds) freeCage(G, b);
   unshow(G, b);
+  if (b.panels) takeDown(G, b);
   for (const id of b.books || []) { const it = G.items.get(id); if (it) { it.held = 0; it.res = 0; moveItem(G, it, b.tiles[0]); } }
   G.buildings.delete(b.id);
   for (const i of b.tiles) {

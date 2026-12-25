@@ -2,7 +2,7 @@
 
 Moldwarp is a colony simulation for phone browsers. Play it at <https://zl90.github.io/moldwarp/>.
 
-Seven settlers dig a burrow under a hill. You mark the work, and they do it when they can agree on it. Moles, mice, otters, hedgehogs, squirrels, voles and badgers live together. Weasels, foxes and rats want what they have.
+Seven settlers dig a burrow under a hill. You mark the work, and they do it when they can agree on it. Moles, mice, otters, hedgehogs, squirrels, voles, badgers and hares live together. Weasels, foxes and rats want what they have.
 
 This is an original game in the colony-simulation genre. The depth of *Dwarf Fortress* and the general spirit of woodland-animal adventure tales inspired it. It is not affiliated with any other game or book. All its code, art, names and text are its own.
 
@@ -13,11 +13,16 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 - Battles have generals, tactics, duels, sieges and prisoners. Peoples trade goods, pass laws, make discoveries, catch plagues and rebel.
 - Figures have jobs, friends, rivals, old wounds, journeys and oaths of revenge. You can read, search, chart and replay all of it in Legends.
 - The settlement site is 96×96 tiles and 32 levels deep, with soils, ores, three cavern layers and an ember sea.
-- 48 labors, 152 recipes and 71 buildings cover farming, cooking, brewing, cloth, metal, glass, pottery, books and siege engines.
+- 48 labors, 154 recipes and 73 buildings cover farming, cooking, brewing, cloth, metal, glass, pottery, books and siege engines.
 - A mole has 57 body parts, from the skull and both kidneys to each claw. A wound goes through fur, muscle and bone, and can cut a nerve or an artery.
 - Fighters tire, aim, charge, parry, grapple, throw and drop their weapons. Wounds bleed, fester, heal and leave scars.
 - Folk have personalities, needs, memories, friends, families, faiths and moods.
 - Raids, thieves, beasts, ghosts, caravans, squads, missions, law and offices fill the calendar.
+- Feasts have a menu from your own stores, with toasts, songs, a pudding contest and neighbors at the table.
+- Three rhymed verses lead to a hero's tomb and a famous blade. Each burrow has its own trail, and you can solve it from the verses alone.
+- A named warlord sends letters, asks for tribute, marches with drums, keeps their scars and returns.
+- A great bell calls four sworn companies of otters, squirrels, hares and a badger to fight beside you.
+- Weavers sew the real history of your burrow into a tapestry, one picture at a time.
 - Water and emberflow move, and loose stone falls. Levers, pumps, mills and minecarts work.
 - You can switch between pixel art and ASCII at any time.
 - Saves stay in your browser. You can export and import them as files. The game works offline after the first visit.

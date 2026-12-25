@@ -15,6 +15,7 @@ import { pic, itemPic } from './icons.js';
 import { ic } from './glyphs.js';
 import { moodWord } from './hud.js';
 import { doing, nameOf, list } from './unit.js';
+import { taleCards } from './tales.js';
 import { itemSheet, iRow, orderForm, ridOf, stepN, bRow } from './look.js';
 
 const G_ = () => app.G;
@@ -55,7 +56,7 @@ const FB = {
     return `${l.map(u => { const d = UNITS[u.k], plain = u.name.replace(/^an? /, '') === d.n; return uRow(plain ? { id: u.id, name: d.n } : u, `${plain ? '' : `${esc(d.n)}, `}${u.child ? 'young, ' : ''}${u.fem ? 'female' : 'male'}${u.pen ? ', penned' : ''}${u.cull ? ', for slaughter' : ''}`, u.warBeast ? '<em>war beast</em>' : ''); }).join('') || '<p class="dim">You own no beasts. Traders sell them.</p>'}${held.length ? `<h3>Caged</h3>${held.map(u => uRow(u, esc(UNITS[u.k].n))).join('')}` : ''}`;
   },
   ask(G) {
-    return `${G.petitions.map(p => `<div class="box"><p>${esc(p.n)}</p><div class="row">${btn('Agree', 'pyes', { k: p.id, cls: 'pri' })}${btn('Refuse', 'pno', { k: p.id })}</div></div>`).join('') || '<p class="dim">Nobody is asking for anything.</p>'}${G.promises.length ? `<h3>Promises made</h3>${G.promises.map(p => `<p>${esc(p.n)} <span class="dim">${Math.max(0, Math.ceil((p.end - G.tick) / TPD))} days left.</span></p>`).join('')}` : ''}
+    return `${G.petitions.map(p => `<div class="box"><p>${esc(p.n)}</p><div class="row">${p.k === 'tribute' ? btn('Read the letter', 'tlord') : btn('Agree', 'pyes', { k: p.id, cls: 'pri' })}${p.k === 'tribute' ? '' : btn('Refuse', 'pno', { k: p.id })}</div></div>`).join('') || '<p class="dim">Nobody is asking for anything.</p>'}${G.promises.length ? `<h3>Promises made</h3>${G.promises.map(p => `<p>${esc(p.n)} <span class="dim">${Math.max(0, Math.ceil((p.end - G.tick) / TPD))} days left.</span></p>`).join('')}` : ''}
     <h3>Newcomers</h3>${chips([[7, 'None'], [30, 'Up to 30'], [60, 'Up to 60'], [120, 'Up to 120'], [200, 'Up to 200']], 'fcap', G.cap)}<h3>Children</h3>${chips([['1', 'Families may grow'], ['0', 'No births']], 'fkids', G.kidsOn === false ? '0' : '1')}`;
   },
   dead(G) { return G.dead.slice().reverse().map(d => `<div class="ev"><b>${fmtDay(d.t)}</b>${esc(d.n)} ${esc(d.how)}.${d.rest ? '' : ' <span class="ill">Not at rest.</span>'}</div>`).join('') || '<p class="good">Nobody has died here.</p>'; },
@@ -127,7 +128,7 @@ const NB = {
 };
 // ---------- more ----------
 const MORE = [['trade', 'Trade', 'Deal with the caravan.', 'i:cart:#a87c48'], ['offices', 'Offices', 'Who leads, counts and heals.', 'i:idol:#e0b040'], ['law', 'Law', 'Crimes, lock-ups and demands.', 'i:cage:#a0a0ac'], ['world', 'Wide world', 'Send squads beyond the hills.', 'i:boots:#8a5c38'], ['wmap', 'World map', 'Where you are in the land.', 'i:paper:#e8dcc0'], ['legend', 'Legends', 'The history of this world.', 'i:book:#b04848'], ['sum', 'The burrow', 'Wealth, records and fame.', 'i:chest:#a87c48'], ['opts', 'Settings', 'Looks, sound and alerts.', 'i:gear:#c0b080'], ['help', 'How to play', 'A guide for new diggers.', 'i:lantern:#c0a060'], ['menu', 'Save and leave', 'Save, export, retire.', 'i:bed']];
-function more() { sheet('More', () => `<div class="grid">${MORE.map(([a, n, d, s]) => picCard(a, pic(s), n, a === 'trade' && G_().caravan ? 'A caravan is on the map.' : d)).join('')}</div>`, {}); }
+function more() { sheet('More', () => `<div class="grid">${MORE.map(([a, n, d, s]) => picCard(a, pic(s), n, a === 'trade' && G_().caravan ? 'A caravan is on the map.' : d)).join('')}</div><h3>Tales of the burrow</h3><div class="grid">${taleCards(G_()).map(([a, n, d, s, cls]) => picCard(a, pic(s), n, esc(d), { cls })).join('')}</div>`, { tall: 1 }); }
 const back = { back: 'more' };
 function offices() {
   sheet('Offices', () => { const G = G_(); return Object.entries(OFFICES).map(([k, o]) => { const u = holder(G, k); return btn(`${u ? pic(`u:${u.id}`) : ''}<span class="grow"><b>${o.n}: ${u ? esc(u.name) : 'nobody'}</b><small>${o.d}${o.at > 1 ? ` Comes once ${o.at} live here.` : ''}</small></span>`, 'offpick', { k, cls: 'li' }); }).join(''); }, { ...back, live: 1, tall: 1 });
@@ -210,7 +211,7 @@ on({
   sqnamed: d => { const s = S_(d), v = $('#nn').value.trim(); if (v) s.n = v; squadSheet(s.id); },
   sqstation: d => { const s = S_(d); app.setTool({ k: 'aim', title: `Station ${s.n}`, hint: 'Tap where they must stand.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there.'); return; } s.order = { k: 'station', at: i }; app.setTool(null); toast(`${s.n} will hold there.`); } }); },
   sqpatrol: d => { const s = S_(d), pts = []; app.setTool({ k: 'aim', title: `Patrol for ${s.n}`, hint: 'Tap each stop on the route, then tap Done.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there.'); return; } pts.push(i); s.order = { k: 'patrol', pts: [...pts] }; } }); },
-  sqkill: d => { const G = G_(), s = S_(d); sheet('Attack whom?', () => G.units.filter(u => !u.gone && u.k !== 'mole' && !u.tamed && u.k !== 'trader' && u.k !== 'guest' && u.k !== 'ghost' && G.seen[u.i]).sort((a, b) => (b.raid || 0) - (a.raid || 0)).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b></span>`, 'ukill', { k: u.id, s: s.id, cls: 'li' })).join('') || '<p>There is nobody to attack.</p>', { tall: 1, back: 'squad', backData: { k: s.id } }); },
+  sqkill: d => { const G = G_(), s = S_(d); sheet('Attack whom?', () => G.units.filter(u => !u.gone && u.k !== 'mole' && !u.tamed && u.k !== 'trader' && u.k !== 'guest' && u.k !== 'ally' && u.k !== 'ghost' && G.seen[u.i]).sort((a, b) => (b.raid || 0) - (a.raid || 0)).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b></span>`, 'ukill', { k: u.id, s: s.id, cls: 'li' })).join('') || '<p>There is nobody to attack.</p>', { tall: 1, back: 'squad', backData: { k: s.id } }); },
   stab: d => { st.stores = d.k; stores(); }, scat: d => { st.cat = d.k; redraw(); $('#sheet .body').scrollTop = 0; },
   sgroup: d => { const G = G_(), a = G.items.get(+d.k); if (!a) { redraw(); return; } const n = itemName({ ...a, n: 1 }), ids = groups(G, ITEMS[a.t].cat).find(g => g[0] === n)[1].ids; if (ids.length === 1) { itemSheet(ids[0]); return; } sheet(cap(n), () => `<div class="row wrap">${btn('Forbid all', 'sall', { k: n, c: ITEMS[a.t].cat, w: 'forbid' })}${btn('Allow all', 'sall', { k: n, c: ITEMS[a.t].cat, w: 'claim' })}${btn('Dump all', 'sall', { k: n, c: ITEMS[a.t].cat, w: 'dump' })}</div>${ids.slice(0, 60).map(i => G.items.get(i)).filter(Boolean).map(iRow).join('')}`, { back: 'stores', tall: 1 }); },
   sall: d => { const G = G_(), g = groups(G, d.c).find(q => q[0] === d.k); if (g) for (const id of g[1].ids) { const it = G.items.get(id); if (it.i < 0) continue; if (d.w === 'dump') it.mark = 'dump'; else { it.forbid = d.w === 'forbid' ? 1 : 0; it.mark = 0; } } redraw(); },

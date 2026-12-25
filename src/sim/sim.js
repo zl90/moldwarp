@@ -4,7 +4,7 @@ import { makeRng, rnd, ri, pick } from '../rng.js';
 import { xpFor } from '../data/skills.js';
 import { genSite } from './site.js';
 import { dist, near8, near4 } from './path.js';
-import { initRuntime, comps, say, addItem, folk, hostile, chronicle, day, season, year, worldYear, hour, fx, delItem } from './core.js';
+import { initRuntime, comps, say, addItem, folk, hostile, chronicle, day, season, year, worldYear, hour, fx, delItem, newTales } from './core.js';
 import { addFolk, addUnit, think } from './units.js';
 import { computeLoose } from './jobs.js';
 import { folkTick, startHum, libraryDay } from './folk.js';
@@ -18,6 +18,11 @@ import * as Foe from './foes.js';
 import * as Vis from './visitors.js';
 import * as Life from './life.js';
 import { squadDay } from './squads.js';
+import { feastDay, feastTick } from './feast.js';
+import { helpWatch, allyTick } from './bell.js';
+import { riddleDay, riddleTick } from './riddle.js';
+import { lordDay, siegeWatch } from './warlord.js';
+import { tapestryWatch } from './tapestry.js';
 import { GOODS } from './embark.js';
 import { stepYear, refName, plain } from '../world/history.js';
 import { useWorld } from '../world/dims.js';
@@ -32,7 +37,7 @@ export function newGame(world, site, plan, name) {
   const G = {
     v: 2, id: `g${Date.now().toString(36)}`, name, world: w, site, biome: site.biome, home, y0: w.year, ...g, tick: START_TICK, nid: 1, rng: makeRng(site.seed ^ 777 ^ (w.year * 31)),
     units: [], items: new Map(), buildings: new Map(), zones: [], desig: new Map(), farm: new Map(), engr: new Map(), warned: new Set(), wells: new Set(), seeps: [], log: [], combat: [], dead: [], held: [], away: [], taken: [], crimes: [], squads: [], work: [], petitions: [], promises: [], refused: {}, mandates: [], offices: {}, asks: {},
-    found: {}, made: {}, stats: { dug: 0, made: 0, deaths: 0, slain: 0, crops: 0, trades: 0, migrants: 0 }, alarm: false, caravan: null, raid: null, feast: null, over: false, speed: 1, hearts: 0, caves: 0, goals: {}, weather: { k: 'clear', wet: false, cold: .5 }, wind: .3, cap: 120, wealth: 0,
+    found: {}, made: {}, stats: { dug: 0, made: 0, deaths: 0, slain: 0, crops: 0, trades: 0, migrants: 0 }, alarm: false, caravan: null, raid: null, feast: null, over: false, speed: 1, hearts: 0, caves: 0, ...newTales(), goals: {}, weather: { k: 'clear', wet: false, cold: .5 }, wind: .3, cap: 120, wealth: 0,
   };
   initRuntime(G);
   G.start = landing(G);
@@ -91,6 +96,8 @@ export function tick(G) {
   if (G.units.some(u => u.gone)) { for (const u of G.units) if (u.gone) G.unitById.delete(u.id); G.units = G.units.filter(u => !u.gone); }
   G.foes = G.units.filter(u => hostile(u) && (G.seen[u.i] || u.raid) && !UNITS[u.k].ghost);
   for (const u of G.units.slice()) if (!u.gone) unitTick(G, u, t);
+  if (G.feast && t % 20 === 0) feastTick(G);
+  if (G.raid && G.raid.lord && t % 10 === 0) siegeWatch(G);
   if (t % 100 === 0) slow(G);
   if (t % TPD === Math.floor(TPD * .27)) Foe.moonTurn(G, false);
   if (t % TPD === 0) newDay(G);
@@ -105,6 +112,7 @@ function unitTick(G, u, t) {
   if (u.k === 'mole' && !u.berserk) { folkTick(G, u); if (u.path && u.i !== u.lastI && G.bAt[u.i]) plateStep(G, u); u.lastI = u.i; } else if (hostile(u) || UNITS[u.k].ghost) Foe.foeTick(G, u);
   else if (u.k === 'trader') Vis.traderTick(G, u);
   else if (u.k === 'guest') Vis.guestTick(G, u);
+  else if (u.k === 'ally') allyTick(G, u);
   else if (u.tamed) Life.beastTick(G, u);
   else Foe.wildTick(G, u);
 }
@@ -158,6 +166,7 @@ function slow(G) {
     if (!G.units.some(u => u.k === 'trader')) G.caravan = null;
   }
   if (G.raid) Foe.raidWatch(G);
+  helpWatch(G); riddleTick(G); tapestryWatch(G);
   Life.stewardTick(G, RECIPES, stockOf);
   Life.carts(G);
   Vis.missions(G);
@@ -208,8 +217,8 @@ function newDay(G) {
   if (d === 0) newSeason(G, s, ms);
   Life.newWeather(G);
   G.wealth = Life.wealthOf(G);
-  Life.healDay(G); Life.officeDay(G); Life.mandateDay(G); Life.lawDay(G); Life.familyDay(G); Life.herdDay(G); Life.landDay(G); Life.guildDay(G); Life.ghostDay(G); Life.feastDay(G);
-  libraryDay(G); squadDay(G); Vis.askFor(G); Vis.promises(G); Vis.guests(G);
+  Life.healDay(G); Life.officeDay(G); Life.mandateDay(G); Life.lawDay(G); Life.familyDay(G); Life.herdDay(G); Life.landDay(G); Life.guildDay(G); Life.ghostDay(G); feastDay(G);
+  libraryDay(G); squadDay(G); Vis.askFor(G); Vis.promises(G); Vis.guests(G); riddleDay(G); lordDay(G);
   if (d === 2 && s < 3 && !(y === 0 && s === 0)) Vis.makeCaravan(G);
   if (d === 4 && s < 3) newcomers(G, ms, R);
   threats(G, R, d, s, y);
@@ -244,7 +253,7 @@ function threats(G, R, d, s, y) {
   if (day(G) % 14 === 0) Foe.moonTurn(G, true);
   if (calm) return;
   const n = folk(G).length, worth = n >= 12 || G.wealth > 7000; // poor little burrows are left alone
-  if (d === 5 && worth && !G.raid && G.tick - (G.lastRaid || 0) > TPD * 13 && rnd(R) < (y === 0 ? [0, 0, .4, 0][s] : .22 + G.site.risk * .11)) Foe.raid(G);
+  if (d === 5 && worth && !G.raid && !(G.lord && ['march', 'siege'].includes(G.lord.plan)) && G.tick - (G.lastRaid || 0) > TPD * 13 && rnd(R) < (y === 0 ? [0, 0, .4, 0][s] : .22 + G.site.risk * .11)) Foe.raid(G);
   if ((y > 0 || s > 1) && rnd(R) < .07 && G.wealth > 3000) { const e = Foe.edge(G); if (e >= 0) for (let k = 0, n = ri(R, 1, 2 + Math.min(2, y)); k < n; k++) spawnSneak(G, 'thief', e); }
   if (y > 0 && rnd(R) < .035 && folk(G).some(u => u.child)) { const e = Foe.edge(G); if (e >= 0) spawnSneak(G, 'snatcher', e); }
   if (y > 0 && n >= 15 && day(G) % 14 === 0 && rnd(R) < .25 && none) Foe.moonbeast(G);

@@ -71,6 +71,7 @@ export function step(G, u, n) {
   if (u.at) c *= 1.15 - u.at.agi * .3;
   if (u.legs !== undefined && u.legs < 1) c *= 1 + (1 - u.legs) * (u.eq.crutch ? 1.2 : 3);
   if (G.water[n] > 2 && !bonus(u, 'swim')) c += 3;
+  c /= bonus(u, 'fleet');
   if (u.heavy) c *= 1.35;
   if (u.numb > 20) c *= 1.6;
   if (u.child) c *= 1.2;

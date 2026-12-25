@@ -1,6 +1,7 @@
 // Game state container and low-level changes: tiles, items, units, the log.
 import { L, N, T, F, M, UNITS, TPD, DPS, DPY, SEASONS, itemName } from '../data.js';
 import { calcWalk, calcComp, steps, near8, near4, X, Y, Z } from './path.js';
+export const SPECIAL = {}; // jobs that run themselves, filled in by the other modules
 
 export const day = G => Math.floor(G.tick / TPD);
 export const season = G => Math.floor(day(G) / DPS) % 4;
@@ -32,7 +33,14 @@ export function strip(G) {
   for (const k in G) if (!skip.has(k) && typeof G[k] !== 'function') o[k] = G[k];
   return o;
 }
-export function revive(o) { initRuntime(o); return o; }
+// The tales that a burrow may live through. Saves from before version 2.3 have none of these.
+export const newTales = () => ({ feasts: [], riddle: null, blades: 0, lord: null, coming: [], pacts: null });
+export function revive(o) {
+  const n = newTales();
+  for (const k in n) if (o[k] === undefined) o[k] = n[k];
+  initRuntime(o);
+  return o;
+}
 
 // ---- zones ----
 export function indexZone(G, z) {

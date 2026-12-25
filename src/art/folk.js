@@ -18,6 +18,7 @@ const HEAD = {
   squirrel(r, p) { r(6, 0, 2, 5, p.f); r(6, 0, 1, 2, p.d); r(12, 0, 2, 5, p.f); r(13, 0, 1, 2, p.d); r(6, 4, 9, 8, p.f); r(7, 4, 6, 1, p.l); r(13, 8, 4, 3, WHITE); r(16, 8, 1, 1, INK); r(12, 6, 2, 2, p.eye); r(12, 6, 1, 1, WHITE); r(14, 11, 2, 1, WHITE); },
   otter(r, p) { r(5, 4, 2, 2, p.d); r(13, 3, 2, 2, p.d); r(6, 3, 9, 9, p.f); r(5, 6, 11, 5, p.f); r(7, 3, 6, 1, p.l); r(13, 7, 5, 4, '#dcc4a0'); r(16, 7, 2, 1, INK); r(12, 5, 2, 2, p.eye); r(12, 5, 1, 1, WHITE); r(15, 9, 4, 1, 'rgba(255,255,255,.4)'); },
   badger(r, p) { r(5, 2, 2, 3, p.d); r(13, 2, 2, 3, p.d); r(6, 3, 10, 9, WHITE); r(5, 5, 11, 6, WHITE); r(7, 3, 2, 9, '#26242e'); r(12, 3, 2, 7, '#26242e'); r(15, 7, 3, 4, WHITE); r(17, 7, 1, 2, INK); r(12, 6, 1, 1, '#f8d878'); },
+  hare(r, p) { r(6, 0, 2, 6, p.f); r(7, 0, 1, 5, PINK); r(10, 0, 2, 6, p.f); r(11, 1, 1, 4, PINK); r(6, 0, 2, 1, INK); r(10, 0, 2, 1, INK); r(6, 5, 9, 7, p.f); r(7, 5, 5, 1, p.l); r(14, 8, 3, 3, WHITE); r(16, 8, 1, 1, PINK); r(12, 7, 2, 2, p.eye); r(12, 7, 1, 1, WHITE); r(15, 11, 1, 1, WHITE); r(7, 9, 2, 2, p.l); },
   toad(r, p) { r(5, 5, 12, 7, p.f); r(7, 2, 3, 4, p.f); r(12, 2, 3, 4, p.f); r(8, 3, 2, 2, '#f0d850'); r(13, 3, 2, 2, '#f0d850'); r(9, 3, 1, 2, INK); r(14, 3, 1, 2, INK); r(6, 9, 11, 1, p.d); r(6, 6, 2, 1, p.l); r(10, 7, 1, 1, p.d); },
   rat(r, p) { r(5, 1, 3, 4, p.d); r(6, 2, 1, 2, PINK); r(11, 1, 3, 4, p.f); r(12, 2, 1, 2, PINK); r(6, 4, 8, 7, p.f); r(7, 4, 5, 1, p.l); r(13, 7, 4, 3, p.f); r(16, 8, 3, 2, p.l); r(18, 8, 1, 1, PINK); r(11, 6, 2, 1, '#ff4030'); r(16, 10, 1, 2, '#f0e0a0'); },
   weasel(r, p) { r(6, 2, 2, 2, p.d); r(12, 2, 2, 2, p.d); r(6, 3, 8, 7, p.f); r(7, 3, 5, 1, p.l); r(13, 6, 4, 3, p.f); r(12, 8, 4, 2, '#f0dcb8'); r(16, 6, 1, 1, INK); r(11, 5, 2, 1, '#ff4030'); r(7, 10, 6, 3, '#f0dcb8'); },
@@ -30,6 +31,7 @@ const TAIL = {
   squirrel(r, p) { r(1, 6, 5, 13, p.f); r(0, 8, 2, 8, p.f); r(2, 5, 3, 1, p.l); r(3, 7, 1, 10, p.l); r(4, 18, 3, 2, p.d); }, otter(r, p) { r(1, 19, 6, 3, p.f); r(0, 20, 2, 2, p.d); }, fox(r, p) { r(1, 13, 4, 6, p.f); r(0, 11, 3, 4, WHITE); r(3, 18, 4, 2, p.f); }, weasel(r, p) { r(2, 15, 2, 4, p.f); r(1, 13, 2, 2, INK); r(3, 18, 3, 1, p.f); }, wildcat(r, p) { r(1, 10, 2, 8, p.f); r(1, 9, 2, 2, INK); r(1, 13, 2, 1, p.d); r(2, 17, 5, 2, p.f); }, badger(r, p) { r(3, 17, 3, 2, p.l); },
 };
 TAIL.stoat = TAIL.weasel;
+TAIL.hare = r => { r(2, 16, 3, 3, WHITE); r(3, 15, 2, 1, WHITE); };
 const HAT = {
   1(r) { r(6, 3, 10, 1, '#5c3e26'); r(7, 1, 7, 2, '#8a6236'); r(7, 1, 7, 1, '#a87c48'); },
   2(r) { r(6, 2, 9, 2, '#c89a48'); r(6, 2, 9, 1, '#e8c070'); r(13, 0, 2, 3, WHITE); r(13, 0, 2, 1, '#ffb030'); },
@@ -60,10 +62,10 @@ const VERMIN = { thief: 'rat', snatcher: 'fox', weasel: 'weasel', rat: 'rat', fo
 const RAGS = { rat: '#6c5a40', weasel: '#5c4030', fox: '#4a4a5c', stoat: '#6a2c80', wildcat: '#5c3c2c' };
 const TOOL = { dig: 'pick', chop: 'axe', farm: 'hoe', build: 'hammer', stone: 'hammer', weapon: 'hammer', armour: 'hammer', metal: 'hammer', carpentry: 'hammer', engrave: 'hammer', mechanic: 'hammer' };
 export function lookOf(G, u) {
-  const vermin = VERMIN[u.k], peo = u.peo || (u.k === 'trader' ? 'toad' : 'mole'), mail = G.items.get(u.eq.mail) || G.items.get(u.eq.plate), w = G.items.get(u.eq.weapon);
+  const vermin = u.k === 'warlord' ? u.sp : VERMIN[u.k], peo = u.peo || (u.k === 'trader' ? 'toad' : 'mole'), mail = G.items.get(u.eq.mail) || G.items.get(u.eq.plate), w = G.items.get(u.eq.weapon);
   let tool = w ? w.t : '';
   if (!w && u.job && u.job.lab && u.job.type !== 'haul') tool = TOOL[u.job.lab] || '';
-  return { sp: vermin || peo, vermin: !!vermin, husk: u.k === 'husk', ghost: u.k === 'ghost', col: u.col || 0, hat: u.child || vermin ? 0 : u.hat || 0, cap: u.k === 'stoat', fem: u.fem && u.k !== 'guest', child: !!u.child, mail: !!mail, helm: !!u.eq.helm, shield: !!u.eq.shield, tool, asleep: !!u.asleep, mad: !!u.berserk, hum: !!u.hum, tint: u.k === 'trader' ? 4 : 0, wmat: w ? 1 : 0 };
+  return { sp: vermin || peo, vermin: !!vermin, husk: u.k === 'husk', ghost: u.k === 'ghost', col: u.col || 0, hat: u.child || vermin ? 0 : u.hat || 0, cap: u.k === 'stoat', fem: u.fem && u.k !== 'guest' && u.k !== 'ally', child: !!u.child, mail: !!mail, helm: !!u.eq.helm, shield: !!u.eq.shield, tool, asleep: !!u.asleep, mad: !!u.berserk, hum: !!u.hum, tint: u.k === 'trader' ? 4 : 0, wmat: w ? 1 : 0, lord: u.k === 'warlord' ? 1 : 0 };
 }
 export function folkSprite(o, flip) {
   const key = `F${Object.values(o).join()}${flip ? 'f' : ''}`;
@@ -82,10 +84,13 @@ export function folkSprite(o, flip) {
     const p = { f, l: shade(f, .2), d: shade(f, -.3), c, eye, legs: o.sp === 'badger' ? '#2c2a34' : shade(f, -.35), feet: o.sp === 'mole' ? PINK : shade(f, -.5), paw: ['mouse', 'rat'].includes(o.sp) ? PINK : shade(f, -.1), big: o.sp === 'mole', mail: o.mail, dress: o.fem && !o.mail && !o.vermin && !o.child };
     if (o.asleep) { lying(r0, p); return; }
     if (o.child) { x.translate(3, 7); x.scale(.7, .7); }
+    if (o.lord) { r0(1, 11, 7, 11, '#7c1c28'); r0(1, 11, 1, 11, '#a83440'); r0(2, 21, 6, 1, '#4c1018'); }
     if (TAIL[o.sp]) TAIL[o.sp](r0, p);
     body(r0, p);
+    if (o.lord) r0(5, 11, 10, 2, '#d8c8a8');
     HEAD[o.sp](r0, p);
     if (o.helm) { r0(6, 2, 10, 3, '#8c94a4'); r0(6, 2, 10, 1, STEEL); r0(6, 5, 2, 4, '#8c94a4'); r0(10, 0, 2, 2, '#c84040'); } else if (o.cap) HAT[7](r0); else if (HAT[o.hat]) HAT[o.hat](r0);
+    if (o.lord) { r0(5, 0, 1, 3, '#e8dcc0'); r0(4, 0, 1, 2, '#e8dcc0'); r0(15, 0, 1, 3, '#e8dcc0'); r0(16, 0, 1, 2, '#e8dcc0'); r0(6, 3, 10, 1, '#d8a838'); }
     if (HELD[o.tool]) HELD[o.tool](r0, o.vermin ? '#b89858' : STEEL);
     if (o.shield) { r0(1, 13, 6, 7, wood); r0(2, 20, 4, 1, wood); r0(1, 13, 6, 1, '#b08850'); r0(3, 15, 2, 3, '#c8a040'); }
   }, 20, 24);

@@ -6,6 +6,7 @@ import { say, addItem, delItem, moveItem, takeOne, carried, jobDone, chronicle, 
 import { an, skill, bonus, think, dreamed, meet, train } from './units.js';
 
 import { mid } from './build.js';
+import { weave } from './tapestry.js';
 import { relicName, relicType, makeBook, DISHES } from '../world/peoples.js';
 import { plain } from '../world/history.js';
 
@@ -70,6 +71,7 @@ const SPECIAL = {
   thresh(G, u, r, its, at) { const c = CROPS[MATS[its[0].m].n]; addSeeds(G, MATS[its[0].m].n, at, 1); addItem(G, 'thread', c.thresh, at); takeOne(G, its[0], at); },
   mill(G, u, r, its, at) { addSeeds(G, MATS[its[0].m].n, at, 1); addItem(G, 'flour', 'flour', at, { n: 5 }); takeOne(G, its[0], at); },
   cloth(G, u, r, its, at, q) { addItem(G, 'cloth', its[0].m, at, { q }); takeOne(G, its[0], at); },
+  panel(G, u, r, its, at, q) { weave(G, u, its, at, q); },
   dye(G, u, r, its) { const c = its[0]; c.dyed = 1; delItem(G, its[1]); c.keep = 1; },
   smelt(G, u, r, its, at) { for (let k = 0; k < 2; k++) addItem(G, 'bar', MATS[its[0].m].bar, at); useAll(G, its, at); },
   melt(G, u, r, its, at) { addItem(G, 'bar', its[0].m, at); useAll(G, its, at); },

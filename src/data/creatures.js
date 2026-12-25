@@ -15,10 +15,11 @@ export const UNITS = {
   // vermin, in both senses
   thief: { ...F0, n: 'rat thief', g: 'r', c: '#b06ad0', size: 45, spd: 2, pw: 5, kind: 'pierce', hostile: 1, thief: 1, verb: ['stabs', 'bites'] }, snatcher: { ...F0, n: 'fox snatcher', g: 'f', c: '#f08030', size: 60, spd: 2, pw: 7, kind: 'pierce', hostile: 1, snatch: 1, verb: ['stabs', 'cuts'] },
   weasel: { ...F0, n: 'weasel', g: 'w', c: '#d8803c', size: 55, spd: 3, pw: 5, kind: 'cut', hostile: 1, raider: 1, verb: ['bites', 'claws'] }, rat: { ...F0, n: 'rat', g: 'r', c: '#a888b8', size: 50, spd: 3, pw: 5, kind: 'cut', hostile: 1, raider: 1, verb: ['bites', 'claws'] }, foxguard: { ...F0, n: 'fox', g: 'f', c: '#f08030', size: 75, spd: 3, pw: 6, kind: 'cut', hostile: 1, raider: 1, verb: ['bites', 'claws'] }, stoat: { ...F0, n: 'stoat captain', g: 'W', c: '#f0e8d8', size: 70, spd: 3, pw: 7, kind: 'cut', hostile: 1, raider: 1, verb: ['bites', 'claws'] }, wildcat: { ...F0, n: 'wildcat brute', g: 'K', c: '#c8b070', size: 170, spd: 4, pw: 13, kind: 'cut', hostile: 1, raider: 1, verb: ['mauls', 'claws', 'rends'], breaker: 1 },
+  warlord: { ...F0, n: 'warlord', g: 'Y', c: '#ff5a4a', size: 95, spd: 3, pw: 9, kind: 'cut', hostile: 1, raider: 1, verb: ['bites', 'claws', 'rakes'], breaker: 1 },
   husk: { ...F0, n: 'husk', g: 'z', c: '#90a890', size: 60, spd: 5, pw: 7, hostile: 1, undead: 1, verb: ['claws', 'grabs at'], nopain: 1 }, ghost: { ...F0, n: 'ghost', g: 'G', c: '#c0d8f0', size: 1, body: 'shade', spd: 5, ghost: 1 }, moonbeast: { n: 'moon-beast', g: 'V', c: '#d0d0ff', size: 160, body: 'beast', spd: 2, pw: 16, kind: 'cut', hostile: 1, boss: 1, verb: ['savages', 'tears'], breaker: 1 },
   lesser: { n: 'horror', g: 'H', c: '#90c070', size: 260, body: 'folk', spd: 4, pw: 18, hostile: 1, boss: 1, verb: ['smashes', 'batters', 'rends'], hide: .7, breaker: 1 }, dread: { n: 'dread', g: 'D', c: '#ff5070', size: 700, body: 'beast', spd: 4, pw: 24, kind: 'cut', hostile: 1, boss: 1, verb: ['lashes', 'crushes', 'rends'], hide: 1.5, nopain: 1, breaker: 1 }, unlit: { n: 'unlit one', g: 'U', c: '#8040ff', size: 140, body: 'shade', spd: 3, pw: 19, kind: 'cut', hostile: 1, boss: 1, unlit: 1, verb: ['chills', 'rends', 'engulfs'], hide: 1.4, nopain: 1, noflesh: 1, fireproof: 1, breaker: 1 },
   // friends
-  trader: { ...F0, n: 'trader', g: 'h', c: '#d8b080', spd: 4, friend: 1 }, guest: { ...F0, n: 'traveller', g: '@', c: '#90d8c8', spd: 3, friend: 1 },
+  trader: { ...F0, n: 'trader', g: 'h', c: '#d8b080', spd: 4, friend: 1 }, guest: { ...F0, n: 'traveller', g: '@', c: '#90d8c8', spd: 3, friend: 1 }, ally: { ...F0, n: 'oath-friend', g: '@', c: '#8cf09c', spd: 3, friend: 1 },
 };
 // Species that may live in the settlement, with their looks for the tile set.
 export const FOLK = {
@@ -29,4 +30,5 @@ export const FOLK = {
   otter: { one: 'otter', fur: ['#7c5438', '#8c6444', '#6c4830', '#94704c', '#5c4030', '#806048'], size: 80, swim: 1 },
   vole: { one: 'water vole', fur: ['#8c6c50', '#7c5c44', '#987858', '#6c5040', '#a08464', '#846448'], size: 45, fish: 1.2 },
   badger: { one: 'badger', fur: ['#60606c', '#54545e', '#6c6c78', '#4c4c56', '#747480', '#5a5a64'], size: 150, smith: 1.3 },
+  hare: { one: 'hare', fur: ['#b8966c', '#a88458', '#c8a880', '#98785c', '#d4bc98', '#8c7058'], size: 65, fleet: 1.25 },
 };

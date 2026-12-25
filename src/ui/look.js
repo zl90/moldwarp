@@ -12,6 +12,8 @@ import { pic, itemPic } from './icons.js';
 import { ic } from './glyphs.js';
 import { needWord } from './hud.js';
 import { unitSheet } from './unit.js';
+import { panelRows, pacesFrom } from './tales.js';
+import { ROOM } from '../sim/tapestry.js';
 
 const G_ = () => app.G;
 const B_ = id => app.G.buildings.get(+id);
@@ -20,7 +22,7 @@ const Z_ = id => app.G.zones.find(z => z.id === +id);
 // ---------- tap ----------
 export function inspect(i, near) {
   const G = G_();
-  if (!G.seen[i]) { if (G.desig.has(i)) tileSheet(i); else hideSheet(); return; }
+  if (!G.seen[i]) { if (G.desig.has(i) || seeking(G) && G.riddle.mark === i) tileSheet(i); else hideSheet(); return; }
   const [k] = sink(G, i), us = near.length ? near : G.units.filter(u => !u.gone && u.i === k);
   if (us.length === 1) { unitSheet(us[0].id); return; }
   if (us.length) { tileSheet(k); return; }
@@ -47,7 +49,7 @@ export function tileSheet(i) {
   const G = G_();
   V.mark = { i, t: performance.now() + 900 };
   sheet(`Tile ${X(i)}, ${Y(i)}`, () => {
-    if (!G.seen[i]) return `<p>Nobody has seen what lies here.</p>${marked(G, i)}`;
+    if (!G.seen[i]) return `<p>Nobody has seen what lies here.</p>${marked(G, i)}${searching(G, i)}`;
     const us = G.units.filter(u => !u.gone && u.i === i), its = itemsOn(G, i), b = B_(G.bAt[i]), zs = G.zones.filter(z => G.zset.get(z.id).has(i)), d = G.desig.get(i), en = G.engr.get(i);
     let h = kv([[GROUND[G.tile[i]] || 'Ground', esc(groundText(G, i)) || 'nothing'], G.water[i] && ['Water', `${G.water[i]} of 7 deep`], G.mag[i] && ['Emberflow', `${G.mag[i]} of 7 deep`, 'ill'], ['Sky', G.flag[i] & F.OUTSIDE ? 'open to the sky' : 'under cover']]) + (d ? marked(G, i) : '');
     if (en) h += `<p>${esc(en)}</p>`;
@@ -55,8 +57,14 @@ export function tileSheet(i) {
     if (b) h += `<h3>Building</h3>${bRow(b)}`;
     if (zs.length) h += `<h3>Areas</h3>${zs.map(zRow).join('')}`;
     if (its.length) h += `<h3>Goods</h3>${its.slice(0, 40).map(iRow).join('')}`;
-    return h;
+    return h + searching(G, i);
   }, { live: 1 });
+}
+const seeking = G => !!G.riddle && !G.riddle.done;
+function searching(G, i) { // an open riddle lets the player search any tile
+  if (!seeking(G) || (G.tile[i] === T.AIR && !G.bAt[i])) return '';
+  const here = G.riddle.mark === i;
+  return `<h3>The old riddle</h3><p class="dim">${esc(pacesFrom(G, i))}.</p><div class="row">${here ? btn('Rub out the search mark', 'tunmark') : btn('Search here', 'tsearch', { k: i })}</div>`;
 }
 function marked(G, i) {
   const d = G.desig.get(i);
@@ -81,7 +89,7 @@ export function itemSheet(id) {
     const d = ITEMS[it.t], m = MATS[it.m], own = it.held && (G.unitById.get(it.held) || G.buildings.get(it.held)), book = it.t === 'book' && G.world.books.find(k => k.n === it.title);
     const rel = it.rid !== undefined && G.world.relics[it.rid], text = it.desc || (book && `A ${book.kind} on ${book.topic}.`) || (it.dish && `A helping of ${it.dish}.`);
     const act = it.i >= 0 && !own;
-    return `<div class="who">${itemPic(it)}<div class="grow">${text ? `<p>${esc(text)}</p>` : ''}${kv([['Kind', CATS[d.cat]], !d.nomat && m && m.id && ['Made of', esc(m.n)], it.q && ['Quality', QUAL[it.q]], ['Value', num(itemValue(it))], it.by && ['Made by', esc(it.by)], it.worn && ['Wear', it.worn > 2 ? 'in tatters' : 'a little worn'], own && ['Held by', esc(own.name || BUILD[own.type].n)], flagsOf(it) && ['Marked', flagsOf(it)]])}</div></div>
+    return `<div class="who">${itemPic(it)}<div class="grow">${it.panel ? pic(`t:item:${it.id}`, 'pan') : ''}${text ? `<p>${esc(text)}</p>` : ''}${kv([['Kind', CATS[d.cat]], !d.nomat && m && m.id && ['Made of', esc(m.n)], it.q && ['Quality', QUAL[it.q]], ['Value', num(itemValue(it))], it.by && ['Made by', esc(it.by)], it.worn && ['Wear', it.worn > 2 ? 'in tatters' : 'a little worn'], own && ['Held by', esc(own.name || BUILD[own.type].n)], flagsOf(it) && ['Marked', flagsOf(it)]])}</div></div>
     <div class="row wrap gap">${act ? btn('Show on map', 'goto', { k: it.i }) : ''}${act ? btn(it.forbid ? 'Allow use' : 'Forbid', 'iforbid', { k: it.id }) : ''}${act ? btn(it.mark ? 'Do not dump' : 'Dump', 'idump', { k: it.id }) : ''}${act && m && m.k === 'metal' && it.t !== 'bar' ? btn(it.melt ? 'Do not melt' : 'Melt down', 'imelt', { k: it.id }) : ''}${rel ? btn('In legends', 'openref', { k: `a${it.rid}` }) : ''}</div>`;
   }, { live: 1 });
 }
@@ -108,10 +116,11 @@ export function buildingSheet(id) {
     if (!G.buildings.has(b.id)) return '<p>It is gone.</p>';
     let h = `<div class="who">${pic(`b:${b.type}`, 'big')}<div class="grow"><p>${esc(Bd.d)}</p><p class="dim">${esc(cap(bState(b)))}${b.hot ? ', heated by the emberflow' : ''}</p></div></div>`;
     if (b.built && !b.undo) h += Bd.shop ? shopBody(G, b) : partBody(G, b);
-    h += `<div class="row wrap gap">${btn('What lies here', 'tile', { k: b.tiles[0] })}${!b.built ? btn('Cancel building', 'bcancel', { k: b.id, cls: 'bad' }) : btn(b.undo ? 'Keep it after all' : 'Take it down', 'bundo', { k: b.id, cls: 'bad' })}</div>`;
+    h += `<div class="row wrap gap">${btn('What lies here', 'tile', { k: b.tiles[0] })}${!b.built ? btn('Cancel building', 'bcancel', { k: b.id, cls: 'bad' }) : undoBtn(b)}</div>`;
     return h;
   }, { live: 1, tall: Bd.shop && b.built });
 }
+const undoBtn = b => (BUILD[b.type].old ? '' : btn(b.undo ? 'Keep it after all' : 'Take it down', 'bundo', { k: b.id, cls: 'bad' }));
 const MODE = { n: o => `make ${o.n}`, keep: o => `keep ${o.n} in store`, inf: () => 'for ever' };
 export const lackWord = l => needWord([l]).replace(/^an? /, '');
 function shopBody(G, b) {
@@ -170,6 +179,10 @@ const lock = (G, b) => common(G, b) + btn(b.locked ? 'Unlock' : 'Lock', 'block',
 const crypt = (G, b) => (b.who ? `<p>${esc(b.who)} lies here.</p>` : '<p>Empty. Haulers will bring the next who falls.</p>') + common(G, b);
 const PART = {
   door: lock, hatch: lock, coffin: crypt,
+  bell: (G, b) => `<div class="row wrap gap">${btn(b.pull ? 'Somebody is on the way' : 'Ring the bell', 'bring', { k: b.id, cls: 'pri', off: b.pull })}${btn(b.still ? 'Kept still' : 'Rings by itself', 'bstill', { k: b.id, cls: b.still ? '' : 'on' })}${btn('Oath-friends', 'toath')}</div><p class="dim">${b.still ? 'It rings only when you ask.' : 'It rings for raids, for feasts and for the dead.'} If foes are here, it calls your sworn friends.</p>${common(G, b)}`,
+  tapestry: (G, b) => `<p>${(b.panels || []).length} of ${ROOM} panels hang here.</p>${panelRows(b)}<div class="row wrap gap">${btn('Order a panel', 'ttap', { cls: 'pri' })}</div>${common(G, b)}`,
+  waystone: (G, b) => oldStone(G, b, 'stone', 0, 'Scrape off the moss', 'The moss is gone. The verse is under More, then The old riddle.'),
+  cairn: (G, b) => oldStone(G, b, 'tomb', 2, 'Open the tomb', 'The tomb is open and empty.'),
   gate: (G, b) => chan(b), drawbridge: (G, b) => chan(b), spikes: (G, b) => chan(b),
   lever: (G, b) => btn(b.pull ? 'Waiting for somebody to pull it' : 'Pull the lever', 'bpull', { k: b.id, cls: 'pri', off: b.pull }) + chan(b) + links(G, b),
   plate: (G, b) => btn(b.all ? 'Set off by anyone' : 'Set off by foes only', 'bplate', { k: b.id }) + chan(b) + links(G, b),
@@ -188,6 +201,12 @@ const PART = {
     return `<div class="who">${pic(`u:${u.id}`)}<p class="grow">It holds ${esc(u.name)}.</p></div><div class="row wrap gap">${can ? btn(b.tame ? 'A trainer will come' : 'Tame it', 'btame', { k: b.id, cls: b.tame ? 'on' : '' }) : ''}${btn('Let it go', 'bfree', { k: b.id, cls: 'bad' })}</div>`;
   },
 };
+function oldStone(G, b, place, step, act, after) {
+  const r = G.riddle;
+  if (!r || r[place] !== b.tiles[0]) return '<p class="dim">Its secret was found long ago.</p>';
+  if (r.done || r.step > step) return `<p>${after}</p>`;
+  return `<p>${place === 'stone' ? 'Thick moss hides most of it. There are letters under the moss.' : 'A sealed lid, with a sword cut into the stone.'}</p>${r.mark === b.tiles[0] ? '<p class="gold">Somebody will come soon.</p>' : btn(act, 'tsearch', { k: b.tiles[0], cls: 'pri' })}`;
+}
 const engine = (G, b) => `<p class="dim">Somebody needs the Siege engines labour. It fires when foes are in line.</p>${common(G, b)}`;
 PART.ballista = engine; PART.catapult = engine;
 
@@ -230,7 +249,7 @@ on({
   bcancel: d => { const b = B_(d.k); hideSheet(); if (b && !b.built) removeBuilding(G_(), b, false); },
   bundo: onB(b => { b.undo = !b.undo; b.w = 0; }),
   block: onB((b, d, G) => { b.locked = !b.locked; for (const i of b.tiles) { refreshWalk(G, i); wake(G, i); } G.compDirty = true; }),
-  bpull: onB(b => { b.pull = true; }), bchan: d => { const b = B_(d.k); if (b) b.ch = +d.c; redraw(); }, bplate: onB(b => flip(b, 'all')), bcrank: onB(b => flip(b, 'crank')),
+  bpull: onB(b => { b.pull = true; }), bring: onB((b, d, G) => { b.pull = true; b.why = G.raid ? 'danger' : 'joy'; }), bstill: onB(b => flip(b, 'still')), bchan: d => { const b = B_(d.k); if (b) b.ch = +d.c; redraw(); }, bplate: onB(b => flip(b, 'all')), bcrank: onB(b => flip(b, 'crank')),
   bstop: d => { const b = B_(d.b); b.role = d.k; redraw(); },
   btame: onB(b => flip(b, 'tame')), bfree: onB((b, d, G) => { freeCage(G, b); hideSheet(); }),
   bslab: d => { honour(G_(), B_(d.k), G_().dead.find(q => q.id === +d.d)); redraw(); }, bunshow: onB((b, d, G) => unshow(G, b)),

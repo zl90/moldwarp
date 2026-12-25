@@ -2,7 +2,7 @@
 import { L, N, T, F, M, MATS, ITEMS, RECIPES, BUILD, CROPS, UNITS, WILD_PLANTS, QUAL, TPD, itemValue, itemName } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { findPath, dist, near8, near4, sees } from './path.js';
-import { comps, season, say, setTile, addItem, moveItem, delItem, takeOne, carried, itemsOn, ofType, free, release, assign, jobDone, reveal, folk, sound, fx, chronicle, inZone, zonesOf, Z } from './core.js';
+import { SPECIAL, comps, season, say, setTile, addItem, moveItem, delItem, takeOne, carried, itemsOn, ofType, free, release, assign, jobDone, reveal, folk, sound, fx, chronicle, inZone, zonesOf, Z } from './core.js';
 import { skill, train, think, step, bonus, meet, first } from './units.js';
 import { findItem, gather, allowed, builts, near, countFood, edible } from './match.js';
 import { complete, removeBuilding, signal, unmake, mid, unshow } from './build.js';
@@ -11,6 +11,9 @@ import { attack, shoot, bestBolts, weaponOf, crush, die, strike, pickPart, line 
 import { settle } from './cavein.js';
 import { needsCare, refresh, downed, partsOf, LODGED } from './body.js';
 import { plain } from '../world/history.js';
+import { ringBell } from './bell.js';
+import { seekRiddle } from './riddle.js';
+import { hang } from './tapestry.js';
 
 // ---- travel ----
 export function go(G, u, goals, lvl = 1) { // 1 arrived, 0 moving, -1 impossible
@@ -59,6 +62,7 @@ export function findWork(G, u) {
   if (lab.farm) seekFarms(h);
   if (lab.haul) seekHauls(h);
   seekCare(h, lab);
+  seekRiddle(h);
   if (lab.herd || lab.butcher || lab.cheese || lab.train) seekHerds(h, lab);
   if (h.cost > 60) seekSpare(h, lab);
   if (!h.go) return false;
@@ -320,7 +324,6 @@ export function shoreFor(G, u, fishing) {
 // ---- running a job ----
 const WORK = { undo: 40, build: 55, reload: 40, pull: 12, sow: 22, reap: 22, haul: 1, bury: 40, tend: 70, fish: 130, eat: 25, drink: 14, clean: 25, tame: 220, crank: 200, fire: 40, feed: 15, wear: 8, relic: 700, slaughter: 30, milk: 50, shear: 60, pasture: 4, drill: 160, pet: 20 };
 const DIGT = { dig: 45, stair: 50, ramp: 50, pit: 50 }, OTHERT = { chop: 70, pick: 25, smooth: 60, engrave: 120, unmake: 40 };
-export const SPECIAL = {}; // jobs that run themselves, filled in by the other modules
 function workFor(G, j) {
   if (j.type === 'make') return RECIPES[j.r].t;
   if (j.type !== 'desig') return WORK[j.type] || 50;
@@ -456,6 +459,7 @@ const FINISH = {
     const [it] = carried(G, u);
     b.w = 0; b.want = 0; jobDone(u);
     if (!it) return;
+    if (b.type === 'tapestry') { hang(G, b, it); return; }
     unshow(G, b);
     moveItem(G, it, -1); it.held = it.res = b.id; b.show = it.id;
     G.roomCache.clear();
@@ -463,7 +467,7 @@ const FINISH = {
   },
   undo(G, u, j, b) { b.w = 0; jobDone(u); removeBuilding(G, b, true); },
   reload(G, u, j, b) { carried(G, u).forEach(it => delItem(G, it)); b.sprung = false; b.w = 0; jobDone(u); },
-  pull(G, u, j, b) { b.pull = false; b.w = 0; jobDone(u); signal(G, b.ch, b); },
+  pull(G, u, j, b) { b.pull = false; b.w = 0; jobDone(u); if (b.type === 'bell') ringBell(G, b, u); else signal(G, b.ch, b); },
   crank(G, u, j, b) { b.w = 0; jobDone(u); },
   fire: fireEngine,
   tame(G, u, j, b) {
