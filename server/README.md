@@ -13,7 +13,7 @@ You need Node 22 or later.
 
 1. Run `npm ci`.
 2. Run `npm start`. It starts the directory and two official worlds.
-3. Read the line that starts with `directory`. It shows an address such as `http://192.168.0.11:8700`.
+3. Read the line that starts with `directory`. It shows an address such as `http://192.168.1.20:8700`.
 4. Open that address on each phone and computer in the same network.
 5. Tap Play, type a name and a password, and tap Make a new account.
 6. Choose a server from the list.
