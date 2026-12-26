@@ -116,7 +116,7 @@ export function shielded(R, s) { return (s.day || 0) < R.rules.shieldDays || (s.
 export function whyNoSiege(C, side, target) {
   const R = C.R, me = R.sides[side];
   if (!R.rules.pvp) return 'The free burrows of this realm do not fight each other.';
-  if (!hostile(R, side, target.id)) return 'You have a pact with this burrow.';
+  if (!hostile(R, side, target.id)) return 'This burrow belongs to your guild.';
   if (shielded(R, target)) return 'This burrow is young. Nobody may attack it yet.';
   if (shielded(R, me)) return 'Your own burrow is still young, and under protection. You may not attack another burrow yet.';
   return truceBetween(R, side, target.id) ? 'There is a truce between you.' : '';
@@ -135,6 +135,7 @@ function besiege(C, h, target) {
   R.sieges.push(s); h.k = 'siege';
   tell(R, `${nameOf(R, h.side)} laid siege to ${target.n}.`, 2);
   C.warn(target.id, `${nameOf(R, h.side)} stands before our gates with ${countOf(h)} fighters!`, { at: h.at });
+  C.alarm(target.id, `${nameOf(R, h.side)} lays siege to ${target.n}, a burrow of our guild!`, { at: h.at });
   if (awake) C.sys(target.id, '_warn', { txt: `${nameOf(R, h.side)} stands before our gates with ${countOf(h)} fighters! The assault will begin in about a minute.` });
 }
 function sendIn(C, s, h) {
@@ -148,11 +149,11 @@ function siegeBeat(C, s) {
   const R = C.R, target = R.sides[s.side];
   let hosts = s.hosts.map(id => R.hosts.find(h => h.id === id)).filter(Boolean);
   const friends = s.k === 'done' ? [] : hosts.filter(h => !hostile(R, h.side, s.side));
-  if (friends.length) { // a pact was sworn during the siege
+  if (friends.length) { // they joined one guild during the siege
     for (const h of friends) if (h.k === 'siege') { h.k = 'camp'; h.goal = null; h.since = R.t; }
     hosts = hosts.filter(h => !friends.includes(h));
     s.hosts = hosts.map(h => h.id); s.with = (s.with || []).filter(id => hostile(R, id, s.side));
-    if (!hosts.length) { endSiege(C, s, 'A pact ended the siege.'); return; }
+    if (!hosts.length) { endSiege(C, s, 'The besiegers and the besieged stand together now, and that ended the siege.'); return; }
     if (!hostile(R, s.by, s.side)) s.by = hosts[0].side;
   }
   if (!hosts.length) { endSiege(C, s); return; }
@@ -295,7 +296,7 @@ function guest(C, h) {
   h.k = 'camp'; h.since = R.t; h.out = 0;
   if (hostile(R, t.id, h.side)) retreatFrom(C, h, h.at);
 }
-// Whoever leaves a pact does not stay in the camp of those who are enemies now.
+// Whoever leaves a guild does not stay in the camp of those who are enemies now.
 export function part(C, side) {
   const R = C.R;
   for (const h of R.hosts.filter(q => q.side === side && (q.k === 'camp' || q.k === 'siege'))) {
@@ -391,6 +392,7 @@ export function lordMarch(C, lord, s) {
   tell(R, `${lord.n} marches with ${n + 1} fighters.`, 1);
   C.sys(s.id, '_warn', { txt: `War drums sound beyond the hills. ${lord.n} marches on us with ${n + 1} fighters of ${lord.lord.horde}.` });
   C.warn(s.id, `${lord.n} marches on ${s.n}.`, { at: h.at });
+  C.alarm(s.id, `${lord.n} marches on ${s.n}, a burrow of our guild.`, { at: h.at });
   return h;
 }
 export function riskAt(C, sq) { return siteInfo(C.w, sq % C.w.ww, Math.floor(sq / C.w.ww)).danger; }

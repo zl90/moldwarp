@@ -45,7 +45,7 @@ The game has no build step and no runtime dependencies. The server for shared re
 
 To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at ten layouts, from a small phone to a desk, with light and dark pages, and reports layout faults.
 
-`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run war -- --allies` plays two phones in one burrow, and a friend who fights beside them. `npm run four` opens one window with four players in it, who fight over one square while you watch. It needs Firefox and WebKit from `npx playwright install firefox webkit`. `npm run load` measures how many burrows one server can carry.
+`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run war -- --guild` plays three people with their own accounts who build in one burrow. `npm run war -- --allies` plays two phones on one account, and a friend who fights beside them. `npm run four` opens one window with four players in it, who fight over one square while you watch. It needs Firefox and WebKit from `npx playwright install firefox webkit`. `npm run load` measures how many burrows one server can carry.
 
 These longer checks look for rare faults. Each one names its arguments at the top of its file.
 
@@ -70,7 +70,10 @@ A realm is one world map with many burrows on it. Each player runs a burrow, as 
 - You command the bands of your host during the battle. You can hold a line, take a hill, attack one enemy or fall back.
 - Land and captured towns send goods home. Score decides who stands first when the last warlord falls.
 - In a realm of rivals, players can besiege each other. The assault runs inside the real halls of the defender. Attackers who lose half of their fighters run.
-- Several devices can run one burrow together when they sign in to the same account.
+- Players can found a guild. The members of a guild never fight each other, and they hear at once when an enemy comes to one of them.
+- The members of a guild can build in one burrow at the same time, each with their own account. The owner decides who can do that.
+- A new friend needs only the link or the code of the guild. They can help in a burrow without a burrow of their own.
+- Names and colored marks show who is on the map, where they look and what they just marked.
 - A host in camp at the burrow of a friend guards its gates. It goes in to help when raiders are already inside.
 - A burrow sleeps while its player is away. A besieger must then wait for hours, so nobody loses a war overnight.
 

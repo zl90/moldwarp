@@ -17,6 +17,7 @@ import './ui/prepare.js';
 import './ui/help.js';
 import './ui/online.js';
 import * as War from './ui/war.js';
+import { tellPlace, guildPage, play, newMap } from './ui/guild.js';
 import { battleTap, aftermath, fresh, mineIn, troopAt } from './ui/battle.js';
 import { ours } from './ui/act.js';
 import { menIn } from './sim/host.js';
@@ -84,6 +85,7 @@ function frame(now) {
   if (V.follow) follow(G); else if (V.troop && app.link && !ours() && !pts.size) march(G, dt);
   if (drag && drag.rect) edgePan(dt);
   drawMap(ctx, G, V, now);
+  if (app.link) tellPlace(now);
   if (now - hudAt > 450) { hudAt = now; tickHud(); if (sheetOpen()) tickSheet(); }
   if (app.link) return;
   if (G.wantSave) { G.wantSave = false; save(true); }
@@ -212,6 +214,7 @@ app.showRoom = (G, again) => {
   G.onAlert = alert_; G.onSound = Audio.play;
   const same = again && app.G && app.G.id === G.id && !$('#hud').hidden;
   app.G = G; useWorld(app.link.world);
+  newMap();
   if (same) { tickHud(true); return; }
   lost = false; fresh();
   V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = V.plan = null;
@@ -222,6 +225,9 @@ app.showRoom = (G, again) => {
   app.goto(u ? u.i : G.start);
   V.troop = !!b;
 };
+// The same map, but now it is ours to run, or no longer.
+app.dressMap = () => { if (V.tool && V.tool.done) V.tool.done(); V.tool = V.rect = V.plan = null; V.zones = !!V.keepZones; V.zone = 0; hideSheet(); drawHud(); };
+app.closeMap = () => { War.close(); $('#hud').hidden = false; app.dressMap(); size(); };
 // The realm shut the map that we were looking at.
 app.closeRoom = (m, was) => {
   const G = app.G;
@@ -237,7 +243,9 @@ const WHY = { gates: 'The assault is over, and the gates are shut behind us.', a
 app.tell = n => {
   if (n.end) { app.lastNote = n.txt; if (!ours() && !$('.warscr')) return; }
   if (n.fight && V.autoPause && app.solo() && app.link.speed) app.pace(0);
-  const tap = n.at === undefined ? null : () => War.show(n.at);
+  let tap = n.at === undefined ? null : () => War.show(n.at);
+  if (n.page) tap = () => guildPage(n.page === 'guild' ? 'mine' : n.page);
+  if (n.play) tap = () => play(n.play);
   toast(n.txt, n.lvl, -1, n.home ? () => app.goTo('home') : tap);
   Audio.play(n.lvl > 1 ? 'warn' : 'note');
 };
@@ -350,4 +358,5 @@ window.moldwarp = app;
 size();
 requestAnimationFrame(frame);
 Setup.title();
+if (app.invited()) fire({ dataset: {} }, 'online');
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

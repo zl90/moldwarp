@@ -95,12 +95,12 @@ The load test `npm run load` fills one realm with burrows that are all awake at 
 
 The test leaves out the cost of sending to browsers. A small rented machine is often two to four times slower than this laptop. Run the test on your own machine before you raise `cap`.
 
-A burrow sleeps about 20 seconds after its player leaves, and it then costs nothing. So the number of players online decides the load, and the number of accounts does not.
+A burrow sleeps about 20 seconds after its player leaves, and it then costs nothing. So the number of players online decides the load, and the number of accounts does not. Friends who build together in one burrow cost as much as one player.
 
 The server uses one core. For more players, run more servers, each with its own realms and its own data folder.
 
 ## What it stores
 
-The server stores a name, a salted hash of the password, and the burrows of each player. It asks for no email address, so it cannot reset a password. The person who runs the server can remove an account from `accounts.json` while the server is stopped.
+The server stores a name, a salted hash of the password, and the burrows of each player. It also stores the guilds, their codes and their last messages. It asks for no email address, so it cannot reset a password. The person who runs the server can remove an account from `accounts.json` while the server is stopped.
 
 The server limits connections, messages and sign-in tries for each address. It has no tools to moderate the chat. Think about that before you open a realm to strangers.

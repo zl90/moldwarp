@@ -35,11 +35,11 @@ export function goodSpot(R, w, near = null, far = 0) {
   }
   return best;
 }
-export async function player(core, name, sq, side = 0) {
-  const link = new Link(localWire(core, side));
+export async function player(core, name, sq, side = 0, o = {}) { // without a place, somebody who only looks around
+  const link = new Link(localWire(core, side, o));
   link.wire.open(link);
   await link.work;
-  if (!side) { const p = link.ask('found', { sq, plan: { ...kit('wardens'), crew: kit('wardens').crew }, name }); await turn(core, [link], 1); const r = await p; if (!r.ok) throw new Error(r.why); }
+  if (!side && sq !== null) { const p = link.ask('found', { sq, plan: { ...kit('wardens'), crew: kit('wardens').crew }, name }); await turn(core, [link], 1); const r = await p; if (!r.ok) throw new Error(r.why); }
   return link;
 }
 export async function enter(core, link, what = 'home', o = {}) {

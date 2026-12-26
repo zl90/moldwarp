@@ -3,6 +3,7 @@
 // Needs `npm start` in another terminal and Chrome on the machine.
 //   node scripts/war-check.cjs [address] [folder for screenshots]
 //   node scripts/war-check.cjs --server [folder for screenshots]
+//   node scripts/war-check.cjs --guild [folder for screenshots]    three people with their own accounts build one burrow
 //   node scripts/war-check.cjs --allies [folder for screenshots]   two devices in one burrow, and a friend who fights beside them
 // WITH=webkit or WITH=firefox,webkit plays it in other browsers, one for each player (chrome when absent).
 const { chromium, firefox, webkit, devices } = require('playwright');
@@ -11,7 +12,7 @@ const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { pathToFileURL } = require('node:url');
 
-const served = process.argv[2] === '--server', allied = process.argv[2] === '--allies', address = (!served && !allied && process.argv[2]) || 'http://localhost:8080/';
+const served = process.argv[2] === '--server', allied = process.argv[2] === '--allies', guilded = process.argv[2] === '--guild', address = (!served && !allied && !guilded && process.argv[2]) || 'http://localhost:8080/';
 const OUT = process.argv[3] || join(tmpdir(), 'moldwarp-war');
 mkdirSync(OUT, { recursive: true });
 let bad = 0, shots = 0;
@@ -35,6 +36,13 @@ function hand(p, who) { // what a finger can do. The notice about a ResizeObserv
   const touch = async i => { const [x, y] = await spot(i); await p.touchscreen.tap(x, y); await wait(250); };
   const text = s => p.locator(s).first().innerText();
   return { p, wait, tap, until, shot, touch, spot, text };
+}
+// The test changes burrows behind the backs of the phones. Every 50 ticks the copies are compared, so it does that well before a comparison, and every phone fetches the change at once.
+async function behind(core, all, change) {
+  const early = () => [...core.rooms.values()].every(q => q.G.tick % 50 > 1 && q.G.tick % 50 < 34);
+  for (let k = 0; k < 4000 && !early(); k++) await new Promise(q => { setTimeout(q, 5); });
+  change(); await Promise.all(all.map(h => h.p.evaluate(() => moldwarp.link.wire.send({ k: 'sync' }))));
+  await all[0].wait(900);
 }
 async function found(h, name) { // choose a place, and begin
   await h.tap('[data-a=r_spot]'); await h.shot('a place is found');
@@ -123,7 +131,7 @@ async function alone() {
   await c.close();
 }
 
-// Two people on one server: accounts, words, a pact, and a siege that runs inside the halls of the other.
+// Two people on one server: accounts, words, a guild, and a siege that runs inside the halls of the other.
 async function rivals() {
   const root = join(__dirname, '..'), load = f => import(pathToFileURL(join(root, f)).href), data = mkdtempSync(join(tmpdir(), 'moldwarp-war-'));
   const { serve } = await load('server/main.mjs'), { arm } = await load('test/realm-kit.js'), logs = [];
@@ -149,17 +157,21 @@ async function rivals() {
   await a.tap('#nav [data-a=wmap]'); await a.tap('[data-a=r_news]'); await a.tap('[data-a=r_tab][data-k=chat]'); await a.p.fill('#say', 'Good morning, neighbor <b>'); await a.tap('[data-a=r_say]');
   await z.until(() => /Good morning, neighbor/.test(document.querySelector('#toasts').innerText), 0, 'a word from Ada arrives'); await z.shot('a word');
   await a.shot('chat');
-  // a pact, sworn and broken
+  // a guild, joined and left
+  const see = async () => { await a.p.evaluate(() => document.querySelector('.warscr [data-a=r_news]').click()); await a.tap('[data-a=r_tab][data-k=rank]'); await a.tap('#sheet [data-a=r_see]:has-text("Birchwick")'); await a.wait(300); };
   await a.tap('[data-a=r_tab][data-k=rank]'); await a.shot('ranks'); await a.tap('#sheet [data-a=r_see]:has-text("Birchwick")'); await a.wait(300); await a.shot('the burrow of Bryn');
-  await a.tap('#below [data-a=r_pact][data-w=offer]');
+  await a.tap('#below [data-a=g_tab]'); await a.p.fill('#gname', 'The Oak and Acorn'); await a.shot('no guild yet'); await a.tap('[data-a=g_make]');
+  await a.until(() => /The Oak and Acorn/.test(document.querySelector('#sheet').innerText), 0, 'the guild is founded'); await a.wait(300); await a.shot('the guild'); await a.tap('#sheet [data-a=close]');
+  await see(); await a.tap('#below [data-a=g_call]');
   await z.tap('#nav [data-a=wmap]'); if (await z.p.locator('.warscr [data-a=r_all]').count()) await z.tap('.warscr [data-a=r_all]');
-  await z.until(() => document.querySelector('#below [data-w=accept]'), 0, 'the offer shows'); await z.shot('the offer'); await z.tap('#below [data-w=accept]');
-  await a.until(q => moldwarp.link.sideOf(q).team === moldwarp.link.mine.team, zs, 'the pact is sworn');
-  await a.until(() => document.querySelector('#below [data-w=break]'), 0, 'the pact can be left'); await a.tap('#below [data-w=break]');
-  await a.until(q => moldwarp.link.sideOf(q).team !== moldwarp.link.mine.team, zs, 'the pact is broken');
+  await z.until(() => document.querySelector('#below [data-a=g_join]'), 0, 'the invitation shows'); await z.shot('the invitation'); await z.tap('#below [data-a=g_join]');
+  await a.until(q => moldwarp.link.sideOf(q).team === moldwarp.link.mine.team, zs, 'both are in one guild');
+  await see(); ok(!await a.p.locator('#below [data-a=r_send][data-g=siege]').count(), 'ada: nobody besieges a member of the guild'); await a.shot('a member of the guild');
+  await z.p.evaluate(() => document.querySelector('.warscr [data-a=guild]')?.click()); await z.wait(300); if (!await z.p.locator('#sheet [data-a=g_leave]').count()) await z.tap('#sheet [data-a=g_tab][data-k=mine]');
+  await z.tap('#sheet [data-a=g_leave]'); await z.shot('leave the guild'); await z.tap('#sheet [data-a=g_left]');
+  await a.until(q => moldwarp.link.sideOf(q).team !== moldwarp.link.mine.team, zs, 'the guild is left'); await z.tap('#sheet [data-a=close]');
   // a siege
-  arm(core, as, 15); arm(core, zs, 10); core.settle(core.burrow(as), core.R.sides[as]);
-  for (const h of [a, z]) { await h.p.evaluate(() => moldwarp.link.wire.send({ k: 'sync' })); await h.wait(700); }
+  await behind(core, [a, z], () => { arm(core, as, 15); arm(core, zs, 10); core.settle(core.burrow(as), core.R.sides[as]); });
   await raise(a, 3);
   await a.p.evaluate(q => { document.querySelector('.warscr [data-a=r_news]').click(); return q; }, zs); await a.tap('[data-a=r_tab][data-k=rank]'); await a.tap('#sheet [data-a=r_see]:has-text("Birchwick")'); await a.wait(300);
   await a.tap('#below [data-a=r_send][data-g=siege]'); await a.wait(400); await a.shot('to the siege');
@@ -232,8 +244,7 @@ async function allies() {
   await a.until(i => !moldwarp.G.desig.has(i), m1[0], 'one phone rubs out what the other marked');
   for (const h of [a, a2]) await h.tap('#tool [data-a=tdone]').catch(() => {});
   // everybody arms, and the hall is dug
-  arm(core, side, 15); arm(core, bs, 10);
-  for (const h of [a, a2, b]) { await h.p.evaluate(() => moldwarp.link.wire.send({ k: 'sync' })); await h.wait(500); }
+  await behind(core, [a, a2, b], () => { arm(core, side, 15); arm(core, bs, 10); });
   await a.p.evaluate(() => { const q = moldwarp.G, x = q.start % 96, y = Math.floor(q.start / 96) % 96, z = Math.floor(q.start / 9216), o = (t, r, l, depth) => moldwarp.link.order('mark', { t, r, z: l, depth, prio: 0 }); o('stair', { x0: x + 2, y0: y, x1: x + 3, y1: y }, z, 6); o('dig', { x0: x - 6, y0: y - 5, x1: x + 9, y1: y + 6 }, z - 5, 1); });
   await a.wait(800); await hurry(() => G().stats.dug > 170, 9000);
   ok(G().stats.dug > 60, `the hall is dug (${G().stats.dug} tiles)`);
@@ -287,8 +298,93 @@ async function allies() {
   const wrong = logs.filter(q => !/listens|a new world/.test(q)); ok(!wrong.length, `the server has no complaints ${wrong.join(' | ').slice(0, 600)}`);
 }
 
+// Three people, each with their own account, build in one burrow: one comes by the link and has no burrow, one has a burrow already.
+async function friends() {
+  const root = join(__dirname, '..'), load = f => import(pathToFileURL(join(root, f)).href), data = mkdtempSync(join(tmpdir(), 'moldwarp-guild-'));
+  const { serve } = await load('server/main.mjs'), { hashOf } = await load('src/realm/pack.js'), logs = [];
+  const s = await serve({ port: 0, data, log: t => logs.push(t), realms: [{ id: 'hills', name: 'The Rival Hills', about: 'Every guild for itself.', seed: 90113, rules: { pvp: true, size: 'pocket', years: 60 } }] });
+  const core = s.realms.get('hills').core, R = core.R, home = `http://localhost:${s.port}/`;
+  const come = async (who, phone, name, url, invited) => {
+    const c = await screen(open_.length, phone), h = hand(await c.newPage(), who);
+    await h.p.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: d => { window.shared = d; return Promise.resolve(); }, configurable: true }); });
+    await h.p.goto(url); if (!invited) await h.tap('[data-a=online]');
+    await h.until(() => document.querySelector('#sname'), 0, 'the door is open'); await h.shot('door');
+    await h.p.fill('#sname', name); await h.p.fill('#spass', 'a long password'); await h.tap('[data-a=r_make]');
+    if (!invited) { await h.until(() => document.querySelector('[data-a=r_join]'), 0, 'an account is made'); await h.tap('[data-a=r_join]'); }
+    await h.until(() => document.querySelector('.warscr'), 0, 'the world is fetched');
+    return h;
+  };
+  const shut = h => h.p.evaluate(() => document.querySelector('#sheet:not([hidden]) [data-a=close]')?.click());
+  const page = async (h, k) => { await shut(h); await h.wait(200); if (await h.p.locator('.warscr').count()) await h.p.evaluate(() => { const b = document.createElement('button'); b.dataset.a = 'guild'; document.querySelector('.warscr').append(b); b.click(); b.remove(); }); else if (await h.p.locator('#nav [data-a=more]').count()) { await h.tap('#nav [data-a=more]'); await h.shot('more'); await h.tap('#sheet [data-a=guild]'); } else { await h.tap('#dock [data-a=wmap]'); await h.wait(200); if (await h.p.locator('.warscr [data-a=r_all]').count()) await h.tap('.warscr [data-a=r_all]'); await h.tap('.warscr [data-a=guild]'); } await h.wait(200); await h.tap(`#sheet .tabs [data-a=g_tab][data-k=${k}], #sheet [data-a=g_tab][data-k=${k}]`); await h.wait(200); };
+  const inHome = (h, n) => h.until(q => moldwarp.G && moldwarp.G.name === q && !document.querySelector('.warscr') && moldwarp.link.room, n, `${n} is on the screen`);
+  // Ada founds a burrow and a guild, and sends the link
+  const a = await come('ada', 'Pixel 7', 'Ada', home); await found(a, 'Ashdown');
+  await page(a, 'share'); await a.shot('no guild, no building together'); await page(a, 'mine');
+  await a.p.fill('#gname', 'The Oak and Acorn'); await a.tap('[data-a=g_make]'); await a.until(() => document.querySelector('#sheet .code'), 0, 'the code shows'); await a.shot('the guild');
+  await a.tap('[data-a=g_link]'); const url = await a.p.evaluate(() => window.shared && window.shared.url); ok(/join=\w{8}/.test(url || ''), `ada: the link carries the code (${url})`);
+  // Cyn opens it, has no account and no burrow
+  const c = await come('cyn', 'Galaxy S9+', 'Cyn', url, true);
+  await c.until(() => moldwarp.link.person && moldwarp.link.person.guild, 0, 'the link leads into the guild'); await c.wait(400); await c.shot('in by the link');
+  ok(!/join=/.test(c.p.url()), 'cyn: the code left the address'); ok(await c.p.evaluate(() => moldwarp.link.person.seat === null), 'cyn: no burrow is needed');
+  const as = await a.p.evaluate(() => moldwarp.link.self), cs = await c.p.evaluate(() => moldwarp.link.self), G = () => core.burrow(as).G; ok(as !== cs, 'two accounts are two people');
+  await page(c, 'share'); await c.shot('burrows of friends'); await c.tap(`#sheet [data-a=g_look][data-k="${as}"]`); await inHome(c, 'Ashdown'); await c.wait(500); await c.shot('a guest');
+  const before = G().desig.size; ok((await c.p.evaluate(async () => (await moldwarp.link.ask('mark', { t: 'dig', r: { x0: 10, y0: 10, x1: 12, y1: 12 }, z: 15, depth: 1, prio: 0 })).why)) !== undefined || G().desig.size === before, 'cyn: a guest cannot mark'); ok(G().desig.size === before, 'nothing was marked by the guest');
+  await c.tap('#dock [data-a=g_ask]'); await a.wait(700); await a.shot('somebody asks');
+  await page(a, 'share'); await a.until(() => document.querySelector('#sheet [data-a=g_may][data-v="1"].pri'), 0, 'the request shows'); await a.shot('who may build'); await a.tap('#sheet [data-a=g_may][data-v="1"].pri'); await a.wait(300); await a.shot('the right is given'); await shut(a);
+  await c.until(() => document.querySelector('#dock [data-a=g_play]'), 0, 'the way to build is open'); await c.shot('may build'); await c.tap('#dock [data-a=g_play]');
+  await c.until(() => moldwarp.link.helping && document.querySelector('#nav [data-a=dig]') && !document.querySelector('#nav').hidden, 0, 'the tools are there');
+  for (const h of [a, c]) await h.until(() => document.querySelectorAll('#peers button').length === 1, 0, 'the name of the friend shows');
+  // both dig at once, with their fingers
+  const marks = async (h, dx) => {
+    await h.p.evaluate(() => moldwarp.goto(moldwarp.G.start)); await h.wait(600);
+    await h.tap('#nav [data-a=dig]'); await h.tap('[data-a=tpick][data-k=dig]'); await h.tap('[data-a=zdown]'); await h.tap('[data-a=zdown]'); await h.wait(400);
+    const list = await h.p.evaluate(async x => { const { V } = await import('./src/ui/state.js'), k = moldwarp.G.start % 9216; return [0, 2, 4].map(y => k + x + y * 96 + V.z * 9216); }, dx);
+    for (const i of list) await h.touch(i);
+    return list;
+  };
+  const [m1, m2] = await Promise.all([marks(a, -3), marks(c, 3)]); await a.wait(400); await a.shot('two people dig'); await c.shot('two people dig');
+  for (const h of [a, c]) await h.until(l => l.every(i => moldwarp.G.desig.has(i)), [...m1, ...m2], 'the marks of both show');
+  ok(await a.p.evaluate(async () => (await import('./src/ui/state.js')).V.glow.length > 0), 'ada: the marks of the friend glow');
+  await c.tap('[data-a=tpick][data-k=cancel]'); await c.touch(m1[0]); await a.until(i => !moldwarp.G.desig.has(i), m1[0], 'one rubs out what the other marked');
+  for (const h of [a, c]) await h.tap('#tool [data-a=tdone]').catch(() => {});
+  await a.p.evaluate(() => moldwarp.goto(0)); await c.wait(900); await a.tap('#peers button'); await a.wait(700); await a.shot('where the friend looks');
+  // Bryn has a burrow, types the code, and is trusted with the whole guild
+  const b = await come('bryn', 'Pixel 7', 'Bryn', home); await found(b, 'Birchwick');
+  const code = core.R.guilds[Object.keys(core.R.guilds)[0]].code; await page(b, 'mine'); await b.p.fill('#gcode', `${code.slice(0, 4)} ${code.slice(4)}`.toLowerCase()); await b.tap('[data-a=g_code]'); await b.until(() => moldwarp.link.person.guild, 0, 'the code is good');
+  await page(a, 'share'); await a.tap('#sheet [data-a=g_all][data-k="1"]'); await a.wait(400); await a.shot('the whole guild may build'); await shut(a);
+  await page(b, 'share'); await b.wait(300); await b.shot('friends and their burrows'); await b.tap(`#sheet [data-a=g_play][data-k="${as}"]`); await inHome(b, 'Ashdown'); await b.until(() => moldwarp.link.helping, 0, 'Bryn builds in Ashdown');
+  for (const h of [a, b, c]) await h.until(() => document.querySelectorAll('#peers button').length === 2, 0, 'three people are here');
+  await Promise.all([a, b, c].map((h, k) => h.p.evaluate(q => { const x = moldwarp.G.start % 96, y = Math.floor(moldwarp.G.start / 96) % 96, z = Math.floor(moldwarp.G.start / 9216) - 3; return moldwarp.link.order('mark', { t: 'dig', r: { x0: x - 8 + q * 5, y0: y, x1: x - 5 + q * 5, y1: y + 3 }, z, depth: 1, prio: 0 }); }, k)));
+  await a.wait(900); const third = Math.floor(G().start / 9216) - 3; ok([...G().desig.keys()].filter(i => Math.floor(i / 9216) === third).length >= 40, 'the marks of all three are in the burrow');
+  await b.p.evaluate(() => { const G0 = moldwarp.G; moldwarp.goto(G0.start - 3 * 9216); }); await b.wait(500); await b.shot('three people dig');
+  // words for the guild
+  await page(c, 'chat'); await c.p.fill('#gsay', 'I dig the east hall <b>'); await c.tap('[data-a=g_say]'); await a.until(() => /east hall <b>/.test(document.querySelector('#toasts').innerText), 0, 'a word to the guild arrives'); await a.shot('a word to the guild'); await c.shot('words'); await shut(c);
+  // the war map of a helper
+  await c.tap('#nav [data-a=wmap]'); await c.wait(400); await c.shot('the war map of a helper'); ok(/Ada/.test(await c.text('#below')), 'cyn: the map says whose burrow it is'); await c.p.evaluate(() => moldwarp.goTo('home')); await inHome(c, 'Ashdown');
+  // the owner goes away, and the others build on
+  await a.p.goto('about:blank'); await c.until(() => document.querySelectorAll('#peers button').length === 1, 0, 'the owner went away');
+  const t0 = G().tick; await c.wait(2500); ok(G().tick > t0, 'the burrow stays awake for the helpers');
+  await c.p.reload(); await c.tap('[data-a=online]'); await c.tap('[data-a=r_again]'); await c.tap('[data-a=r_join]'); await c.until(() => document.querySelector('.warscr'), 0, 'the realm opens again'); await c.wait(500); await c.shot('back on the map');
+  if (await c.p.evaluate(() => !moldwarp.link.helping)) await c.tap(`#below [data-a=g_play][data-k="${as}"]`); else await c.tap('[data-a=r_home]');
+  await inHome(c, 'Ashdown'); await c.until(() => moldwarp.link.helping, 0, 'the friend builds again');
+  // the owner comes back and takes the right away
+  await a.p.goto(home); await a.tap('[data-a=online]'); await a.tap('[data-a=r_again]'); await a.tap('[data-a=r_join]'); await a.until(() => document.querySelector('.warscr'), 0, 'the owner is back'); await a.tap('[data-a=r_home]'); await inHome(a, 'Ashdown');
+  await page(a, 'share'); await a.tap('#sheet [data-a=g_all][data-k="0"]'); await a.wait(300); await a.tap(`#sheet [data-a=g_may][data-k="${cs}"]`); await a.wait(300); await a.shot('the right is taken away');
+  await c.until(() => !moldwarp.link.helping, 0, 'the right is gone at once'); await c.wait(400); await c.shot('a guest again');
+  const n = G().desig.size; await c.p.evaluate(() => moldwarp.link.order('mark', { t: 'dig', r: { x0: 20, y0: 20, x1: 22, y1: 22 }, z: 15, depth: 1, prio: 0 })).catch(() => {}); await c.wait(600); ok(G().desig.size <= n, 'cyn: no mark counts any more');
+  await b.until(() => !moldwarp.link.helping, 0, 'Bryn may not build either'); await page(b, 'share'); await b.shot('the way home'); await b.p.evaluate(() => moldwarp.goTo('home')); await inHome(b, 'Birchwick');
+  // sent away from the guild
+  await page(a, 'mine'); await a.tap(`#sheet [data-a=g_who][data-k="${cs}"]`); await a.shot('a member'); await a.tap('#sheet [data-a=g_kick]'); await a.tap('#sheet [data-a=g_kicked]'); await c.until(() => !moldwarp.link.person.guild, 0, 'sent away from the guild'); await c.wait(500); await c.shot('sent away');
+  await page(a, 'all'); await a.shot('all guilds'); await shut(a);
+  core.step = () => {}; for (const r of core.rooms.values()) r.flush(); await a.wait(2500);
+  const [t, hash] = await a.p.evaluate(async () => { const m = await import('./src/realm/pack.js'); return [moldwarp.link.G.tick, m.hashOf(moldwarp.link.G)]; }); ok(t === G().tick && hash === hashOf(G()), 'the phone and the server have the same burrow');
+  for (const h of [a, b, c]) { ok(await h.p.evaluate(() => moldwarp.link.faults) === 0, 'the picture never went astray'); await h.p.close(); }
+  await s.close(); rmSync(data, { recursive: true, force: true }); ok(Object.values(R.sides).filter(q => q.kind === 'player').length === 3, 'three people, two burrows');
+  const wrong = logs.filter(q => !/listens|a new world/.test(q)); ok(!wrong.length, `the server has no complaints ${wrong.join(' | ').slice(0, 600)}`);
+}
+
 (async () => {
-  try { if (served) await rivals(); else if (allied) await allies(); else await alone(); } catch (e) { ok(false, e.message.split('\n')[0]); } finally { for (const b of open_) await b.close(); }
+  try { if (served) await rivals(); else if (allied) await allies(); else if (guilded) await friends(); else await alone(); } catch (e) { ok(false, e.message.split('\n')[0]); } finally { for (const b of open_) await b.close(); }
   console.log(bad ? `${bad} faults, screenshots in ${OUT}` : `all is well, screenshots in ${OUT}`);
   process.exit(bad ? 1 : 0);
 })();

@@ -328,7 +328,7 @@ export const WAR = {
   band: [{ b: 'int', k: 'text' }, command],
   yield: [{}, (G, a, by) => { if (!G.assault || !G.realm || by !== G.realm.side) return false; yieldTo(G, 'asked'); return true; }],
 };
-// When a pact is sworn or broken, the hosts of players inside a burrow become friends or enemies of it.
+// When somebody joins or leaves a guild, the hosts of players inside a burrow become friends or enemies of it.
 function turncoats(G) {
   if (G.field) return;
   for (const u of G.units) {
@@ -338,7 +338,7 @@ function turncoats(G) {
   }
   if (!G.assault || G.units.some(u => u.enemy && u.host && !u.gone)) return;
   G.assault = null; G.alarm = false;
-  say(G, 'A pact is sworn, and the fighting stops.', 2, -1, 'fight');
+  say(G, 'We stand together now, and the fighting stops.', 2, -1, 'fight');
 }
 // What only the realm itself may order.
 export const SYSTEM = {

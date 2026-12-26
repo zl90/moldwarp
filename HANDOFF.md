@@ -38,6 +38,11 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - Reading must not change anything. The page reads with `G.looking` set, so a function that stores a result must not store it then.
 - After a snapshot, the page holds a new `G`. A page must find its object again by id each time it draws.
 - `src/realm/war.js` holds the rules of the war, and `src/sim/host.js` holds the fighters of a host on a map.
+- A connection has two sides. `c.self` is the person, and `c.side` is the burrow that they run now. For a helper, the two differ. Check rights of a person with `self`, and everything about a burrow with `side`.
+- `src/realm/guild.js` holds the guilds and the right to build in the burrow of another player. A person without a burrow is a side with `seat: null`.
+- `mayBuild` in that file is the only rule for this right, and `link.mayBuild` repeats it for the page. When the right ends, `roles` in `src/realm/core.js` sends the helper home at once.
+- Only friends receive the `peers` message with names and places. An attacker must not learn where the defender looks.
+- `src/ui/guild.js` holds the guild pages, the names over the map and the glowing marks.
 - `src/sim/field.js` makes the ground of a square. The same square always gives the same ground.
 - The version in `src/version.js` and in `package.json` must be equal. A server refuses a page with another version, because the two would not stay in step.
 - A map is thrown out of step by any change to the simulation. Raise the version when you change `src/sim/`, `src/realm/` or `src/data/`.
@@ -49,9 +54,10 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
 - `test/tales.test.js` covers the five stories. `tell(G)` in `test/tell.js` starts all of them at once for the browser checks.
 - `test/castle.test.js` covers the plans, the works and fighting from walls. `setDown` and `rush` in `test/tell.js` raise a building at once.
-- `test/field.test.js`, `test/realm.test.js` and `test/server.test.js` cover battles, the realm and the server. `test/realm-kit.js` has players and a clock for them.
+- `test/field.test.js`, `test/realm.test.js`, `test/guild.test.js` and `test/server.test.js` cover battles, the realm, the guilds and the server. `test/realm-kit.js` has players and a clock for them.
 - `npm run war` plays the shared war through real touches. With `-- --server` it plays two people on a server.
 - `WITH=firefox,webkit npm run war -- --server` gives each of the two people another browser. First run `npx playwright install firefox webkit`.
+- `npm run war -- --guild` plays three people with their own accounts in one burrow, from the invitation link to the end of the right to build.
 - `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
 - `npm run together` and `npm run weather` test play in company and play over bad lines. Give `together` the kinds, the first seed and the number of seeds.
 - `npm run years`, `soak`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.

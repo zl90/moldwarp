@@ -7,6 +7,7 @@ import { ic } from './glyphs.js';
 import { teamOf, standing, menIn, lossLimit, breakPoint, lossesOf } from '../sim/host.js';
 import { sink } from '../render/cell.js';
 import { lasts } from './war.js';
+import { lookerDock } from './guild.js';
 
 const B = { band: 0, look: false, from: 0, hosts: new Map() };
 const sideName = (G, id) => (G.sides[id] ? G.sides[id].n : 'Raiders');
@@ -15,7 +16,7 @@ export const fresh = () => { B.band = 0; B.look = false; B.from = 0; B.hosts.cle
 export const mineIn = G => G.bands.filter(b => b.side === app.link.side && menIn(G, b).length);
 export function battleName(G) {
   const r = app.link && app.link.room;
-  if (!G.field) return `The assault on ${G.name}`;
+  if (!G.field) return G.assault || G.raid ? `The assault on ${G.name}` : `A visit to ${G.name}`;
   if (r && r.fight && r.fight.look) return `Camp in ${G.name}`;
   return `${G.field.over ? 'After the battle' : 'Battle'} in ${G.name}`;
 }
@@ -32,6 +33,8 @@ function strength(G) {
   return [...m.values()].sort((a, b) => (b.t === V.team) - (a.t === V.team));
 }
 export function battleStat(G) {
+  const r = app.link.room, s = r && r.kind === 'burrow' && !G.assault && !G.raid ? app.link.sideOf(r.side) : null;
+  if (s && !strength(G).some(o => o.t !== s.team)) return `<span>${count(s.folk, 'mole')} at home, ${count(s.guard || 0, 'fighter')}.</span>`;
   for (const b of G.bands) B.hosts.set(b.host, b.side);
   if (G.assault) B.from = G.assault.t;
   const l = strength(G).slice(0, 6), most = Math.max(1, ...l.map(o => o.up + o.down)), many = l.length > 3 ? ' many' : '', first = l.find(o => o.t !== V.team);
@@ -42,7 +45,7 @@ const ORDER = { fight: 'fighting', hold: 'holding', move: 'moving', kill: 'attac
 export function battleDock(G) {
   const r = app.link.room, l = mineIn(G), quiet = r && r.fight && r.fight.look;
   if (B.band && !l.some(b => b.id === B.band)) B.band = 0;
-  if (!l.length) return `<p class="hint"><b>Watching</b> You have nobody here to command.</p><div class="row gap">${btn(`${ic('left')} War map`, 'wmap')}</div>`;
+  if (!l.length) return lookerDock() || `<p class="hint"><b>Watching</b> You have nobody here to command.</p><div class="row gap">${btn(`${ic('left')} War map`, 'wmap')}</div>`;
   if (quiet) return `<p class="hint"><b>In camp</b> Your host rests on this ground. If an enemy comes to this square, the battle is fought here. Tap the ground to walk about.</p><div class="row gap">${btn(`${ic('left')} War map`, 'wmap')}</div>`;
   const k = B.band ? l.find(b => b.id === B.band).order.k : l.every(b => b.order.k === l[0].order.k) && l[0].order.k;
   return `<p class="hint">${B.look ? '<b>Look</b> Tap anybody to see how they are.' : '<b>Command</b> Tap the ground to send them there. Tap an enemy to attack.'}</p>
@@ -55,7 +58,7 @@ export function siegeBar(G) {
   if (!link || !ours()) return '';
   if (G.assault) {
     const n = G.units.filter(u => u.enemy && u.host && standing(G, u)).length, limit = lossLimit(G), going = G.assault.over || G.assault.broken;
-    return `<div class="siege"><p><b>${esc(sideName(G, G.assault.side))}</b> ${going ? 'is leaving.' : `${count(n, 'foe')} on their feet. With fewer than ${breakPoint(G)} they run. We lost ${Math.max(0, lossesOf(G))}, and ${limit} would break us.${G.assault.free ? ' <b class="ill">They hold our hall!</b>' : ''}`}</p><div class="row">${btn('Squads', 'fopen', { k: 'squads' })}${going ? '' : btn('Give in', 'b_yield', { cls: 'bad' })}</div></div>`;
+    return `<div class="siege"><p><b>${esc(sideName(G, G.assault.side))}</b> ${going ? 'is leaving.' : `${count(n, 'foe')} on their feet. With fewer than ${breakPoint(G)} they run. We lost ${Math.max(0, lossesOf(G))}, and ${limit} would break us.${G.assault.free ? ' <b class="ill">They hold our hall!</b>' : ''}`}</p><div class="row">${btn('Squads', 'fopen', { k: 'squads' })}${going || link.helping ? '' : btn('Give in', 'b_yield', { cls: 'bad' })}</div></div>`;
   }
   const g = link.all('g').find(q => q.side === link.side && q.k === 'camp');
   if (g) return `<div class="siege"><p><b>${esc(sideName(G, g.by))}</b> stands before the gates. The assault begins in ${lasts(g.due - link.now)}.</p><div class="row">${btn('Squads', 'fopen', { k: 'squads' })}</div></div>`;

@@ -75,7 +75,7 @@ if (!seatOf(good)) for (let q = 0; q < 200 && !seatOf(good); q++) await good.lin
 assert.ok((await good.link.ask('enter', { r: 'home' })).ok);
 await until(() => good.link.G, 9000, 'the map');
 const odd = [null, undefined, 0, -1, 1e308, -0, 2 ** 53, .5, '', 'x'.repeat(5000), '__proto__', 'constructor', 'toString', '<img src=x onerror=alert(1)>', [], {}, [[]], [null], { __proto__: null, x0: 1e9 }, true, { length: 1e9 }, '\u0000', '🦡'.repeat(100), { k: 1 }, { x0: -1e9, y0: 0, x1: 1e9, y1: 1e9 }, { toString: 1 }, Array(3000).fill(7)];
-const kinds = ['hi', 'bye', 'join', 'enter', 'watch', 'leave', 'found', 'raise', 'march', 'halt', 'merge', 'pact', 'chat', 'speed', 'rename', 'o', 'do', 'order', 'ask', 'stray', 'constructor', '__proto__', 'hasOwnProperty', 'toString', 5, null], keys = ['q', 'n', 'a', 'r', 't', 'h', 'to', 'at', 'goal', 'sq', 'plan', 'name', 'pass', 'token', 'v', 'realm', 'have', 'act', 'squads', 'b', 'make'];
+const kinds = ['hi', 'bye', 'join', 'enter', 'watch', 'leave', 'found', 'raise', 'march', 'halt', 'merge', 'guild', 'help', 'play', 'at', 'pact', 'chat', 'speed', 'rename', 'o', 'do', 'order', 'ask', 'stray', 'constructor', '__proto__', 'hasOwnProperty', 'toString', 5, null], keys = ['q', 'n', 'a', 'r', 't', 'h', 'to', 'at', 'goal', 'sq', 'plan', 'name', 'pass', 'token', 'v', 'realm', 'have', 'act', 'squads', 'as', 'side', 'open', 'fresh', 'code', 'g', 'x', 'y', 'z', 'b', 'make'];
 const names = [...Object.keys(ORDERS), '_home', '_goods', '_purge', '_assault', 'constructor', '__proto__'];
 let sent = 0, closed = 0;
 async function pest(n) {

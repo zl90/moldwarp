@@ -1,8 +1,8 @@
 // People who play together, and people who fight each other, in every kind of place. It looks for friendly fire, for fights
 // that never end, for copies that drift apart and for broken states.
 //   node scripts/together.mjs [kind or all] [first seed, 1] [number of seeds, 3]
-// Kinds: build (two devices, one burrow), storm (allies take a town), gate (allies meet a horde at the door of a friend),
-// pact (two against two, and pacts that change in battle), halls (an assault under the ground), castle (an assault above it).
+// Kinds: build (two accounts, one burrow), storm (allies take a town), gate (allies meet a horde at the door of a friend),
+// pact (two guilds in one battle, and people who change sides in it), halls (an assault under the ground), castle (an assault above it).
 import assert from 'node:assert/strict';
 import { realm, player, begin, work, oddOrder, stare, goodSpot, arm, settle, makeRng } from '../test/realm-kit.js';
 import { sound } from '../test/sound.js';
@@ -23,7 +23,7 @@ class Stage { // a realm, its players, and eyes on every blow
     this.C.R.rng = makeRng(seed); this.rng = makeRng(seed * 7919); this.links = []; this.age = new Map(); this.steps = 0;
     this.seen = { blows: 0, below: 0, roofed: 0, open: 0, friendly: [], teams: new Set() };
   }
-  async join(name, sq, side) { const l = await player(this.C, name, sq, side); l.late = 0; this.links.push(l); if (!side) this.C.burrow(l.side).G.rng = makeRng(this.seed * 31 + this.links.length); return l; }
+  async join(name, sq, side) { const l = await player(this.C, name, sq, side); l.late = 0; this.links.push(l); if (!side && sq !== null) this.C.burrow(l.side).G.rng = makeRng(this.seed * 31 + this.links.length); return l; }
   leave(l) { l.close(); this.links = this.links.filter(q => q !== l); }
   async turn(n = 10) {
     for (let k = 0; k < n; k++) {
@@ -74,14 +74,20 @@ class Stage { // a realm, its players, and eyes on every blow
 }
 const near = (s, l, far) => (l ? goodSpot(s.R, s.w, s.seat(l), far + ri(s.rng, 0, 2)) : goodSpot(s.R, s.w, ri(s.rng, 0, s.w.ww * s.w.wh - 1)));
 // A tree or damp stone can stop the first shaft, so it is marked again, as a player would do.
-function shaft(l) { const G = l.G, x = S.X(G.start), y = S.Y(G.start), z = S.Z(G.start); if (G.stats.dug < 40) l.order('mark', { t: 'stair', r: { x0: x + 2, y0: y, x1: x + 3, y1: y }, z, depth: 6, prio: 0 }); }
+function shaft(l) { // on dry ground: a stream floods a shaft in its bank
+  const G = l.G, x = S.X(G.start), y = S.Y(G.start), z = S.Z(G.start), dry = ([p, q]) => { for (let v = -2; v <= 2; v++) for (let u = -2; u <= 3; u++) if (!G.tile[x + p + u + (y + q + v) * W + z * L]) return false; return true; };
+  const [p, q] = [[2, 0], [-5, -5], [7, -5], [0, -5]].find(dry) || [2, 0];
+  if (G.stats.dug < 40) l.order('mark', { t: 'stair', r: { x0: x + p, y0: y + q, x1: x + p + 1, y1: y + q }, z, depth: 6, prio: 0 });
+}
+async function ally(s, p, q) { const g = s.R.sides[p.self].guild || (await s.must(p, 'guild', { act: 'make', name: `Guild of ${p.self}` })).guild; await s.must(p, 'guild', { act: 'invite', to: q.self }); await s.must(q, 'guild', { act: 'join', g }); }
 const RIVALS = { pvp: true, window: 60, warn: 6, truce: 200, shieldDays: 0, shieldFolk: 0 };
 
 const KINDS = {
-  // Two people on two devices run the same burrow at the same time. A third device comes and goes.
+  // Two people, each with their own account, build in one burrow at the same time. A second device of the owner comes and goes.
   async build(s) {
     const a = await s.join('Ashdown', near(s)); arm(s.C, a.side, 10); await s.view(a);
-    const b = await s.join('', 0, a.side); await s.view(b);
+    const b = await s.join('Helper', null); const { guild } = await s.must(a, 'guild', { act: 'make', name: 'The Diggers' }); await s.must(b, 'guild', { act: 'code', code: s.R.guilds[guild].code }); await s.must(a, 'help', { act: 'let', to: b.self }); await s.must(b, 'play', { side: a.side }); await s.view(b);
+    assert.ok(b.self !== a.self && b.side === a.side && b.helping, 'the helper is not another person in the same burrow');
     begin(a);
     const G0 = s.C.burrow(a.side).G, x = S.X(G0.start), y = S.Y(G0.start), z = S.Z(G0.start) - 5, box = (p, q, u, v) => ({ x0: p, y0: q, x1: u, y1: v });
     // both mark at once, partly the same ground, and one of them unmarks what the other marked
@@ -155,11 +161,11 @@ const KINDS = {
     await s.agree();
     return `horde of ${horde.n} met by ${hb.n}, late friend ${helped ? 'fought inside' : 'came too late'}`;
   },
-  // Two against two in the open. Then the pact breaks in the middle of the battle, or the enemies swear one.
+  // Two guilds of two in the open. Then somebody leaves in the middle of the battle, or joins the enemy.
   async pact(s) {
     const l = []; for (const n of ['Ashdown', 'Birchwick', 'Copperhill', 'Dunmoss']) { l.push(await s.join(n, near(s, l[0], 4))); arm(s.C, l.at(-1).side, 10); }
     for (const q of l) await s.view(q);
-    const swear = async (p, q) => { await s.must(p, 'pact', { to: q.side, act: 'offer' }); await s.must(q, 'pact', { to: p.side, act: 'accept' }); assert.equal(s.R.sides[p.side].team, s.R.sides[q.side].team); };
+    const swear = async (p, q) => { await ally(s, p, q); assert.equal(s.R.sides[p.side].team, s.R.sides[q.side].team); };
     await swear(l[0], l[1]); await swear(l[2], l[3]);
     const hosts = []; for (const q of l) hosts.push(await s.raise(q));
     const at = s.seat(l[0]) + (s.seat(l[0]) % s.w.ww > 20 ? -2 : 2);
@@ -169,8 +175,8 @@ const KINDS = {
     for (let k = 0; k < 12; k++) { for (const q of l) s.lead(q); await s.turn(10); }
     await s.agree();
     const what = pick(s.rng, ['nothing', 'break', 'peace']);
-    if (what === 'break') await s.must(l[1], 'pact', { to: l[0].side, act: 'break' });
-    if (what === 'peace') { await s.must(l[2], 'pact', { to: l[0].side, act: 'offer' }); await s.must(l[0], 'pact', { to: l[2].side, act: 'accept' }); }
+    if (what === 'break') await s.must(l[1], 'guild', { act: 'leave' });
+    if (what === 'peace') { await s.must(l[2], 'guild', { act: 'leave' }); await ally(s, l[0], l[2]); }
     s.seen.friendly = s.seen.friendly.filter(() => false); const before = s.seen.teams; s.seen.teams = new Set();
     await s.turn(10); s.seen.friendly = [];
     await s.fight(() => !s.R.fights.length, 9000, 'the battle');
@@ -204,7 +210,7 @@ const KINDS = {
 async function assault(s, prepare) {
   const d = await s.join('Dunmoss', near(s)), a = await s.join('Ashdown', near(s, d, 4)), b = await s.join('Birchwick', near(s, d, 5));
   arm(s.C, d.side, ri(s.rng, 2, 6) * 5); arm(s.C, a.side, 10); arm(s.C, b.side, 10); for (const l of [d, a, b]) await s.view(l);
-  await s.must(a, 'pact', { to: b.side, act: 'offer' }); await s.must(b, 'pact', { to: a.side, act: 'accept' });
+  await ally(s, a, b);
   const G = s.C.burrow(d.side).G; const dry = await prepare(G, d); if (typeof dry === 'string') return dry;
   const ha = await s.raise(a), hb = await s.raise(b);
   await s.must(a, 'march', { h: ha.id, to: s.seat(d), goal: 'siege' }); await s.turn(ri(s.rng, 0, 120)); await s.must(b, 'march', { h: hb.id, to: s.seat(d), goal: 'siege' });

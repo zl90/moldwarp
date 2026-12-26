@@ -19,7 +19,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const OPEN = /^\/(index\.html|style\.css|sw\.js|manifest\.webmanifest|(src|icons|fonts)\/[\w./-]+)$/;
 export const REALMS = [
   { id: 'free', name: 'The Free Burrows', about: 'All players stand together against the warlords.', seed: 41207, rules: { pvp: false, size: 'small', years: 100 } },
-  { id: 'rivals', name: 'The Rival Hills', about: 'Every burrow for itself. Players can fight each other, swear pacts and lay sieges.', seed: 90113, rules: { pvp: true, size: 'small', years: 100 } },
+  { id: 'rivals', name: 'The Rival Hills', about: 'Every burrow for itself. Players can fight each other, found guilds and lay sieges.', seed: 90113, rules: { pvp: true, size: 'small', years: 100 } },
 ];
 const LIMIT = { payload: 64 * 1024, perSecond: 60, sockets: 40, tries: 12, behind: 8 * 1024 * 1024 };
 const zip = b => zlib.gzipSync(b, { level: 2 });
@@ -102,13 +102,12 @@ export async function serve(o = {}) {
       s.realm = d;
       s.send({ k: 'world', realm: d.id, key: d.key, have: m.have === d.key ? 1 : 0 }, m.have === d.key ? Buffer.alloc(0) : d.zipped);
       const side = s.account.sides[d.id] || 0;
-      s.conn = d.core.connect(s.send, d.core.R.sides[side] ? side : 0);
-      s.conn.who = s.account.n; s.conn.account = s.account;
+      s.conn = d.core.connect(s.send, d.core.R.sides[side] ? side : 0, { who: s.account.n, account: s.account, as: m.as });
       return;
     }
     if (s.conn) await s.realm.core.receive(s.conn, m);
   }
-  for (const d of realms.values()) d.core.onFound = (c, side) => { c.account.sides[d.id] = side; for (const o of d.core.conns) if (o !== c && o.account === c.account && o.side !== side) { o.side = side; d.core.greet(o); } d.core.saveRoom(d.core.burrow(side)).then(() => d.core.saveRealm()).then(() => accounts.save()); }; // in this order, so that a crash leaves nobody with a burrow that has no file
+  for (const d of realms.values()) d.core.onFound = (c, side) => { c.account.sides[d.id] = side; for (const o of d.core.conns) if (o !== c && o.account === c.account && o.self !== side) { o.self = o.side = side; d.core.greet(o); } const r = d.core.burrow(side); Promise.resolve(r && d.core.saveRoom(r)).then(() => d.core.saveRealm()).then(() => accounts.save()); }; // in this order, so that a crash leaves nobody with a burrow that has no file
 
   // ---- the clock ----
   let stopped = false, next = performance.now();

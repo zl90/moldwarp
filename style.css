@@ -210,7 +210,7 @@ body:has(#screen>*):not(:has(#sheet:not([hidden]))) #toasts{top:auto;bottom:calc
 /* ---------- the shared war ---------- */
 .wide0{width:100%}
 body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(--st) + 66px);bottom:auto;right:8px}
-#chatlog .ev,.li small{overflow-wrap:anywhere}.warscr .h0{margin:0}.warscr h3.h0::after{display:none}
+#chatlog .ev,#gchat .ev,.li small{overflow-wrap:anywhere}.warscr .h0{margin:0}.warscr h3.h0::after{display:none}
 .warscr header button:not([aria-label]){flex:none}
 .warscr .dot{width:12px;height:12px;vertical-align:-1px}
 .li .dot+.grow{margin-left:0}
@@ -221,3 +221,7 @@ body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(-
 #dock:has(.siege) #nav::before{display:none}
 @media(max-height:520px) and (min-width:560px){body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{right:calc(50% + 8px)}}
 @media(min-width:1040px) and (min-height:521px){body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{right:456px}}
+#peers{position:absolute;left:8px;right:62px;top:calc(var(--st) + 80px);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;pointer-events:none}#peers[hidden]{display:none}
+#peers button{pointer-events:auto;min-height:34px;padding:3px 9px 4px 7px;font-size:15px;font-weight:800;display:flex;align-items:center;gap:6px;flex:none;white-space:nowrap}#peers .dot{width:12px;height:12px}#peers span{align-self:center;font-weight:800}
+body:has(#peers:not([hidden])):not(:has(#screen>*)):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(--st) + 124px)}
+.code{text-align:center}.code b{font:700 30px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.08em;user-select:all;-webkit-user-select:all}.link{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}

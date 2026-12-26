@@ -228,6 +228,29 @@ function drawWorks(ctx, G, V, px, py) {
   ctx.strokeStyle = p.why ? '#ff6060' : '#ffe080'; ctx.lineWidth = Math.max(2, V.ts / 14);
   ctx.strokeRect(px(p.x0), py(p.y0), p.w * V.ts, p.h * V.ts);
 }
+// Friends on the same map: what they just marked, and where they look.
+function tag(ctx, V, txt, col, X, Y) {
+  ctx.font = `800 ${Math.round(Math.max(13, Math.min(18, V.css * .5)) * V.ts / V.css)}px sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 4 * V.ts / V.css; ctx.lineJoin = 'round'; ctx.strokeText(txt, X, Y); ctx.fillStyle = col; ctx.fillText(txt, X, Y);
+}
+function drawFriends(ctx, V, now, px, py) {
+  const { ts } = V;
+  for (const g of V.glow || []) {
+    if (g.t < now || g.z !== V.z) continue;
+    const X = px(Math.min(g.x0, g.x1)), Y = py(Math.min(g.y0, g.y1)), w = (Math.abs(g.x1 - g.x0) + 1) * ts, h = (Math.abs(g.y1 - g.y0) + 1) * ts, a = Math.min(1, (g.t - now) / 900);
+    ctx.globalAlpha = a * .22; ctx.fillStyle = g.col; ctx.fillRect(X, Y, w, h);
+    ctx.globalAlpha = a; ctx.strokeStyle = g.col; ctx.lineWidth = Math.max(2, ts / 9); ctx.strokeRect(X, Y, w, h);
+    tag(ctx, V, g.n, g.col, X + 2, Y - 6);
+    ctx.globalAlpha = 1;
+  }
+  for (const p of V.peers || []) {
+    if (!p.at || p.at[2] !== V.z) continue;
+    const X = px(p.at[0]) + ts / 2, Y = py(p.at[1]) + ts / 2, r = ts * .5;
+    ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(4, ts / 6); ctx.beginPath(); ctx.arc(X, Y, r, 0, 7); ctx.stroke();
+    ctx.strokeStyle = p.col; ctx.lineWidth = Math.max(2, ts / 11); ctx.stroke();
+    tag(ctx, V, p.n, p.col, X + r + 4, Y + 5);
+  }
+}
 export function drawMap(ctx, G, V, now) {
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#08070b'; ctx.fillRect(0, 0, V.w, V.h);
@@ -239,4 +262,5 @@ export function drawMap(ctx, G, V, now) {
   drawWeather(ctx, G, V, now);
   drawWorks(ctx, G, V, px, py);
   drawTool(ctx, G, V, now, px, py);
+  drawFriends(ctx, V, now, px, py);
 }

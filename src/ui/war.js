@@ -14,6 +14,7 @@ import { PEOPLES } from '../world/peoples.js';
 import { route, lengthOf, apart } from '../realm/map.js';
 import { guardOf } from '../realm/state.js';
 import { menOf } from '../sim/squads.js';
+import { helpBox, callBoxes, openTo, guildLine } from './guild.js';
 
 const st = { sel: -1, layer: 'war', map: null, tab: 'news', html: '', at: 0, squads: new Set(), from: 0 };
 const link = () => app.link, W_ = () => link().world;
@@ -117,7 +118,7 @@ export function show(sq) {
   key(); panel(true);
 }
 export const close = () => { if (here()) clearScreen(); };
-app.warMap = () => show();
+app.warMap = sq => show(sq);
 function key() {
   const l = st.layer === 'war' ? [] : keyOf(W_(), st.layer), e = $('#lkey');
   e.innerHTML = l.map(([c, n]) => `<span><i style="background:${c}"></i>${esc(cap(n))}</span>`).join(''); e.hidden = !l.length;
@@ -149,22 +150,27 @@ const dot = c => `<i class="dot" style="background:${esc(c)}"></i>`;
 const hostRow = h => btn(`${dot((side(h.side) || { col: '#a86848' }).col)}<span class="grow"><b>${esc(h.n)}</b><small class="whole">${count(h.c, 'fighter')}, ${esc(stateOf(h))}</small></span>`, 'r_sq', { k: h.at, cls: 'li' });
 const fightRow = f => { const l = f.hosts.map(hostOf).filter(Boolean), s = [...new Set(l.map(h => nameOf(h.side)))]; return btn(`${pic('i:sword:#c8d0dc')}<span class="grow"><b>Battle ${esc(near(f.at))}</b><small class="whole">${esc(s.join(' against '))}</small></span>${l.some(friend) ? '<em class="gold">yours</em>' : ''}`, 'r_sq', { k: f.at, cls: 'li' }); };
 const near = sq => { const t = townAt(sq), b = seatAt(sq); return b || (t && t.pop > 0) ? `at ${placeOf(sq)}` : `in ${W_().regions[W_().region[sq]].n}`; };
-const offers = () => [...link().map].filter(([k, p]) => k[0] === 'p' && p.to === link().side).map(([, p]) => p);
-const offerBox = p => `<div class="box"><p>${esc(nameOf(p.from))} offers a pact. You would share victories, and never fight each other.</p><div class="row">${btn('Swear it', 'r_pact', { k: p.from, w: 'accept', cls: 'pri' })}${btn('Refuse', 'r_pact', { k: p.from, w: 'refuse' })}</div></div>`;
 function overview() {
   const m = me(), lords = sides().filter(s => s.kind === 'lord'), alive = lords.filter(s => !s.dead), down = app.offline() ? '<p class="ill">There is no connection to the server. Trying again…</p>' : '';
   if (!seated()) {
-    return `${down}<p><b>Choose where seven moles will dig.</b> Tap a square of the map, or let the wind choose a good one.</p><div class="row wrap gap">${btn('Find me a good place', 'r_spot', { cls: 'pri' })}</div><p class="dim">${alive.length === 1 ? 'One warlord holds' : `${alive.length} warlords hold`} parts of this country. The spots of dark red show their land. Stay a few squares away from them at first.</p>${m && m.seat === null ? `<p class="ill">${esc(m.n)} has fallen. You can begin again.</p>` : ''}`;
+    const help = openTo().length || link().person?.guild ? together() : '';
+    return `${down}${help}${help ? '<h3>Your own burrow</h3>' : ''}<p><b>Choose where seven moles will dig.</b> Tap a square of the map, or let the wind choose a good one.</p><div class="row wrap gap">${btn('Find me a good place', 'r_spot', { cls: 'pri' })}</div><p class="dim">${alive.length === 1 ? 'One warlord holds' : `${alive.length} warlords hold`} parts of this country. The spots of dark red show their land. Stay a few squares away from them at first.</p>${m && m.seat === null && !m.roam ? `<p class="ill">${esc(m.n)} has fallen. You can begin again.</p>` : ''}
+    ${help ? '' : together()}`;
   }
   const own = hosts().filter(mine), foes = hosts().filter(h => !friend(h) && h.path.length && h.path[h.path.length - 1] === m.seat), siege = sieges().find(g => g.side === m.id);
-  return `${down}${siege ? `<div class="box"><p class="ill"><b>${esc(nameOf(siege.by))} stands before our gates.</b> ${siege.k === 'camp' ? `The assault begins in ${lasts(siege.due - link().now)}.` : 'They are inside!'}</p></div>` : ''}${foes.map(h => `<p class="ill">${esc(h.n)} marches on us, ${h.c} strong. They will be here in ${lasts(wayLeft(h))}.</p>`).join('')}
-  ${offers().map(offerBox).join('')}
-  <div class="row wrap">${btn('Go into the burrow', 'r_home', { cls: 'pri' })}${btn('Raise a host', 'r_raise')}</div>
+  return `${down}${helpBox()}${siege ? `<div class="box"><p class="ill"><b>${esc(nameOf(siege.by))} stands before our gates.</b> ${siege.k === 'camp' ? `The assault begins in ${lasts(siege.due - link().now)}.` : 'They are inside!'}</p></div>` : ''}${foes.map(h => `<p class="ill">${esc(h.n)} marches on us, ${h.c} strong. They will be here in ${lasts(wayLeft(h))}.</p>`).join('')}
+  ${callBoxes()}
+  <div class="row wrap">${btn('Go into the burrow', 'r_home', { cls: 'pri' })}${btn('Raise a host', 'r_raise')}${app.solo() ? '' : btn('Guild', 'guild')}</div>
   <p class="dim">${esc(m.n)}: ${count(m.folk, 'mole')}, ${count(m.land.length, 'square')} of land, score ${num(m.score)}.</p>
   <h3>Your hosts</h3>${own.map(hostRow).join('') || '<p class="dim">None are out. A host is one or more of your squads, on the march. Tap any square to send one there.</p>'}
   ${fights().length ? `<h3>Battles now</h3>${fights().map(fightRow).join('')}` : ''}
   <h3>Warlords</h3>${lords.map(s => btn(`${pic(`v:${s.lord.sp}`)}<span class="grow"><b>${esc(s.n)}</b><small>${s.dead ? 'dead' : `holds ${esc(s.seat === null ? 'nothing' : placeOf(s.seat))} and ${count(s.land.length, 'square')}`}</small></span>`, 'r_sq', { k: s.seat ?? m.seat, cls: 'li' })).join('')}
   <div class="row wrap gap">${btn('How the war works', 'r_help')}${btn('Leave the realm', 'r_leave')}</div>`;
+}
+
+function together() { // for those who have no burrow: help somebody, or join a guild
+  if (app.solo()) return '';
+  return `${callBoxes()}<h3>Build with a friend</h3>${openTo().map(s => btn(`${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)} lets you build here</small></span>${ic('right')}`, 'g_play', { k: s.id, cls: 'li' })).join('')}<p class="dim">You need no burrow of your own for that. Join the guild of your friend, and they can let you build in theirs.</p><div class="row wrap gap">${btn('Guild', 'guild')}</div>`;
 }
 
 // ---------- the panel below: one square ----------
@@ -201,15 +207,11 @@ function spotBar(sq, s, owner) { // the same rules as in the core, told before t
   return hosts().some(h => h.at === sq) ? 'A host is camped here.' : '';
 }
 function burrowBody(b, m, g, l) {
-  if (m && b.id === m.id) return `<p>This is your burrow.</p>${btn('Go inside', 'r_home', { cls: 'pri' })}`;
-  const pact = m && b.team === m.team, pvp = link().realm.rules.pvp;
+  if (m && b.id === m.id && !link().helping) return `<p>This is your burrow.</p>${btn('Go inside', 'r_home', { cls: 'pri' })}${guildLine(b)}`;
   let h = `<p>Home of ${esc(b.who)}. ${count(b.folk, 'mole')}, ${count(b.guard, 'guard')}, score ${num(b.score)}.${b.awake ? ' Awake.' : ' Asleep.'}${b.young ? ' Young, so nobody may attack it yet.' : ''}${m && (b.truce.includes(m.id) || m.truce.includes(b.id)) ? ' There is a truce between you.' : ''}</p>`;
   if (g) h += `<p class="ill">${esc(nameOf(g.by))} lays siege to it. ${g.k === 'camp' ? `The assault begins in ${lasts(g.due - link().now)}.` : 'They are inside.'}</p>`;
   if (l.some(q => mine(q) && q.k === 'inside')) h += btn(g ? 'Go to the assault' : 'Go to the fight', 'r_watch', { k: b.seat, cls: 'pri' });
-  const asks = offers().find(p => p.from === b.id);
-  if (asks) h += offerBox(asks);
-  else if (m && pvp && seated()) h += `<div class="row wrap gap">${pact ? btn('Leave the pact', 'r_pact', { k: b.id, w: 'break', cls: 'bad' }) : btn('Offer a pact', 'r_pact', { k: b.id, w: 'offer' })}</div>`;
-  return h;
+  return h + guildLine(b);
 }
 const townLord = t => { const s = t.side && side(t.side); return s && s.kind === 'lord' ? s : null; };
 const foul = t => (t.side ? !!side(t.side) && !!me() && side(t.side).team !== me().team : !!PEOPLES[W_().civs[t.s.civ].p].foe);
@@ -286,7 +288,7 @@ const dayOf = t => Math.floor(t / 60) + 1;
 const chatRows = () => (link().map.get('chat') || []).slice().reverse().map(c => `<div class="ev"><b>${dot(c.col)} ${esc(c.who)}</b>${esc(c.txt)}</div>`).join('') || '<p class="dim">Nobody has said anything yet.</p>';
 const BODY = {
   news: () => (link().map.get('news') || []).slice().reverse().map(n => `<div class="ev l${n.lvl > 2 ? 2 : n.lvl}"><b>Day ${dayOf(n.t)}</b>${esc(n.txt)}</div>`).join('') || '<p class="dim">Nothing has happened yet.</p>',
-  rank: () => `<p class="dim">A square of land counts 1, a town 10, a burrow that pays you tribute 15, and a dead warlord 25.</p>${sides().filter(s => s.kind === 'player').sort((a, b) => b.score - a.score || b.folk - a.folk).map((s, k) => btn(`<b class="n">${k + 1}</b>${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)}. ${s.seat === null ? 'Fallen' : `${count(s.folk, 'mole')}, ${count(s.land.length, 'square')}, ${count(s.slain, 'foe')} slain`}</small></span><em>${num(s.score)}</em>`, 'r_see', { k: s.seat ?? -1, cls: 'li', off: s.seat === null })).join('') || '<p class="dim">No burrows yet.</p>'}`,
+  rank: () => `<p class="dim">A square of land counts 1, a town 10, a burrow that pays you tribute 15, and a dead warlord 25.</p>${sides().filter(s => s.kind === 'player' && !s.roam).sort((a, b) => b.score - a.score || b.folk - a.folk).map((s, k) => btn(`<b class="n">${k + 1}</b>${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)}${link().map.get(`u${s.guild}`) ? ` of ${esc(link().map.get(`u${s.guild}`).n)}` : ''}. ${s.seat === null ? 'Fallen' : `${count(s.folk, 'mole')}, ${count(s.land.length, 'square')}, ${count(s.slain, 'foe')} slain`}</small></span><em>${num(s.score)}</em>`, 'r_see', { k: s.seat ?? -1, cls: 'li', off: s.seat === null })).join('') || '<p class="dim">No burrows yet.</p>'}`,
   chat: () => `<div class="row"><input id="say" class="grow" maxlength="200" placeholder="Say something to everybody" autocomplete="off" aria-label="Message">${btn('Send', 'r_say', { cls: 'pri' })}</div><div id="chatlog" class="gap">${chatRows()}</div>`,
 };
 async function say() { const e = $('#say'), t = e ? e.value.trim() : ''; if (!t) return; const r = await link().ask('chat', { t }); if (r.why) toast(r.why); else { const q = $('#say'); if (q) q.value = ''; } }
@@ -297,7 +299,9 @@ const HOW = [
   ['Hosts', ['A host is one or more of your squads on the march. Raise it here, then tap a square and send it there.', 'A host that rests on a square for a quarter of a minute claims it. Resting in camp also heals wounds slowly.', 'The fighters are the same folk who live in your burrow. If they die in the field, your burrow buries an empty coffin.']],
   ['Battles', ['When two enemies meet on a square they fight there, at once and in real time, on the ground of that very square. Go to the battle and give orders while it lasts.', 'Choose a band or all of them. Tap the ground to send them there, and tap an enemy to attack it. Hold keeps them in a line. Fall back takes them off the field.', 'If you are not there, they fight as well as they can. Archers shoot from a distance, and high ground and walls help them.']],
   ['Towns and warlords', ['Send a host to storm a town of the vermin. Beat its guard and the town is yours.', 'Each warlord sits in a large town. They send companies against your land and hordes against your doors. They march over the map, so you can see them coming and meet them on the way.', 'Kill a warlord and the horde breaks. When all of them are dead the age ends, and some time later a new one begins.']],
-  ['Other players', ['In a realm of rivals you can lay siege to another burrow. They get a warning first. Then the assault runs inside their real halls, against their real doors and traps.', 'The defenders win if half of your fighters fall, because the rest then run. They lose if too many of them fall, if you hold their hall, or if they give in. The victors take a share of the goods and a truce follows, so nobody can lose a whole burrow in one night.', 'Young and small burrows cannot be attacked. Up to four burrows can swear a pact.', 'A host that camps at the burrow of a friend guards it. It meets every enemy at the gates, and goes in to help when the enemy is already inside.']],
+  ['Guilds', ['A guild is a group of players who stand together. Its members never fight each other. They see it at once when an enemy comes to one of them.', 'Open Guild on this map to found one. Send your friend the link or the code, and they are in. The leader can name captains, who also let players in.', 'Members may look into each other’s burrows at any time.']],
+  ['Building together', ['Several players can build in one burrow at the same time, each with their own account. Open Guild, then Build together, and choose who may build in yours. Whoever may only look can also ask you.', 'A friend who builds with you can do all that you can do, also when you are away. They can use your goods and lead your squads. Only you can give in to an enemy. You can take the right back at any time.', 'Your friend needs no burrow of their own. If they have one, it sleeps safely while they are with you.', 'The names over the map show who is here. Tap a name to go where that player looks. What they mark glows in their color.', 'A burrow stays awake while anybody builds in it, so raiders can come then.']],
+  ['Other players', ['In a realm of rivals you can lay siege to another burrow. They get a warning first. Then the assault runs inside their real halls, against their real doors and traps.', 'The defenders win if half of your fighters fall, because the rest then run. They lose if too many of them fall, if you hold their hall, or if they give in. The victors take a share of the goods and a truce follows, so nobody can lose a whole burrow in one night.', 'Young and small burrows cannot be attacked, and the members of a guild never attack each other.', 'A host that camps at the burrow of a friend guards it. It meets every enemy at the gates, and goes in to help when the enemy is already inside.']],
 ];
 const guide = () => sheet('How the war works', () => HOW.map(([t, l]) => `<h3>${t}</h3><ul>${l.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`).join(''), { tall: 1 });
 
@@ -308,7 +312,6 @@ on({
   r_home: async () => { if (ours() && app.G && app.link.room) close(); else await app.goTo('home'); }, r_watch: d => app.goTo({ at: +d.k }),
   r_raise: raise, r_tick: d => { if (st.squads.has(+d.k)) st.squads.delete(+d.k); else st.squads.add(+d.k); const e = $('#hostn'), n = e ? e.value : ''; redraw(); if (e) $('#hostn').value = n; }, r_go: goOut, r_send: send, r_halt: d => ask('halt', { h: +d.k }), r_merge: d => ask('merge', { a: +d.k, b: +d.w }, 'The two hosts are one now.'),
   r_name: d => { const h = hostOf(+d.k); if (h) sheet('Name the host', () => `<div class="row"><input id="nn" class="grow" maxlength="28" value="${esc(h.n)}" aria-label="Name of the host">${btn('Save', 'r_named', { k: h.id, cls: 'pri' })}</div>`); }, r_named: async d => { const v = $('#nn').value.trim(); hideSheet(); if (v) await ask('rename', { h: +d.k, name: v }); },
-  r_pact: d => ask('pact', { to: +d.k, act: d.w === 'offer' ? undefined : d.w }, d.w === 'offer' ? 'The offer is on its way.' : ''),
   r_spot: findSpot, r_settle: d => { setup.world = W_(); setup.site = infoOf(+d.k); st.sel = +d.k; fire({ dataset: {} }, 'pick'); },
   r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: () => { if (app.link) show(); else app.mapSheet(); }, r_map: () => show(),
 });

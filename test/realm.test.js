@@ -220,7 +220,10 @@ test('the defenders win their siege at the moment that the last attacker is gone
   assert.ok(War.truceBetween(R, a.side, b.side));
 });
 
-const swear = async (C, l, a, b) => { await send(C, l, a, 'pact', { to: b.side, act: 'offer' }); assert.ok((await send(C, l, b, 'pact', { to: a.side, act: 'accept' })).ok); };
+const swear = async (C, l, a, b) => { // two burrows in one guild
+  const g = C.R.sides[a.self].guild || (await send(C, l, a, 'guild', { act: 'make', name: `Guild of ${a.self}` })).guild;
+  assert.ok((await send(C, l, a, 'guild', { act: 'invite', to: b.self })).ok); assert.ok((await send(C, l, b, 'guild', { act: 'join', g })).ok);
+};
 test('two friends share a siege, its truce and its victory, and nobody dies after the burrow gave in', async () => {
   const { C, R, w, io } = realm({ pvp: true, warn: 40, truce: 500, shieldDays: 0, shieldFolk: 0 });
   const d = await player(C, 'Dunmoss', goodSpot(R, w)), a = await player(C, 'Ashdown', goodSpot(R, w, R.sides[d.side].seat, 4)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[d.side].seat, 4)), l = [d, a, b];
@@ -259,7 +262,7 @@ test('attackers who lose half of their fighters run, and take no more orders', a
   await until(C, [], () => !R.sieges.length, 4000, 'the end of the siege');
   assert.equal(R.sides[b.side].won, 1);
 });
-test('a pact that is sworn before the gates ends the siege, and one that is broken parts the camps', async () => {
+test('a guild that is founded before the gates ends the siege, and whoever leaves it parts from the camp', async () => {
   const { C, R, w, io } = realm({ pvp: true, warn: 400, shieldDays: 0, shieldFolk: 0 });
   const a = await player(C, 'Ashdown', goodSpot(R, w)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[a.side].seat, 4)), l = [a, b];
   arm(C, a.side, 10); arm(C, b.side, 5); await enter(C, a); await enter(C, b);
@@ -271,7 +274,7 @@ test('a pact that is sworn before the gates ends the siege, and one that is brok
   const q = await send(C, l, b, 'raise', { squads: squads(b) }), to = (h.at % w.ww) > 5 ? h.at - 1 : h.at + 1;
   for (const [p, id] of [[a, r.host], [b, q.host]]) await send(C, l, p, 'march', { h: id, to });
   await until(C, l, () => [r.host, q.host].every(id => { const o = R.hosts.find(p => p.id === id); return o.k === 'camp' && o.at === to; }), 6000, 'the common camp');
-  assert.ok((await send(C, l, b, 'pact', { to: a.side, act: 'break' })).ok);
+  assert.ok((await send(C, l, b, 'guild', { act: 'leave' })).ok);
   await turn(C, l, 60);
   const at = R.hosts.filter(o => o.k === 'camp').map(o => o.at);
   assert.equal(new Set(at).size, at.length, 'enemies share one camp');

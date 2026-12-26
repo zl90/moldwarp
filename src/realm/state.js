@@ -8,16 +8,21 @@ import { apart, around } from './map.js';
 export const DAY = 60; // beats in a day of the game
 export const WILD_SIDE = 1;
 export const COLORS = ['#f0b040', '#60c8f0', '#90d860', '#e080d0', '#f07850', '#a090f8', '#50d8b0', '#f0e070', '#d8a078', '#80b0ff', '#c8e8a0', '#f8a0a0'];
+export function freshColor(R) { // the color that the fewest players have
+  const n = new Map(COLORS.map(c => [c, 0]));
+  for (const s of Object.values(R.sides)) if (n.has(s.col)) n.set(s.col, n.get(s.col) + 1);
+  return COLORS.reduce((a, c) => (n.get(c) < n.get(a) ? c : a));
+}
 const LORD_COLORS = ['#c02838', '#8a2a8c', '#b04a14', '#5a2ab0', '#8c1c50', '#a03030'];
 export const RULES = {
   pvp: false, solo: false, size: 'small', years: 100, cap: 60,
   window: 8 * 3600, // beats that a sleeping burrow has before an assault
-  grace: 120, warn: 60, truce: 12 * 3600, shieldDays: 28, shieldFolk: 12, hosts: 3, stale: 30 * 24 * 3600,
+  grace: 120, warn: 60, truce: 12 * 3600, shieldDays: 28, shieldFolk: 12, hosts: 3, stale: 30 * 24 * 3600, guild: 12,
 };
 export function newRealm(world, o = {}) {
   const R = {
     v: 1, id: o.id || 'realm', name: o.name || world.name, seed: world.seed, rules: { ...RULES, ...(o.rules || {}) }, t: 0, nid: 10, rng: makeRng(world.seed ^ 0x51de), speed: 1,
-    sides: {}, hosts: [], land: {}, sites: {}, fights: [], sieges: [], pacts: [], news: [], chat: [], age: { n: 1, t0: 0, over: 0 },
+    sides: {}, hosts: [], land: {}, sites: {}, fights: [], sieges: [], guilds: {}, news: [], chat: [], age: { n: 1, t0: 0, over: 0 },
   };
   R.sides[WILD_SIDE] = { id: WILD_SIDE, kind: 'wild', n: 'Raiders', team: 'wild', col: '#a86848' };
   for (const s of world.sites) if (s.pop > 0) R.sites[s.id] = { pop: s.pop, side: 0 };

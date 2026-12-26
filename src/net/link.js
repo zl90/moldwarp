@@ -11,7 +11,7 @@ export async function gunzip(b) { return new Uint8Array(await new Response(new B
 
 export class Link {
   constructor(wire) {
-    this.wire = wire; this.G = null; this.room = null; this.me = 0; this.side = 0; this.realm = null; this.names = null; this.world = null;
+    this.wire = wire; this.G = null; this.room = null; this.me = 0; this.side = 0; this.self = 0; this.club = null; this.peers = []; this.realm = null; this.names = null; this.world = null;
     this.map = new Map(); this.t = 0; this.mapAt = 0; this.speed = 1; this.events = []; this.to = 0; this.bank = 0; this.frac = 0; this.q = 1; this.calls = new Map(); this.waits = new Map(); this.given = new Set(); this.faults = 0; this.on = {}; this.work = Promise.resolve();
   }
   emit(k, ...a) { if (this.on[k]) this.on[k](...a); }
@@ -21,11 +21,14 @@ export class Link {
   async take(m, bytes) {
     if (m.k === 'turn') { if (this.room && m.r === this.room.r) { if (m.o) this.events.push(...m.o); this.to = Math.max(this.to, m.to); this.pace(m.s); } return; }
     if (m.k === 'map') { this.chart(m); return; }
-    if (m.k === 'welcome') { this.me = m.you; this.side = m.side; this.realm = m.realm; this.chart(m.map); this.emit('welcome', m); return; }
+    if (m.k === 'welcome') { this.me = m.you; this.side = m.side; this.self = m.self; this.realm = m.realm; this.peers = []; this.chart(m.map); this.emit('welcome', m); return; }
     if (m.k === 'snap') { await this.open(m, bytes); return; }
-    if (m.k === 're') { const f = this.waits.get(m.q); this.waits.delete(m.q); if (m.side) this.side = m.side; if (f) f(m); return; }
+    if (m.k === 're') { const f = this.waits.get(m.q); this.waits.delete(m.q); if (f) f(m); return; }
+    if (m.k === 'role') { this.side = m.side; this.self = m.self; this.emit('role', m); return; }
+    if (m.k === 'club') { this.club = m; this.emit('club', m); return; }
+    if (m.k === 'peers') { if (this.room && this.room.r === m.r) { const was = this.peers; this.peers = m.l.filter(p => p.id !== this.me); this.emit('peers', this.peers, was); } return; }
     if (m.k === 'nay') { this.calls.delete(m.q); this.given.delete(m.q); return; }
-    if (m.k === 'out') { if (this.room && this.room.r === m.r) { const was = this.room; this.room = null; this.G = null; this.events = []; this.calls.clear(); this.emit('out', m, was); } return; }
+    if (m.k === 'out') { if (this.room && this.room.r === m.r) { const was = this.room; this.room = null; this.G = null; this.events = []; this.peers = []; this.calls.clear(); this.emit('out', m, was); } return; }
     this.emit(m.k, m);
   }
   pace(s) { if (s !== undefined && s !== this.speed) { if (s) this.lastPace = s; this.speed = s; this.emit('speed', s); } }
@@ -39,7 +42,7 @@ export class Link {
   async open(m, bytes) {
     const raw = bytes[0] === 31 && bytes[1] === 139 ? await gunzip(bytes) : bytes, G = revive(unpack(raw, this.names.from)), again = this.room && this.room.r === m.r;
     G.looking = 1;
-    this.astray = false; this.room = m; this.G = G; this.events = []; this.to = m.t; this.bank = 0; this.calls.clear(); this.given.clear(); this.pace(m.s);
+    this.astray = false; if (!again) this.peers = []; this.room = m; this.G = G; this.events = []; this.to = m.t; this.bank = 0; this.calls.clear(); this.given.clear(); this.pace(m.s);
     this.emit('open', G, m, again);
   }
   // ---- running the map in step with the realm ----
@@ -74,7 +77,7 @@ export class Link {
       try { if (name === '_rebase') rebase(G); else res = obey(G, name, a, by); } finally { G.looking = 1; }
       if (conn === this.me) this.given.delete(q);
       if (conn === this.me && this.calls.has(q)) { const f = this.calls.get(q); this.calls.delete(q); f(res); }
-      if (conn && conn !== this.me) this.emit('other', name, by);
+      if (conn && conn !== this.me) this.emit('other', name, a, conn);
     }
   }
   stray(n = 1) { // this copy is no longer the same as the realm’s, so ask for a new one
@@ -91,8 +94,16 @@ export class Link {
     for (const f of l) f({ why: 'The connection broke before the answer came. Look at it again when you are back.' });
     return n;
   }
-  leave() { this.room = null; this.G = null; this.events = []; this.calls.clear(); this.wire.send({ k: 'leave' }); }
+  leave() { this.room = null; this.peers = []; this.G = null; this.events = []; this.calls.clear(); this.wire.send({ k: 'leave' }); }
   close() { this.wire.close(); }
+  // ---- friends ----
+  look(x, y, z) { this.wire.send({ k: 'at', x, y, z }); }
+  get helping() { return this.side !== this.self; } // is this the burrow of somebody else?
+  get person() { return this.map.get(`s${this.self}`); }
+  mayBuild(id) { // the same rule as in the realm
+    const s = this.sideOf(id), p = this.person;
+    return !!s && !!p && s.seat !== null && (id === this.self || (!!p.guild && p.guild === s.guild && (!!s.share || s.help.includes(this.self))));
+  }
   // ---- reading the chart ----
   all(c) { const l = []; for (const [k, v] of this.map) if (k[0] === c && k[1] >= '0' && k[1] <= '9') l.push(v); return l; }
   sideOf(id) { return this.map.get(`s${id}`); }
@@ -100,8 +111,8 @@ export class Link {
   get now() { return this.t + (this.speed ? Math.min(1.5, (performance.now() - this.mapAt) / 1000 * (TPS[this.speed] / 10)) : 0); }
 }
 // A wire to a core in the same page. Everything passes through text, as it would over the net, so that nothing is shared by accident.
-export function localWire(core, side) {
+export function localWire(core, side, o) {
   const wire = { core, conn: null, link: null, send(m) { core.receive(wire.conn, JSON.parse(JSON.stringify(m))); }, close() { core.disconnect(wire.conn); } };
-  wire.open = link => { wire.link = link; link.setWorld(core.w); wire.conn = core.connect((m, bytes) => link.hear(JSON.parse(JSON.stringify(m)), bytes), side); };
+  wire.open = link => { wire.link = link; link.setWorld(core.w); wire.conn = core.connect((m, bytes) => link.hear(JSON.parse(JSON.stringify(m)), bytes), side, o); };
   return wire;
 }

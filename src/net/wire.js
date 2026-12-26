@@ -62,7 +62,7 @@ export class Wire {
     if (!this.clock) this.clock = setInterval(() => this.watch(), LOOK);
     const have = this.cache ? await this.cache.get(`realm-${realm}`).catch(() => null) : null;
     this.kept = have || null;
-    this.send({ k: 'join', realm, have: have ? have.key : '' });
+    this.send({ k: 'join', realm, have: have ? have.key : '', as: link.helping ? link.side : 0 });
   }
   take(m, bytes) {
     const link = this.link;

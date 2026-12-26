@@ -1,6 +1,6 @@
 // The shared war: the way in, the running connection, and what happens when the map under the player changes.
 // The realm runs on a server, or inside this page. Everything after the door is the same for both.
-import { $, esc, btn, on, sheet, hideSheet, toast, redraw } from './dom.js';
+import { $, esc, btn, on, sheet, hideSheet, toast, redraw, tickSheet } from './dom.js';
 import { app, V } from './state.js';
 import { ic } from './glyphs.js';
 import { pic, paintAll } from './icons.js';
@@ -12,9 +12,11 @@ import { newRealm, playersOf } from '../realm/state.js';
 import { pack, unpack } from '../realm/pack.js';
 import { useWorld } from '../world/dims.js';
 import * as War from './war.js';
+import * as Guild from './guild.js';
 import * as Store from '../store.js';
 
-const net = { wire: null, core: null, clock: 0, pace: 1, busy: false, offered: null, opened: 0 };
+const asks = new URLSearchParams(window.location.search);
+const net = { call: asks.get('join') ? { realm: asks.get('realm') || '', code: asks.get('join').slice(0, 12) } : null, wire: null, core: null, clock: 0, pace: 1, busy: false, offered: null, opened: 0 };
 const screen = h => { $('#screen').innerHTML = h; paintAll($('#screen')); };
 const frame = (title, body) => screen(`<div class="full"><header>${btn(ic('left'), 'title', { aria: 'Back' })}<h2>${esc(title)}</h2></header><div class="body">${body}</div></div>`);
 const waiting = t => screen(`<div class="full wait">${pic('f:mole')}<h1>${esc(t)}</h1><p id="far" class="dim"></p>${btn('Stop', 'online')}</div>`);
@@ -30,10 +32,11 @@ const cache = { get: k => Store.get(k), set: (k, v) => Store.set(k, v) };
 async function door() {
   await stop();
   const asked = new URLSearchParams(window.location.search).get('server');
+  if (net.call && asked) { net.offered = asked; book.address = asked; }
   if (net.offered === null) net.offered = asked || await hereToo();
   if (net.offered && !book.address) book.address = net.offered;
   const mine = await localRealms(), a = book.address || '', who = book.known[urlOf(a)];
-  frame('The shared war', `<p>One world map, and everybody on it. March your squads over any square, fight each battle blow by blow, and take the land from the warlords.</p>
+  frame('The shared war', `${net.call ? '<div class="box"><p><b>A friend invites you to their guild.</b> Sign in below, or make a new account. Then you can build together.</p></div>' : ''}<p>One world map, and everybody on it. March your squads over any square, fight each battle blow by blow, and take the land from the warlords.</p>
   <h3>On this device</h3><p class="dim">You alone against the warlords. It needs no server, and you can pause.</p>
   ${mine.map(r => `<div class="li">${btn(`<span class="grow"><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span>`, 'r_local', { k: r.id, cls: 'grow li' })}${btn(ic('close'), 'r_del', { k: r.id, cls: 'bad', aria: 'Delete this realm' })}</div>`).join('')}
   ${btn(mine.length ? 'Start another realm' : 'Start a realm here', 'r_new', { cls: 'pri wide' })}
@@ -61,6 +64,9 @@ async function signIn(make, token) {
   book.address = a; book.known[url] = { name: r.name, token: wire.token }; keep();
   net.wire = wire;
   $('#toasts').replaceChildren();
+  const d = net.call && r.realms.find(q => q.id === net.call.realm);
+  if (d) { join(d.id); return; }
+  if (net.call) { toast('The realm of your invitation is not on this server.', 2); net.call = null; }
   choose(r);
 }
 function choose(r) {
@@ -140,20 +146,29 @@ const line = up => { net.down = !up; $('#noline').hidden = up; };
 let news = 0;
 function begin(link) {
   app.link = link; line(true); net.want = null; news = 0;
+  Guild.fresh();
   link.on = {
-    welcome: () => { V.team = link.mine ? link.mine.team : ''; if (net.want) backTo(net.want, link.room); else if (!$('.warscr')) War.show(); },
-    map: () => { V.team = link.mine ? link.mine.team : V.team; chatter(); War.refresh(); },
+    role: m => { Guild.roleChanged(m); War.refresh(); }, club: () => { Guild.clubNews(); tickSheet(); War.refresh(); }, peers: Guild.peers, other: Guild.flash,
+    welcome: () => { V.team = link.mine ? link.mine.team : ''; if (net.want) backTo(net.want, link.room); else if (!$('.warscr')) War.show(); called(); },
+    map: () => { V.team = link.mine ? link.mine.team : V.team; chatter(); War.refresh(); tickSheet(); },
     open: (G, m, again) => { net.opened++; net.want = m.kind === 'burrow' && m.side === link.side ? 'home' : { at: m.fight ? m.fight.at : (link.sideOf(m.side) || {}).seat }; app.showRoom(G, again); if (again) redraw(); },
     out: (m, was) => { net.want = null; app.closeRoom(m, was); },
     note: n => app.tell(n),
     speed: () => app.look(), stray: n => { if (n === 4) toast('The picture had to be fetched again more than once. If it goes on, reload the page.', 1); }, fault: () => toast('Something went wrong with the map. It is fetched again.', 2),
   };
 }
+function called() { // the code from an invitation, used once
+  const c = net.call;
+  if (!c || net.core) return;
+  net.call = null;
+  window.history.replaceState(window.history.state, '', window.location.pathname);
+  Guild.byCode(c.code);
+}
 function chatter() { // show a new word from somebody else, once
   const l = app.link.map.get('chat') || [], e = l[l.length - 1], first = news === 0;
   if (!e || e.id <= news) { if (first) news = 1; return; }
   news = e.id;
-  if (!first && !$('#chatlog') && (!app.link.mine || e.who !== app.link.mine.n)) toast(`${e.who}: ${e.txt.slice(0, 90)}`);
+  if (!first && !$('#chatlog') && e.by !== app.link.self) toast(`${e.who}: ${e.txt.slice(0, 90)}`);
 }
 // Open a map: 'home', or { at: square } for a battle, an assault or a camp.
 export async function goTo(where) {
@@ -189,7 +204,11 @@ function stop() {
 }
 app.shut = stop;
 app.saveRealm = saveLocal;
-app.goTo = goTo;
+app.goTo = async where => {
+  const l = app.link, r = l && l.room;
+  if (where === 'home' && app.G && l.G === app.G && r && r.kind === 'burrow' && r.side === l.side) { app.closeMap(); return true; } // it is open already
+  return goTo(where);
+};
 app.found = async (site, plan, name) => {
   const link = app.link, r = await link.ask('found', { sq: site.i, plan, name });
   if (r.why) { toast(r.why, 2); return; }
@@ -203,6 +222,8 @@ app.pace = v => { if (!net.core) { toast('Everybody shares one clock here, so no
 app.halt = () => app.pace(app.link.speed ? 0 : net.pace);
 app.solo = () => !!net.core;
 app.offline = () => !!net.down;
+app.address = () => book.address || '';
+app.invited = () => !!net.call;
 
 on({
   online: door, r_in: () => signIn(false), r_make: () => signIn(true), r_again: () => signIn(false, true),

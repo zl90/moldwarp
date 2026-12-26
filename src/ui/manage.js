@@ -131,7 +131,9 @@ const NB = {
 // ---------- more ----------
 const MORE = [['trade', 'Trade', 'Deal with the caravan.', 'i:cart:#a87c48'], ['offices', 'Offices', 'Who leads, counts and heals.', 'i:idol:#e0b040'], ['law', 'Law', 'Crimes, lock-ups and demands.', 'i:cage:#a0a0ac'], ['world', 'Wide world', 'Send squads beyond the hills.', 'i:boots:#8a5c38'], ['wmap', 'World map', 'Where you are in the land.', 'i:paper:#e8dcc0'], ['legend', 'Legends', 'The history of this world.', 'i:book:#b04848'], ['sum', 'The burrow', 'Wealth, records and fame.', 'i:chest:#a87c48'], ['opts', 'Settings', 'Looks, sound and alerts.', 'i:gear:#c0b080'], ['help', 'How to play', 'A guide for new diggers.', 'i:lantern:#c0a060'], ['menu', 'Save and leave', 'Save, export, retire.', 'i:bed']];
 const NEWS = ['news', 'News', 'What happened in the burrow.', 'i:book:#b06040'], LEAVE = ['r_leave', 'Leave the realm', 'The war goes on, and the burrow sleeps.', 'i:bed'];
-const moreCards = () => (app.link ? [NEWS, ...MORE.filter(m => m[0] !== 'world' && m[0] !== 'menu'), LEAVE] : MORE);
+const left = t => { const n = Math.max(0, Math.ceil(t / TPD)); return n === 1 ? '1 day' : `${n} days`; };
+const GUILD = ['guild', 'Guild', 'Friends, and who may build here.', 'b:banner'];
+const moreCards = () => (app.link ? [NEWS, ...(app.solo() ? [] : [GUILD]), ...MORE.filter(m => m[0] !== 'world' && m[0] !== 'menu'), LEAVE] : MORE);
 function more() { sheet('More', () => `<div class="grid">${moreCards().map(([a, n, d, s]) => picCard(a, pic(s), n, a === 'trade' && G_().caravan ? 'A caravan is on the map.' : d)).join('')}</div><h3>Tales of the burrow</h3><div class="grid">${taleCards(G_()).map(([a, n, d, s, cls]) => picCard(a, pic(s), n, esc(d), { cls })).join('')}</div>`, { tall: 1 }); }
 const back = { back: 'more' };
 function offices() {
@@ -148,7 +150,7 @@ function law() {
   sheet('Law', () => {
     const G = G_(), sh = holder(G, 'sheriff');
     return `<p>${sh ? `${esc(sh.name)} is sheriff.` : 'There is no sheriff, so crimes go unpunished.'} ${zonesOf(G, 'jail').length ? '' : 'There is no lock-up. The guilty get a stern talking-to.'}</p>${btn((G.law ?? 1) ? 'The law is enforced' : 'The law looks away', 'lawflip', { cls: (G.law ?? 1) ? 'on' : '' })}
-    <h3>Demands</h3>${G.mandates.map(m => `<p>The ${OFFICES[m.by].n} wants ${m.n} new ${esc(ITEMS[m.t].n)}${m.n > 1 ? 's' : ''}. Made so far: ${Math.min(m.n, (G.made[m.t] || 0) - m.base)}. ${Math.max(0, Math.ceil((m.end - G.tick) / TPD))} days left.</p>`).join('') || '<p class="dim">None.</p>'}
+    <h3>Demands</h3>${G.mandates.map(m => `<p>The ${OFFICES[m.by].n} wants ${m.n} new ${esc(ITEMS[m.t].n)}${m.n > 1 ? 's' : ''}. Made so far: ${Math.min(m.n, (G.made[m.t] || 0) - m.base)}. ${left(m.end - G.tick)} left.</p>`).join('') || '<p class="dim">None.</p>'}
     <h3>Crimes</h3>${G.crimes.slice().reverse().map(c => `<div class="li"><span class="grow"><b>${c.hid && c.state === 'open' ? 'A crime by an unknown paw' : esc(nameOf(c.who))}</b><small>${esc(c.n)}, ${fmtDay(c.t)}, ${CS[c.state]}</small></span>${c.state === 'open' && !c.hid ? btn('Punish', 'convict', { k: G.crimes.indexOf(c) }) : ''}</div>`).join('') || '<p class="dim">No crimes on record.</p>'}`;
   }, { ...back, live: 1, tall: 1 });
 }

@@ -13,6 +13,7 @@ import { ic } from './glyphs.js';
 import { planList, planPanel, planDrag, planDrop, runRow, layRun, RUNS } from './plans.js';
 import { act, ours } from './act.js';
 import { battleName, battleStat, battleDock, siegeBar } from './battle.js';
+import { drawPeers } from './guild.js';
 import { drawSky, drawCore, coreTouch, coreSize } from './gauge.js';
 import { wearSeason, acorn, face } from './skin.js';
 
@@ -26,11 +27,12 @@ const halted = () => (app.link ? !app.link.speed : app.paused);
 export function drawHud() {
   const G = app.G;
   $('#hud').innerHTML = `<div id="top"><canvas id="sky" width="22" height="22"></canvas><div class="info"><div class="nm" id="hname"></div><div class="st" id="hstat"></div></div>${clocked() ? btn('', 'pause', { id: 'hpause', aria: 'Pause or resume' }) + btn('', 'speed', { aria: 'Speed' }) : ''}</div>
-  <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Tiles or ASCII' })}${away() ? btn(ic('map'), 'wmap', { aria: 'War map' }) : btn(ic('areas'), 'overlay', { aria: 'Show areas' }) + btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="dock"></div>`;
+  <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Tiles or ASCII' })}${away() ? btn(ic('map'), 'wmap', { aria: 'War map' }) : btn(ic('areas'), 'overlay', { aria: 'Show areas' }) + btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="peers" hidden></div><div id="dock"></div>`;
   coreTouch($('#core canvas'), z => { if (z !== V.z) app.level(z - V.z); });
   new ResizeObserver(() => { const d = $('#dock'); if (d) document.documentElement.style.setProperty('--dock', `${d.offsetHeight}px`); }).observe($('#dock'));
   new ResizeObserver(([e]) => { e.target.classList.toggle('tight', e.contentRect.height < 290); }).observe($('#side')); // no room for one column
   hadCore = '';
+  drawPeers();
   drawDock();
   tickHud(true);
   return G;

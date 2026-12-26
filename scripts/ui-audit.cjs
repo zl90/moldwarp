@@ -59,7 +59,7 @@ function look() {
   }
   for (const b of top.querySelectorAll('.body')) b.scrollTop = 0;
   for (const e of ctl) { // only the part that shows inside a scrolling list counts
-    const r = e.getBoundingClientRect(), f = e.closest('.body, .tabs, .scroll'), c = f ? f.getBoundingClientRect() : { left: 0, top: 0, right: W, bottom: H };
+    const r = e.getBoundingClientRect(), f = e.closest('.body, .tabs, .scroll, #peers'), c = f ? f.getBoundingClientRect() : { left: 0, top: 0, right: W, bottom: H };
     boxes.push([e, { left: Math.max(r.left, c.left), right: Math.min(r.right, c.right), top: Math.max(r.top, c.top), bottom: Math.min(r.bottom, c.bottom) }]);
   }
   for (let i = 0; i < boxes.length && i < 400; i++) for (let k = i + 1; k < boxes.length && k < i + 60; k++) {
@@ -102,9 +102,9 @@ async function warScreens({ p, tap, check }) {
   await tap('[data-a=r_raise]'); await until(() => document.querySelector('[data-a=r_tick]')); await run(() => [...document.querySelectorAll('[data-a=r_tick]')].slice(0, 2).map(e => e.dataset.k).forEach(k => document.querySelector(`[data-a=r_tick][data-k="${k}"]`).click())); await check('war raise');
   await tap('[data-a=r_go]'); await until(() => moldwarp.link.all('h').some(h => h.side === moldwarp.link.side)); await check('war own square');
   await tap('[data-a=r_name]'); await check('war rename'); await tap('#sheet [data-a=close]');
-  await run(() => { // neighbors, an offer and a siege that only this page believes in
+  await run(() => { // neighbors and a siege that only this page believes in
     const L = moldwarp.link, m = L.mine, w = L.world, at = m.seat - 4, s = { ...m, id: 99, n: 'Underbramblewickhollow', who: 'Somebody Longname', col: '#60c8f0', team: 'p99', seat: at, land: [at, at + 1, at - 1], truce: [m.id], young: 1, lord: undefined };
-    L.map.set('s99', s); L.map.set(`p99-${m.id}`, { from: 99, to: m.id, t: 0 }); L.realm.rules = { ...L.realm.rules, pvp: true }; moldwarp.solo = () => false;
+    L.map.set('s99', s); L.realm.rules = { ...L.realm.rules, pvp: true }; moldwarp.solo = () => false;
     L.map.set('h98', { ...L.all('h')[0], id: 98, side: 99, n: 'The Long Column of Underbramblewickhollow', at, k: 'march', path: [m.seat], due: L.now + 90, since: L.now, bands: [['Company', 12]], c: 12 }); L.map.set('g97', { id: 97, side: m.id, by: 99, at: m.seat, k: 'camp', due: L.now + 9999, hosts: [98] });
     L.map.set('chat', [{ id: 5, who: s.n, col: s.col, txt: 'A very long sentence, spoken slowly, about the weather in the hills and averyveryverylongwordthatnobodycouldeverbreakinhalfwithoutsomehelp' }]); L.map.set('news', [...(L.map.get('news') || []), { t: 5000, txt: 'Underbramblewickhollow threw back the assault of Great Underbramblewickhollow.', lvl: 3 }]);
     window.at99 = at; return w.ww;
@@ -112,6 +112,17 @@ async function warScreens({ p, tap, check }) {
   await run(() => { document.querySelector('[data-a=r_all]')?.click(); }); await check('war overview, under siege');
   await tap('[data-a=r_news]'); await check('war news'); await tap('[data-a=r_tab][data-k=rank]'); await check('war ranks'); await tap('[data-a=r_tab][data-k=chat]'); await check('war chat');
   await tap('[data-a=r_tab][data-k=rank]'); await tap('[data-a=r_see][data-k="' + await run(() => String(window.at99)) + '"]'); await check('war rival');
+  const guild = (k, v = 1) => p.evaluate(async ([what, on]) => { // a guild that only this page believes in
+    const L = moldwarp.link, me = L.map.get(`s${L.self}`), long = 'Somebody Longname the Seco', P = await import('./src/ui/guild.js'); moldwarp.solo = () => false;
+    for (let q = 100; q < 109; q++) L.map.set(`s${q}`, { ...me, id: q, n: `Underbramblewickhollow ${q}`, who: `${long}${q}`, col: '#60c8f0', guild: on && q < 106 ? 7 : 0, rank: q % 2, help: q === 101 ? [L.self] : [], share: 0, seat: q % 3 ? me.seat : null, roam: q % 3 ? 0 : 1 });
+    L.map.set(`s${L.self}`, { ...me, guild: on ? 7 : 0, rank: 1, help: [101], share: 0 }); L.map.set('u7', { id: 7, n: 'The Company of the Longest Na', lead: L.self, open: 0 }); L.map.set('u8', { id: 8, n: 'The Company of Other Long Nam', lead: 107, open: 1 });
+    L.club = { g: on ? { code: 'WWMMQQGG', asks: [107, 108], calls: [106], chat: [{ id: 1, who: long, by: 100, col: '#60c8f0', txt: 'A very long sentence about averyveryverylongwordthatnobodycouldeverbreakinhalfwithoutsomehelp' }] } : null, calls: on ? [] : [7, 8], asked: [], wants: on ? [104, 105] : [], asking: [102] };
+    if (what === 'who') (await import('./src/ui/dom.js')).fire({ dataset: { k: '101' } }, 'g_who'); else if (what) P.guildPage(what);
+  }, [k, v]);
+  await guild('mine', 0); await check('guild, none'); await guild('share', 0); await check('guild, none, building');
+  for (const k of ['mine', 'share', 'all', 'chat', 'who']) { await guild(k); await check(`guild ${k}`); }
+  await guild('mine'); await tap('#sheet [data-a=g_free]'); await check('guild invite'); await guild('mine'); await tap('#sheet [data-a=g_leave]'); await check('guild leave'); await tap('#sheet [data-a=close]');
+  await run(() => { const L = moldwarp.link; for (const k of [...L.map.keys()]) if (/^s10\d$|^u[78]$/.test(k)) L.map.delete(k); L.map.set(`s${L.self}`, { ...L.map.get(`s${L.self}`), guild: 0, help: [] }); L.club = null; });
   await run(async () => { const O = await import('./src/ui/dom.js'), B = moldwarp.link; O.fire({ dataset: { k: B.all('s').find(s => s.kind === 'lord').seat } }, 'r_sq'); }); await check('war lord');
   const goal = '#below [data-a=r_send][data-g=storm]';
   await tap(goal); await p.waitForTimeout(400); await check('war marching');
@@ -123,7 +134,11 @@ async function warScreens({ p, tap, check }) {
   await tap('[data-a=b_do][data-k=fight]'); await run(() => moldwarp.pace(8)); await until(() => /After the battle/.test(document.querySelector('#sheet').innerText), 240000); await check('war aftermath');
   await run(async () => { await moldwarp.goTo('home'); moldwarp.pace(1); const L = moldwarp.link; L.map.set('g97', { id: 97, side: L.side, by: L.side, at: 0, k: 'camp', due: L.now + 9999, hosts: [] }); (await import('./src/ui/hud.js')).tickHud(true); }); await p.waitForTimeout(700); await check('war siege bar');
   await run(async () => { const O = await import('./src/ui/dom.js'); O.fire({ dataset: {} }, 'b_yield'); }); await check('war give in'); await tap('#sheet [data-a=close]');
-  await tap('#nav [data-a=more]'); await check('war more'); await tap('[data-a=r_leave]'); await check('war leave'); await tap('#sheet [data-a=title]');
+  await run(async () => { // friends on the same map
+    const L = moldwarp.link, { V } = await import('./src/ui/state.js'), P = await import('./src/ui/guild.js'), { W, H } = await import('./src/data.js'), i = moldwarp.G.start, x = i % W, y = Math.floor(i / W) % H, z = Math.floor(i / W / H); moldwarp.goto(i);
+    L.peers = [0, 1, 2, 3, 4, 5, 6].map(k => ({ id: 900 + k, side: 100 + k, n: k % 2 ? 'Bryn' : 'Somebody Longname', col: '#60c8f0', b: 1, at: [x + k, y + k, z] })); V.glow = [{ x0: x - 3, y0: y - 3, x1: x + 1, y1: y + 1, z, col: '#90d860', n: 'Bryn', t: performance.now() + 9000 }]; P.drawPeers();
+  }); await check('war home, with friends'); await run(async () => { moldwarp.link.peers = []; (await import('./src/ui/guild.js')).drawPeers(); moldwarp.solo = () => false; });
+  await tap('#nav [data-a=more]'); await check('war more'); await run(() => { moldwarp.solo = () => true; }); await tap('[data-a=r_leave]'); await check('war leave'); await tap('#sheet [data-a=title]');
   await p.waitForSelector('[data-a=online]'); await tap('[data-a=online]'); await p.waitForSelector('[data-a=r_local]'); await check('war door with a realm'); await tap('[data-a=r_del]'); await check('war delete'); await tap('[data-a=r_dely]'); await p.waitForTimeout(200);
 }
 
