@@ -52,7 +52,9 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `test/field.test.js`, `test/realm.test.js` and `test/server.test.js` cover battles, the realm and the server. `test/realm-kit.js` has players and a clock for them.
 - `npm run war` plays the shared war through real touches. With `-- --server` it plays two people on a server.
 - `WITH=firefox,webkit npm run war -- --server` gives each of the two people another browser. First run `npx playwright install firefox webkit`.
-- `npm run years`, `soak`, `storm`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
+- `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
+- `npm run together` and `npm run weather` test play in company and play over bad lines. Give `together` the kinds, the first seed and the number of seeds.
+- `npm run years`, `soak`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.

@@ -8,7 +8,7 @@ import { step, think, bond, first, train } from './units.js';
 import { go } from './jobs.js';
 import { attack, shoot, weaponOf } from './combat.js';
 import { downed } from './body.js';
-import { edge, leave, hunt, batter, trapCheck } from './foes.js';
+import { edge, leave, depart, hunt, batter, trapCheck } from './foes.js';
 import { menOf } from './squads.js';
 import { sellable } from './visitors.js';
 import { askBell } from './bell.js';
@@ -30,7 +30,7 @@ export const menIn = (G, b) => b.men.map(id => G.unitById.get(id)).filter(u => u
 function quarry(G, u, b, my, far) {
   let best = null, bd = far;
   for (const m of G.units) {
-    if (m.gone || m === u || m.i === undefined || UNITS[m.k].ghost) continue;
+    if (m.gone || m === u || m.peace || m.i === undefined || UNITS[m.k].ghost) continue;
     const t = teamOf(G, m);
     if (!t || t === my) continue;
     if (m.child || (m.tamed && !m.warBeast)) continue;
@@ -95,7 +95,7 @@ function nearShot(G, u, my) {
   const w = weaponOf(G, u);
   if (!w || w.t !== 'bow') return null;
   let best = null, bd = 15;
-  for (const m of G.units) { if (m.gone || m === u) continue; const t = teamOf(G, m); if (!t || t === my || m.child) continue; const d = range(u.i, m.i); if (d < bd && sees(G, u.i, m.i)) { bd = d; best = m; } }
+  for (const m of G.units) { if (m.gone || m === u || m.peace) continue; const t = teamOf(G, m); if (!t || t === my || m.child) continue; const d = range(u.i, m.i); if (d < bd && sees(G, u.i, m.i)) { bd = d; best = m; } }
   return best;
 }
 function roam(G, u, p) {
@@ -164,16 +164,24 @@ export function assault(G, a) {
   askBell(G, 'danger');
   chronicle(G, `${s ? s.n : 'An enemy'} marched on {s${G.home}} with ${n} fighters.`);
 }
-export const lossLimit = G => Math.max(3, Math.ceil(G.assault.adults * .2));
+export const lossLimit = G => Math.max(3, Math.ceil(G.assault.adults * .3));
+export const breakPoint = G => Math.ceil(G.assault.n / 2); // with fewer than this on their feet, the attackers run
 export const lossesOf = G => G.stats.deaths - G.assault.k0;
 function assaultTick(G) {
-  const a = G.assault, foes = G.units.filter(u => u.enemy && u.host && !u.gone);
-  if (!foes.length) {
+  const a = G.assault, foes = G.units.filter(u => (u.enemy || u.peace) && u.host && !u.gone);
+  if (a.over && G.tick - a.end > TPD) for (const u of foes) if (u.peace) depart(G, u); // the last of them are carried away
+  if (!foes.some(u => !u.gone)) {
     if (!a.over) { deed(G, { k: 'held', side: a.side }); say(G, 'The attackers are beaten. The burrow is ours!', 2, -1, 'fight'); chronicle(G, `{s${G.home}} stood against ${G.sides[a.side] ? G.sides[a.side].n : 'its enemies'}.`); for (const m of folk(G)) think(G, m, 'heldout', 'stood firm when the burrow was attacked', 14, 12); }
     G.assault = null; G.alarm = false;
     return;
   }
-  if (a.over) return;
+  if (a.over || a.broken) return;
+  if (foes.filter(u => standing(G, u)).length < breakPoint(G)) {
+    a.broken = 1;
+    for (const b of G.bands) if (a.hosts.includes(b.host)) b.order = { k: 'leave' };
+    say(G, 'The attackers break and run!', 2, -1, 'fight');
+    return;
+  }
   if (lossesOf(G) >= lossLimit(G)) { yieldTo(G, 'losses'); return; }
   const guard = folk(G).some(u => u.squad && standing(G, u)) || G.units.some(u => u.host && !u.enemy && standing(G, u)), at = meeting(G);
   a.free = !guard && foes.some(u => standing(G, u) && dist(u.i, at) < 9) ? (a.free || 0) + 10 : 0;
@@ -184,7 +192,10 @@ function assaultTick(G) {
 export function yieldTo(G, why) {
   const a = G.assault;
   if (!a || a.over) return;
-  a.over = why;
+  a.over = why; a.end = G.tick;
+  for (const u of G.units) if (u.host && !u.gone && a.hosts.includes(u.host)) { delete u.enemy; delete u.raid; u.peace = 1; u.path = null; } // both sides lay down their weapons
+  for (const u of G.units) if (u.job && u.job.type === 'fight') release(G, u);
+  G.alarm = !!G.raid;
   const goods = plunder(G, .12), worth = goods.reduce((s, it) => s + it.v, 0);
   for (const b of G.bands) if (a.hosts.includes(b.host)) b.order = { k: 'leave' };
   deed(G, { k: 'yield', side: a.side, why, goods });
@@ -299,7 +310,7 @@ export function hostWatch(G) {
 // ---- orders ----
 const whole = Number.isInteger, tile = (G, i) => whole(i) && i >= 0 && i < G.walk.length && G.walk[i] === 1;
 function command(G, a, by) {
-  const l = G.bands.filter(b => b.side === by && (a.b === 0 || b.id === a.b) && !(G.assault && G.assault.over));
+  const l = G.bands.filter(b => b.side === by && (a.b === 0 || b.id === a.b) && !(G.assault && (G.assault.over || (G.assault.broken && G.assault.hosts.includes(b.host)))));
   if (!l.length) return false;
   if ((a.k === 'move' || a.k === 'hold') && a.at !== undefined && !tile(G, a.at)) return false;
   for (const b of l) {
@@ -317,6 +328,18 @@ export const WAR = {
   band: [{ b: 'int', k: 'text' }, command],
   yield: [{}, (G, a, by) => { if (!G.assault || !G.realm || by !== G.realm.side) return false; yieldTo(G, 'asked'); return true; }],
 };
+// When a pact is sworn or broken, the hosts of players inside a burrow become friends or enemies of it.
+function turncoats(G) {
+  if (G.field) return;
+  for (const u of G.units) {
+    const s = u.host && u.side ? G.sides[u.side] : null;
+    if (!s || s.kind !== 'player' || u.peace) continue;
+    if (s.team === G.realm.team) { delete u.enemy; delete u.raid; } else if (!u.enemy) { u.enemy = 1; u.raid = 1; }
+  }
+  if (!G.assault || G.units.some(u => u.enemy && u.host && !u.gone)) return;
+  G.assault = null; G.alarm = false;
+  say(G, 'A pact is sworn, and the fighting stops.', 2, -1, 'fight');
+}
 // What only the realm itself may order.
 export const SYSTEM = {
   _muster: muster, _fell: fell, _home: homecoming, _goods: goods, _horde: hordeIn, _arrive: (G, a) => { arrive(G, a); }, _assault: assault,
@@ -327,8 +350,8 @@ export const SYSTEM = {
     if (G.raid && G.raid.host === host) G.raid = null;
     if (G.assault) { G.assault.hosts = G.assault.hosts.filter(h => h !== host); if (!G.assault.hosts.length) { G.assault = null; G.alarm = false; } }
   },
-  _sides(G, { sides }) { for (const k in sides) G.sides[k] = sides[k]; },
-  _realm(G, { set }) { Object.assign(G.realm, set); },
+  _sides(G, { sides }) { for (const k in sides) G.sides[k] = sides[k]; turncoats(G); },
+  _realm(G, { set }) { Object.assign(G.realm, set); turncoats(G); },
   _news(G, { txt, lvl, k }) { say(G, txt, lvl || 0, -1, k || 'world'); },
   _warn(G, { txt }) { sound(G, 'drum'); say(G, txt, 2, -1, 'fight'); for (const u of folk(G)) think(G, u, 'drums', 'lay awake and listened to the drums', u.fa.nerve > 60 ? -2 : -6, 2); },
   _withdraw(G, { host }) { for (const b of G.bands) if (b.host === host) b.order = { k: 'leave' }; for (const u of G.units) if (u.host === host && u.until) u.until = G.tick; },

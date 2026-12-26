@@ -249,7 +249,9 @@ export class Core {
     const R = this.R;
     if (!countOf(h)) { dropHost(R, h); this.lost(h); if (r.fight) r.fight.hosts = r.fight.hosts.filter(id => id !== h.id); this.gaveUp(h); return; }
     if (r.kind === 'field') { r.fight.hosts = r.fight.hosts.filter(id => id !== h.id); h.k = 'camp'; War.retreatFrom(this, h, r.fight.at); return; }
+    const s = R.sides[r.side], friend = R.sides[h.side].kind === 'player' && R.sides[h.side].team === s.team && !R.sieges.some(q => q.hosts.includes(h.id));
     h.k = 'camp'; h.goal = null;
+    if (friend) { h.since = R.t; h.out = 0; if (r.G.raid || r.G.assault) War.retreatFrom(this, h, h.at); return; } // friends who fell back wait outside, the others stay at the gate
     this.gaveUp(h);
     War.retreatFrom(this, h, h.at);
     if (R.sides[h.side].kind === 'player' && R.hosts.includes(h)) War.goHome(this, h);
@@ -366,7 +368,7 @@ export class Core {
       if (r.kind === 'field') { if (r.fight.look && !r.viewers.size) { r.idle += 10; if (r.idle > 50) this.shutLook(r.fight.at); } continue; }
       for (const c of [...r.viewers]) if (!this.mayStay(c, r)) this.putOut(c, 'gates');
       if (this.steps - r.saved > 1200) this.saveRoom(r);
-      const siege = War.siegeOf(this.R, r.side), needed = this.present(r.side) || r.viewers.size || r.G.raid || r.G.assault || (siege && siege.k === 'fight') || r.queue.length;
+      const siege = War.siegeOf(this.R, r.side), needed = this.present(r.side) || r.viewers.size || r.G.raid || r.G.assault || (siege && siege.k === 'fight') || r.queue.length || hostsAt(this.R, this.R.sides[r.side].seat).some(h => h.k === 'inside');
       r.idle = needed ? 0 : r.idle + 10;
       if (r.idle > LINGER) { this.census(this.R.sides[r.side], r); this.saveRoom(r); this.close(r, 'asleep'); }
     }
@@ -505,13 +507,13 @@ const TALK = {
   pact(c, { to, act }) {
     const R = this.R, me = R.sides[c.side], o = Number.isInteger(to) ? R.sides[to] : null;
     if (!R.rules.pvp || !me || !o || o.kind !== 'player' || o === me) return { why: 'A pact is not possible.' };
-    if (act === 'break') { me.team = `p${me.id}${R.t}`; this.teams(); tell(R, `${me.n} left the pact.`, 2); return { ok: 1 }; }
+    if (act === 'break') { me.team = `p${me.id}${R.t}`; this.teams(); War.part(this, me.id); tell(R, `${me.n} left the pact.`, 2); return { ok: 1 }; }
     const offer = R.pacts.find(p => p.from === to && p.to === c.side);
     if (act === 'accept') {
       if (!offer) return { why: 'That offer is gone.' };
       if (playersOf(R).filter(s => s.team === o.team).length >= 4) return { why: 'A pact can hold four burrows at most.' };
       R.pacts = R.pacts.filter(p => p !== offer);
-      me.team = o.team; this.teams();
+      me.team = o.team; this.teams(); War.part(this, me.id);
       tell(R, `${me.n} and ${o.n} have sworn a pact.`, 2);
       return { ok: 1 };
     }

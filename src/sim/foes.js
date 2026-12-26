@@ -72,7 +72,7 @@ export function leave(G, u) {
   if (go(G, u, [u.exit], 1) < 0) { u.exit = undefined; u.stuck = (u.stuck || 0) + 1; if (u.stuck > 200) depart(G, u); }
   return undefined;
 }
-function depart(G, u) {
+export function depart(G, u) {
   if (u.host) deed(G, { k: 'left', host: u.host, man: recordOf(G, u) });
   u.gone = true;
   if (u.loot) {

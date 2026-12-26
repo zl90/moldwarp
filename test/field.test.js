@@ -81,3 +81,15 @@ test('the packed form keeps every value', () => {
   assert.ok(Object.is(r.z, -0) && r.same === r.m.get(1) && r.m.get('k').has(r.same) && !(1 in r.h));
   assert.deepEqual(Object.keys(r), Object.keys(o));
 });
+test('no list is sorted by chance, because browsers compare in different orders', async () => {
+  const { readdir, readFile } = await import('node:fs/promises'), root = new URL('../src/', import.meta.url), bad = [];
+  for (const d of ['sim', 'realm', 'world']) for (const f of await readdir(new URL(`${d}/`, root))) {
+    const text = await readFile(new URL(`${d}/${f}`, root), 'utf8');
+    for (let at = text.indexOf('.sort('); at >= 0; at = text.indexOf('.sort(', at + 1)) {
+      let k = at + 5, deep = 0;
+      do { if (text[k] === '(') deep++; else if (text[k] === ')') deep--; k++; } while (deep && k < text.length);
+      if (/\b(rnd|ri|pick|chance)\(/.test(text.slice(at, k))) bad.push(`${d}/${f}: ${text.slice(at, k)}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});

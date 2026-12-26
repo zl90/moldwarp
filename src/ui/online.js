@@ -71,7 +71,7 @@ async function join(id) {
   if (!net.wire) { door(); return; }
   waiting('Fetching the world…');
   const link = new Link(net.wire), w = net.wire;
-  w.on = { lost: () => { net.down = true; War.refresh(); toast('The connection is gone. Trying again…', 2); }, back: () => { net.down = false; toast('Back in the realm.', 1); }, refused: why => { toast(why, 2); stop(); door(); } };
+  w.on = { lost: n => { const was = net.down; line(false); War.refresh(); if (!was) toast(n ? 'The connection is gone. Your last orders may be lost. Trying again…' : 'The connection is gone. Trying again…', 2); }, back: () => { line(true); toast('Back in the realm.', 1); }, refused: why => { toast(why, 2); stop(); door(); } };
   begin(link);
   await w.join(id, link);
 }
@@ -136,11 +136,12 @@ async function dropLocal(id) {
 }
 
 // ---------- the running realm ----------
+const line = up => { net.down = !up; $('#noline').hidden = up; };
 let news = 0;
 function begin(link) {
-  app.link = link; net.down = false; net.want = null; news = 0;
+  app.link = link; line(true); net.want = null; news = 0;
   link.on = {
-    welcome: () => { V.team = link.mine ? link.mine.team : ''; const w = net.want; if (w) { net.want = null; goTo(w); } else if (!$('.warscr')) War.show(); },
+    welcome: () => { V.team = link.mine ? link.mine.team : ''; if (net.want) backTo(net.want, link.room); else if (!$('.warscr')) War.show(); },
     map: () => { V.team = link.mine ? link.mine.team : V.team; chatter(); War.refresh(); },
     open: (G, m, again) => { net.opened++; net.want = m.kind === 'burrow' && m.side === link.side ? 'home' : { at: m.fight ? m.fight.at : (link.sideOf(m.side) || {}).seat }; app.showRoom(G, again); if (again) redraw(); },
     out: (m, was) => { net.want = null; app.closeRoom(m, was); },
@@ -160,15 +161,28 @@ export async function goTo(where) {
   if (!link) return false;
   const n = net.opened, r = where === 'home' ? await link.ask('enter', { r: 'home' }) : await link.ask('watch', where);
   if (r.why) { toast(r.why, 1); return false; }
-  for (let k = 0; k < 200 && net.opened === n && app.link === link; k++) await new Promise(f => { setTimeout(f, 50); }); // the answer can come before the map
+  for (let k = 0; k < 1800 && net.opened === n && app.link === link && !net.down; k++) { // the answer can come before the map
+    if (k === 30) toast('Fetching the map…');
+    await new Promise(f => { setTimeout(f, 50); });
+  }
   return net.opened !== n;
 }
+// The line was down. Open the same map again, or close it when it is not there any more.
+async function backTo(where, was) {
+  const link = app.link, over = was && was.fight && !was.fight.look && !link.all('f').some(f => f.id === was.fight.id);
+  if ((!over && await goTo(where)) || app.link !== link || net.down || link.room !== was) return;
+  net.want = null;
+  if (!was) { War.show(); return; }
+  link.leave();
+  app.closeRoom({ why: over ? 'The battle ended while the line was down. The news tells who won.' : 'This came to an end while the line was down.' }, was);
+}
+for (const [t, k] of [[document, 'visibilitychange'], [window, 'online']]) t.addEventListener(k, () => { if (!document.hidden && net.wire) net.wire.nudge(); });
 function stop() {
   growing++;
   if (net.clock) clearInterval(net.clock);
   net.clock = 0;
   const l = app.link, w = net.wire, saved = net.core ? saveLocal() : null;
-  net.core = null; net.wire = null; net.want = null; app.link = null;
+  net.core = null; net.wire = null; net.want = null; app.link = null; line(true);
   V.team = '';
   if (l) { l.on = {}; l.close(); } else if (w) w.close();
   return saved; // a promise when the realm is on this device

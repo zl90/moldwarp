@@ -45,7 +45,7 @@ The game has no build step and no runtime dependencies. The server for shared re
 
 To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at ten layouts, from a small phone to a desk, with light and dark pages, and reports layout faults.
 
-`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run four` opens one window with four players in it, who fight over one square while you watch. It needs Firefox and WebKit from `npx playwright install firefox webkit`. `npm run load` measures how many burrows one server can carry.
+`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run war -- --allies` plays two phones in one burrow, and a friend who fights beside them. `npm run four` opens one window with four players in it, who fight over one square while you watch. It needs Firefox and WebKit from `npx playwright install firefox webkit`. `npm run load` measures how many burrows one server can carry.
 
 These longer checks look for rare faults. Each one names its arguments at the top of its file.
 
@@ -54,6 +54,8 @@ These longer checks look for rare faults. Each one names its arguments at the to
 | `npm run years` | Plays long games alone, with odd orders, and compares each save with the game that made it |
 | `npm run soak` | Plays long wars between four players, with lost connections and server crashes |
 | `npm run storm` | Sends nonsense to a real server, and kills it at random moments |
+| `npm run together` | Plays allies and rivals in the open, under the ground and in castles, and looks for friendly fire |
+| `npm run weather` | Plays one burrow and one battle over bad lines: slow, late, cut and dead without a word |
 | `npm run squares` | Fights a battle on every square of a world |
 | `npm run engines` | Compares the simulation in Node, Chrome, Firefox and WebKit, bit by bit |
 | `npm run upgrade` | Opens the saves of older versions after an update, also without a network |
@@ -67,7 +69,9 @@ A realm is one world map with many burrows on it. Each player runs a burrow, as 
 - Hosts can cross every square, and each square has its own ground. When enemies meet, they fight there at once, blow by blow.
 - You command the bands of your host during the battle. You can hold a line, take a hill, attack one enemy or fall back.
 - Land and captured towns send goods home. Score decides who stands first when the last warlord falls.
-- In a realm of rivals, players can besiege each other. The assault runs inside the real halls of the defender.
+- In a realm of rivals, players can besiege each other. The assault runs inside the real halls of the defender. Attackers who lose half of their fighters run.
+- Several devices can run one burrow together when they sign in to the same account.
+- A host in camp at the burrow of a friend guards its gates. It goes in to help when raiders are already inside.
 - A burrow sleeps while its player is away. A besieger must then wait for hours, so nobody loses a war overnight.
 
 You can play a realm alone on your device, with pause and speed. To play with others, somebody must run a server. GitHub Pages serves only files, so it cannot run one. `server/README.md` explains the setup.

@@ -12,7 +12,7 @@ export async function gunzip(b) { return new Uint8Array(await new Response(new B
 export class Link {
   constructor(wire) {
     this.wire = wire; this.G = null; this.room = null; this.me = 0; this.side = 0; this.realm = null; this.names = null; this.world = null;
-    this.map = new Map(); this.t = 0; this.mapAt = 0; this.speed = 1; this.events = []; this.to = 0; this.bank = 0; this.frac = 0; this.q = 1; this.calls = new Map(); this.waits = new Map(); this.faults = 0; this.on = {}; this.work = Promise.resolve();
+    this.map = new Map(); this.t = 0; this.mapAt = 0; this.speed = 1; this.events = []; this.to = 0; this.bank = 0; this.frac = 0; this.q = 1; this.calls = new Map(); this.waits = new Map(); this.given = new Set(); this.faults = 0; this.on = {}; this.work = Promise.resolve();
   }
   emit(k, ...a) { if (this.on[k]) this.on[k](...a); }
   setWorld(w) { this.world = w; this.names = namesOf(w); }
@@ -24,7 +24,7 @@ export class Link {
     if (m.k === 'welcome') { this.me = m.you; this.side = m.side; this.realm = m.realm; this.chart(m.map); this.emit('welcome', m); return; }
     if (m.k === 'snap') { await this.open(m, bytes); return; }
     if (m.k === 're') { const f = this.waits.get(m.q); this.waits.delete(m.q); if (m.side) this.side = m.side; if (f) f(m); return; }
-    if (m.k === 'nay') { this.calls.delete(m.q); return; }
+    if (m.k === 'nay') { this.calls.delete(m.q); this.given.delete(m.q); return; }
     if (m.k === 'out') { if (this.room && this.room.r === m.r) { const was = this.room; this.room = null; this.G = null; this.events = []; this.calls.clear(); this.emit('out', m, was); } return; }
     this.emit(m.k, m);
   }
@@ -39,7 +39,7 @@ export class Link {
   async open(m, bytes) {
     const raw = bytes[0] === 31 && bytes[1] === 139 ? await gunzip(bytes) : bytes, G = revive(unpack(raw, this.names.from)), again = this.room && this.room.r === m.r;
     G.looking = 1;
-    this.astray = false; this.room = m; this.G = G; this.events = []; this.to = m.t; this.bank = 0; this.calls.clear(); this.pace(m.s);
+    this.astray = false; this.room = m; this.G = G; this.events = []; this.to = m.t; this.bank = 0; this.calls.clear(); this.given.clear(); this.pace(m.s);
     this.emit('open', G, m, again);
   }
   // ---- running the map in step with the realm ----
@@ -72,6 +72,7 @@ export class Link {
       let res;
       G.looking = 0;
       try { if (name === '_rebase') rebase(G); else res = obey(G, name, a, by); } finally { G.looking = 1; }
+      if (conn === this.me) this.given.delete(q);
       if (conn === this.me && this.calls.has(q)) { const f = this.calls.get(q); this.calls.delete(q); f(res); }
       if (conn && conn !== this.me) this.emit('other', name, by);
     }
@@ -82,8 +83,14 @@ export class Link {
     this.wire.send({ k: 'sync' });
   }
   // ---- speaking to the realm ----
-  order(name, a = {}, then) { const q = this.q++; if (then) this.calls.set(q, then); this.wire.send({ k: 'o', n: name, a, q }); }
-  ask(k, o = {}) { const q = this.q++; return new Promise(done => { const late = setTimeout(() => { if (this.waits.delete(q)) done({ why: 'The realm did not answer.' }); }, 20000); this.waits.set(q, r => { clearTimeout(late); done(r); }); this.wire.send({ ...o, k, q }); }); }
+  order(name, a = {}, then) { const q = this.q++; this.given.add(q); if (then) this.calls.set(q, then); this.wire.send({ k: 'o', n: name, a, q }); }
+  ask(k, o = {}) { const q = this.q++; return new Promise(done => { const late = setTimeout(() => { if (this.waits.delete(q)) done({ why: 'The realm did not answer.' }); }, 60000); this.waits.set(q, r => { clearTimeout(late); done(r); }); this.wire.send({ ...o, k, q }); }); }
+  cut() { // the line is gone: no answer will come any more. It returns how many orders are in doubt.
+    const l = [...this.waits.values()], n = this.given.size;
+    this.waits.clear(); this.calls.clear(); this.given.clear();
+    for (const f of l) f({ why: 'The connection broke before the answer came. Look at it again when you are back.' });
+    return n;
+  }
   leave() { this.room = null; this.G = null; this.events = []; this.calls.clear(); this.wire.send({ k: 'leave' }); }
   close() { this.wire.close(); }
   // ---- reading the chart ----

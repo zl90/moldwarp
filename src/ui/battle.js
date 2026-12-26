@@ -4,7 +4,7 @@ import { esc, cap, btn, on, sheet, toast } from './dom.js';
 import { app, V } from './state.js';
 import { act, ours } from './act.js';
 import { ic } from './glyphs.js';
-import { teamOf, standing, menIn, lossLimit, lossesOf } from '../sim/host.js';
+import { teamOf, standing, menIn, lossLimit, breakPoint, lossesOf } from '../sim/host.js';
 import { sink } from '../render/cell.js';
 import { lasts } from './war.js';
 
@@ -54,8 +54,8 @@ export function siegeBar(G) {
   const link = app.link;
   if (!link || !ours()) return '';
   if (G.assault) {
-    const n = G.units.filter(u => u.enemy && u.host && standing(G, u)).length, limit = lossLimit(G);
-    return `<div class="siege"><p><b>${esc(sideName(G, G.assault.side))}</b> ${G.assault.over ? 'is leaving.' : `${count(n, 'foe')} on their feet. We lost ${Math.max(0, lossesOf(G))}, and ${limit} would break us.${G.assault.free ? ' <b class="ill">They hold our hall!</b>' : ''}`}</p><div class="row">${btn('Squads', 'fopen', { k: 'squads' })}${G.assault.over ? '' : btn('Give in', 'b_yield', { cls: 'bad' })}</div></div>`;
+    const n = G.units.filter(u => u.enemy && u.host && standing(G, u)).length, limit = lossLimit(G), going = G.assault.over || G.assault.broken;
+    return `<div class="siege"><p><b>${esc(sideName(G, G.assault.side))}</b> ${going ? 'is leaving.' : `${count(n, 'foe')} on their feet. With fewer than ${breakPoint(G)} they run. We lost ${Math.max(0, lossesOf(G))}, and ${limit} would break us.${G.assault.free ? ' <b class="ill">They hold our hall!</b>' : ''}`}</p><div class="row">${btn('Squads', 'fopen', { k: 'squads' })}${going ? '' : btn('Give in', 'b_yield', { cls: 'bad' })}</div></div>`;
   }
   const g = link.all('g').find(q => q.side === link.side && q.k === 'camp');
   if (g) return `<div class="siege"><p><b>${esc(sideName(G, g.by))}</b> stands before the gates. The assault begins in ${lasts(g.due - link.now)}.</p><div class="row">${btn('Squads', 'fopen', { k: 'squads' })}</div></div>`;

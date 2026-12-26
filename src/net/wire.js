@@ -14,31 +14,52 @@ function parse(buf) {
   const n = new DataView(buf).getUint32(0, true), head = new TextDecoder().decode(new Uint8Array(buf, 4, n));
   return [JSON.parse(head), new Uint8Array(buf, 4 + n)];
 }
+// The realm speaks at least once a second. A phone that changes from one network to another often gets no word that the old
+// line is dead, so silence must be enough. A whole map takes longer on a slow line, and nothing is heard until all of it is here.
+const LOOK = 1000, QUIET = 10, LARGE = 30, FETCH = new Set(['join', 'enter', 'watch', 'sync']);
 // cache: { get(key), set(key, bytes) } keeps worlds between visits.
 export class Wire {
-  constructor(url, cache) { this.url = url; this.cache = cache; this.ws = null; this.link = null; this.token = ''; this.realm = ''; this.shut = false; this.tries = 0; this.on = {}; this.key = ''; }
+  constructor(url, cache) { this.url = url; this.cache = cache; this.ws = null; this.link = null; this.token = ''; this.realm = ''; this.shut = false; this.tries = 0; this.on = {}; this.key = ''; this.quiet = 0; this.large = false; this.slow = 1; this.clock = 0; this.soon = 0; }
   emit(k, ...a) { if (this.on[k]) this.on[k](...a); }
   // who: { token } or { name, pass, make }
   sign(who) {
-    return new Promise(done => {
+    this.signing = true;
+    return new Promise(ok => {
+      const done = r => { if (this.ws === ws || !this.ws) this.signing = false; ok(r); };
       let ws;
-      try { ws = new WebSocket(this.url); } catch { done({ why: 'That is not the address of a server.' }); return; }
-      if (this.ws && this.ws !== ws) { this.ws.onclose = null; this.ws.close(); }
-      this.ws = ws; ws.binaryType = 'arraybuffer';
-      const late = setTimeout(() => { done({ why: 'The server did not answer.' }); ws.close(); }, 12000);
+      try { ws = new WebSocket(this.url); } catch { this.signing = false; ok({ why: 'That is not the address of a server.' }); return; }
+      if (this.ws && this.ws !== ws) this.hang(this.ws);
+      this.ws = ws; this.quiet = 0; ws.binaryType = 'arraybuffer';
+      const late = setTimeout(() => { done({ why: 'The server did not answer.' }); if (this.ws !== ws) return; this.hang(ws); this.lost(); }, 12000);
       ws.onopen = () => ws.send(JSON.stringify({ k: 'hi', v: VERSION, ...who }));
       ws.onmessage = e => {
-        if (typeof e.data !== 'string') { this.take(...parse(e.data)); return; }
+        this.quiet = 0;
+        if (typeof e.data !== 'string') { this.large = false; this.slow = 1; this.take(...parse(e.data)); return; }
         const m = JSON.parse(e.data);
         if (m.k === 'auth') { clearTimeout(late); if (m.token) this.token = m.token; else if (!m.why && who.token) this.token = who.token; if (!m.why) this.tries = 0; done(m); return; }
+        if (m.k === 're' && m.why) this.large = false;
         this.take(m);
       };
       ws.onclose = () => { clearTimeout(late); done({ why: 'The server cannot be reached.' }); if (this.ws === ws) this.lost(); };
       ws.onerror = () => {};
     });
   }
+  hang(ws) { // a dead line can take a minute to close, so nobody listens to it any more
+    ws.onopen = ws.onmessage = ws.onclose = null;
+    if (this.ws === ws) this.ws = null;
+    ws.close();
+  }
+  watch() { // counted in looks and not in time, because a page that slept hears nothing until it wakes
+    if (!this.ws || this.ws.readyState !== 1 || this.signing) { this.quiet = 0; return; }
+    if (++this.quiet > (this.large ? LARGE * this.slow : QUIET)) { if (this.large && this.slow < 8) this.slow *= 2; this.hang(this.ws); this.lost(); }
+  }
+  nudge() { // the page came back into sight, or the phone found a network
+    if (this.shut || !this.soon) return;
+    clearTimeout(this.soon); this.tries = 0; this.again();
+  }
   async join(realm, link) {
-    this.realm = realm; this.link = link; link.wire = this;
+    this.realm = realm; this.link = link; link.wire = this; this.quiet = 0;
+    if (!this.clock) this.clock = setInterval(() => this.watch(), LOOK);
     const have = this.cache ? await this.cache.get(`realm-${realm}`).catch(() => null) : null;
     this.kept = have || null;
     this.send({ k: 'join', realm, have: have ? have.key : '' });
@@ -54,18 +75,27 @@ export class Wire {
       if (!m.have && this.cache) await this.cache.set(`realm-${m.realm}`, { key: m.key, bytes: raw }).catch(() => {});
     }).catch(e => link.emit('fault', e));
   }
-  send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); else if (m.q && this.link) { const l = this.link, f = l.waits.get(m.q); l.waits.delete(m.q); l.calls.delete(m.q); if (f) f({ why: 'There is no connection to the server.' }); } }
+  send(m) {
+    if (this.ws && this.ws.readyState === 1) { if (FETCH.has(m.k)) this.large = true; this.ws.send(JSON.stringify(m)); return; }
+    const l = this.link, f = m.q && l ? l.waits.get(m.q) : null;
+    if (!m.q || !l) return;
+    l.waits.delete(m.q); l.calls.delete(m.q); l.given.delete(m.q);
+    if (f) f({ why: 'There is no connection to the server.' });
+  }
   lost() {
     if (this.shut || !this.link || !this.token) return;
-    this.emit('lost');
-    setTimeout(() => this.again(), Math.min(15000, 800 * 1.7 ** this.tries++));
+    this.large = false;
+    this.emit('lost', this.link.cut());
+    clearTimeout(this.soon);
+    this.soon = setTimeout(() => this.again(), Math.min(15000, 800 * 1.7 ** this.tries++));
   }
   async again() {
+    this.soon = 0;
     if (this.shut) return;
     const r = await this.sign({ token: this.token });
     if (r.why) { if (/sign in|version/.test(r.why)) { this.shut = true; this.emit('refused', r.why); } return; }
     this.emit('back');
     await this.join(this.realm, this.link);
   }
-  close() { this.shut = true; if (this.ws) this.ws.close(); }
+  close() { this.shut = true; clearInterval(this.clock); clearTimeout(this.soon); if (this.ws) this.ws.close(); }
 }

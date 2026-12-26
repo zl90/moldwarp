@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, readdir } from 'node:fs/promises';
+import net from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WS from 'ws';
@@ -69,6 +70,29 @@ test('a server keeps accounts, runs a burrow for its player, and remembers it af
     c.end();
     assert.deepEqual(logs.filter(l => !/listens|new world/.test(l)), []);
   } finally { await s.close(); await rm(data, { recursive: true, force: true }); }
+});
+test('a line that dies without a word is given up, and the player comes back by themselves', async () => {
+  const data = await mkdtemp(join(tmpdir(), 'moldwarp-')), s = await serve({ port: 0, data, realms: quick, log() {} }), pairs = [];
+  const proxy = net.createServer(a => { const b = net.connect(s.port, 'localhost'), p = { a, b, dead: false }; pairs.push(p); for (const [q, r] of [[a, b], [b, a]]) { q.on('data', d => { if (!p.dead) r.write(d); }); q.on('error', () => {}); q.on('close', () => { if (!p.dead) r.destroy(); }); } });
+  await new Promise(r => { proxy.listen(0, r); });
+  let a = null;
+  try {
+    a = await visit({ port: proxy.address().port }, { name: 'Ada', pass: 'a long password', make: 1 });
+    const core = s.realms.get('free').core, f = await a.link.ask('found', { sq: goodSpot(core.R, core.w), plan: kit('balanced'), name: 'Ashdown' });
+    assert.ok(f.ok, f.why);
+    let lost = 0, doubt = 0, back = 0;
+    a.w.on = { lost: n => { lost++; doubt += n; }, back: () => { back++; } };
+    await a.link.ask('enter', { r: 'home' }); await until(() => a.link.G, 9000, 'the map');
+    pairs[0].dead = true;
+    a.link.order('sqnew', {});
+    const late = a.link.ask('raise', { squads: [1] });
+    await until(() => back, 20000, 'the return');
+    assert.deepEqual([lost, doubt, back], [1, 1, 1]);
+    assert.match((await late).why, /connection broke/);
+    await wait(1500); // the first line that was given up must not shake the new one
+    assert.equal(lost, 1);
+    assert.ok((await a.link.ask('enter', { r: 'home' })).ok);
+  } finally { if (a) a.end(); proxy.close(); for (const p of pairs) { p.a.destroy(); p.b.destroy(); } await s.close(); await rm(data, { recursive: true, force: true }); }
 });
 test('the server serves the game and nothing else', async () => {
   const data = await mkdtemp(join(tmpdir(), 'moldwarp-')), s = await serve({ port: 0, data, realms: quick, log() {} }), get = p => fetch(`http://localhost:${s.port}${p}`);

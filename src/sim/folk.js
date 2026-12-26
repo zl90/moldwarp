@@ -10,7 +10,7 @@ import { roomValue, removeBuilding, mid } from './build.js';
 import { addSeeds, writeBook } from './craft.js';
 import { attack, die, brawl } from './combat.js';
 import { needsCare, downed, canUse } from './body.js';
-import { soldierTick, onDuty, equip } from './squads.js';
+import { soldierTick, onDuty, equip, squadOf, nearPost } from './squads.js';
 import { partake } from './feast.js';
 import { admirePanel } from './tapestry.js';
 
@@ -34,6 +34,7 @@ export function folkTick(G, u) {
     return undefined;
   }
   if (u.cd > 0) return undefined;
+  if ((u.ready || 0) > t && !pressed(u)) return soldierTick(G, u); // an enemy is near, and they are on duty
   if (u.abed) return patient(G, u);
   if (need(G, u)) return undefined;
   if (u.hum) return humTick(G, u);
@@ -110,13 +111,20 @@ function patient(G, u) {
   return undefined;
 }
 // ---- danger ----
+const NEAR = 16, RESTS = new Set(['eat', 'drink', 'sleep', 'haul']), pressed = u => u.hu > 105 || u.th2 > 100 || u.ti > 110; // nothing else matters to them any more
 function danger(G, u) {
   const j = u.job;
   let f = null, fd = 99;
   for (const o of G.foes) { if (o.gone || o === u) continue; const d = dist(u.i, o.i); if (d < fd && (d <= 1 || !downed(G, o))) { fd = d; f = o; } }
   if (!f) return; // nobody runs from a foe that lies helpless on the ground
   const soldier = u.squad && onDuty(G, u);
-  if (soldier) return;
+  if (soldier) { // supper, a bed and a far enemy all wait while somebody swings at them
+    if (!canUse(u)) return;
+    const call = fd < NEAR || G.raid || (G.assault && !G.assault.over), able = u.blood > 50 && !pressed(u);
+    if (fd <= 1) { const q = j && j.type === 'fight' ? G.unitById.get(j.who) : null; if (!q || q.gone || dist(u.i, q.i) > 1) { release(G, u); u.job = { type: 'fight', items: [], who: f.id }; } } else if (call && able && j && RESTS.has(j.type)) release(G, u);
+    if (call && able) u.ready = G.tick + 20;
+    return;
+  }
   if (fd <= 1 && canUse(u) && (u.fa.nerve > (u.eq.weapon ? 30 : 52) || rnd(G.rng) < .2)) { if (!j || j.type !== 'fight') { release(G, u); u.job = { type: 'fight', items: [], who: f.id }; } return; }
   if (fd < 7 && (!j || (j.type !== 'flee' && j.type !== 'fight')) && Z(f.i) === Z(u.i) && sees(G, u.i, f.i)) {
     if (j && j.type === 'sleep' && u.asleep) return;
@@ -141,6 +149,8 @@ export function fight(G, u) {
   if (d <= 1) { u.path = null; if (u.cd <= 0) attack(G, u, f); return undefined; }
   if (u.cd > 0) return undefined;
   if (d > 70 || (!u.squad && d > 3)) return release(G, u);
+  const s = u.squad ? squadOf(G, u) : null;
+  if (s && s.order.k === 'station' && d > 2 && !nearPost(s.order.at, f.i, 3)) return release(G, u); // nobody is lured away from their post
   if (G.tick % 8 === 0) u.path = null;
   const g = [f.i, ...near8(f.i)].filter(i => G.walk[i] === 1);
   if (!g.length || go(G, u, g) < 0) release(G, u);
@@ -469,7 +479,7 @@ const MUTTER = { gem: 'rough stones that glitter…', bone: 'bones… clean bone
 const KINDS = { bright: 'has gone quiet and hears the Hum of the deep stone', quiet: 'has withdrawn, sketching strange shapes in the dust', borrowed: 'is humming a tune in a voice that is not their own', bleak: 'sits brooding on dark things, and the Hum is in them' };
 export function startHum(G, u) {
   const R = G.rng, has = new Set([...G.buildings.values()].filter(b => b.built).map(b => b.type));
-  const h = HUMS.slice().sort((a, b) => (u.sk[b[1]] || 0) + (has.has(b[0]) ? 250 : 0) - (u.sk[a[1]] || 0) - (has.has(a[0]) ? 250 : 0) + (rnd(R) - .5) * 100)[0];
+  const h = HUMS.map(q => [q, (u.sk[q[1]] || 0) + (has.has(q[0]) ? 250 : 0) + rnd(R) * 100]).sort((a, b) => b[1] - a[1])[0][0]; // never draw a number inside a sort: browsers compare in different orders
   const kind = u.stress > 40 ? 'bleak' : pick(R, ['bright', 'bright', 'quiet', 'borrowed']), needs = [h[2]];
   const pool = year(G) ? EXTRA : ['log', 'boulder', 'bone', 'cloth'];
   for (let k = 0, n = 1 + ri(R, 0, Math.min(4, year(G) + 1)); k < n; k++) needs.push([kind === 'bleak' && k === 0 ? 'bone' : pick(R, pool)]);

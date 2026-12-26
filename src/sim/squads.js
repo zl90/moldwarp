@@ -1,7 +1,7 @@
 // Squads: who serves, what they wear, what they are told to do.
 import { ITEMS, MATS, TPD } from '../data.js';
 import { rnd, pick } from '../rng.js';
-import { dist, range, near8, sees, oneStep } from './path.js';
+import { dist, range, near8, sees, oneStep, Z } from './path.js';
 import { SPECIAL, comps, release, assign, moveItem, day, folk, zonesOf, say, hostile, sound } from './core.js';
 import { train, skill, think, meet, step, bond } from './units.js';
 import { findItem, builts } from './match.js';
@@ -83,11 +83,15 @@ SPECIAL.quiver = (G, u, j) => {
   if (r) { moveItem(G, it, -1); it.held = it.res = u.id; u.eq.quiver = it.id; u.job = null; }
   return undefined;
 };
+// How near to their post an enemy must come before soldiers leave it. On other levels they wait, because a file of soldiers on a
+// stair fights one by one. So whoever wants the top of the wall must climb to them.
+const GUARD = 14;
+export const nearPost = (at, i, more = 0) => dist(at, i) <= (Z(at) === Z(i) ? GUARD : 3) + more;
 function target(G, u, s) {
   if (s.order.k === 'kill') { const f = G.unitById.get(s.order.who); if (f && !f.gone) return f; s.order = { k: 'train' }; say(G, `${s.n}: target down.`, 1); }
-  const reach = G.alarm || G.raid ? 70 : 24, c = comps(G);
+  const at = s.order.k === 'station' ? s.order.at : -1, reach = G.alarm || G.raid ? 70 : 24, c = comps(G);
   let b = null, bd = reach;
-  for (const f of G.foes) { if (f.gone || !hostile(f) || f === u) continue; const d = dist(u.i, f.i); if (d < bd && (c[f.i] === c[u.i] || sees(G, u.i, f.i))) { bd = d; b = f; } }
+  for (const f of G.foes) { if (f.gone || !hostile(f) || f === u) continue; const d = dist(u.i, f.i); if (d < bd && (at < 0 || d < 3 || nearPost(at, f.i)) && (c[f.i] === c[u.i] || sees(G, u.i, f.i))) { bd = d; b = f; } }
   return b;
 }
 export function soldierTick(G, u) {

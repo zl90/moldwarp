@@ -5,6 +5,7 @@ import { hashOf, unpack } from '../src/realm/pack.js';
 import { Core } from '../src/realm/core.js';
 import * as War from '../src/realm/war.js';
 import { die } from '../src/sim/combat.js';
+import { dist } from '../src/sim/path.js';
 import { check } from './helpers.js';
 
 const same = async (core, link) => { const r = core.rooms.get(link.room.r); r.flush(); await settle(); await link.work; link.run(1e5, 1e5); assert.equal(link.G.tick, r.G.tick); assert.equal(hashOf(link.G), hashOf(r.G), 'the copy of the player differs from the realm'); };
@@ -217,4 +218,92 @@ test('the defenders win their siege at the moment that the last attacker is gone
   assert.equal(R.sieges.length, 0);
   assert.equal(R.sides[b.side].won, 1);
   assert.ok(War.truceBetween(R, a.side, b.side));
+});
+
+const swear = async (C, l, a, b) => { await send(C, l, a, 'pact', { to: b.side, act: 'offer' }); assert.ok((await send(C, l, b, 'pact', { to: a.side, act: 'accept' })).ok); };
+test('two friends share a siege, its truce and its victory, and nobody dies after the burrow gave in', async () => {
+  const { C, R, w, io } = realm({ pvp: true, warn: 40, truce: 500, shieldDays: 0, shieldFolk: 0 });
+  const d = await player(C, 'Dunmoss', goodSpot(R, w)), a = await player(C, 'Ashdown', goodSpot(R, w, R.sides[d.side].seat, 4)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[d.side].seat, 4)), l = [d, a, b];
+  arm(C, d.side, 5); arm(C, a.side, 10); arm(C, b.side, 10);
+  for (const q of l) await enter(C, q);
+  await swear(C, l, a, b);
+  for (const q of [a, b]) { const r = await send(C, l, q, 'raise', { squads: squads(q) }); assert.ok((await send(C, l, q, 'march', { h: r.host, to: R.sides[d.side].seat, goal: 'siege' })).ok); }
+  const G = C.burrow(d.side).G;
+  await until(C, l, () => G.assault && G.assault.hosts.length === 2, 6000, 'the common assault');
+  d.order('yield', {});
+  await turn(C, l, 2);
+  assert.ok(G.assault.over && !G.units.some(u => u.enemy && u.host), 'they still fight');
+  assert.ok(!G.alarm);
+  const blows = G.combat.filter(e => e.a && e.b).length;
+  await turn(C, l, 40);
+  assert.equal(G.combat.filter(e => e.a && e.b).length, blows, 'somebody struck a blow after the end');
+  await until(C, l, () => !R.sieges.length, 3000, 'the end of the siege');
+  for (const q of [a, b]) { assert.ok(War.truceBetween(R, q.side, d.side)); assert.equal(R.sides[q.side].won, 1); }
+  assert.equal(R.sides[d.side].lost, 1);
+  await same(C, d); healthy(C, io);
+});
+test('attackers who lose half of their fighters run, and take no more orders', async () => {
+  const { C, R, w } = realm({ pvp: true, warn: 5, shieldDays: 0, shieldFolk: 0 });
+  const a = await player(C, 'Ashdown', goodSpot(R, w)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[a.side].seat, 4)), l = [a, b];
+  arm(C, a.side, 10); await enter(C, a); await enter(C, b);
+  const r = await send(C, l, a, 'raise', { squads: squads(a) });
+  await send(C, l, a, 'march', { h: r.host, to: R.sides[b.side].seat, goal: 'siege' });
+  const G = C.burrow(b.side).G;
+  await until(C, l, () => G.assault, 4000, 'the assault');
+  await enter(C, a, 'watch', { at: R.sides[b.side].seat });
+  for (const u of G.units.filter(q => q.host === r.host).slice(0, 6)) die(G, u, 'fell');
+  await turn(C, [], 12);
+  assert.ok(G.assault.broken);
+  a.order('band', { b: 0, k: 'fight' }); await turn(C, [], 6);
+  assert.ok(G.bands.every(q => q.order.k === 'leave'));
+  await until(C, [], () => !R.sieges.length, 4000, 'the end of the siege');
+  assert.equal(R.sides[b.side].won, 1);
+});
+test('a pact that is sworn before the gates ends the siege, and one that is broken parts the camps', async () => {
+  const { C, R, w, io } = realm({ pvp: true, warn: 400, shieldDays: 0, shieldFolk: 0 });
+  const a = await player(C, 'Ashdown', goodSpot(R, w)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[a.side].seat, 4)), l = [a, b];
+  arm(C, a.side, 10); arm(C, b.side, 5); await enter(C, a); await enter(C, b);
+  const r = await send(C, l, a, 'raise', { squads: squads(a) }), h = R.hosts.find(q => q.id === r.host);
+  await send(C, l, a, 'march', { h: r.host, to: R.sides[b.side].seat, goal: 'siege' });
+  await until(C, l, () => R.sieges.length, 4000, 'the siege');
+  await swear(C, l, a, b); await turn(C, l, 40);
+  assert.equal(R.sieges.length, 0); assert.equal(h.k, 'camp');
+  const q = await send(C, l, b, 'raise', { squads: squads(b) }), to = (h.at % w.ww) > 5 ? h.at - 1 : h.at + 1;
+  for (const [p, id] of [[a, r.host], [b, q.host]]) await send(C, l, p, 'march', { h: id, to });
+  await until(C, l, () => [r.host, q.host].every(id => { const o = R.hosts.find(p => p.id === id); return o.k === 'camp' && o.at === to; }), 6000, 'the common camp');
+  assert.ok((await send(C, l, b, 'pact', { to: a.side, act: 'break' })).ok);
+  await turn(C, l, 60);
+  const at = R.hosts.filter(o => o.k === 'camp').map(o => o.at);
+  assert.equal(new Set(at).size, at.length, 'enemies share one camp');
+  healthy(C, io);
+});
+test('a friend at the gates goes in to help, fights beside the burrow, and comes out again', async () => {
+  const { C, R, w, io } = realm({ pvp: false });
+  const a = await player(C, 'Ashdown', goodSpot(R, w)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[a.side].seat, 4)), l = [a, b];
+  arm(C, a.side, 10); arm(C, b.side, 10); await enter(C, a); await enter(C, b);
+  const r = await send(C, l, b, 'raise', { squads: squads(b) }), h = R.hosts.find(q => q.id === r.host), seat = R.sides[a.side].seat;
+  await send(C, l, b, 'march', { h: h.id, to: seat - 1 }); await until(C, l, () => h.k === 'camp' && h.at === seat - 1, 6000, 'the way');
+  War.sendRaid(C, R.sides[a.side], 6, 1);
+  const G = C.burrow(a.side).G;
+  for (let k = 0; k < 6000 && !G.raid; k++) { for (const q of R.hosts) if (q !== h && q.k === 'march') q.due = Math.min(q.due, R.t); await turn(C, l, 1); }
+  assert.ok(G.raid);
+  await send(C, l, b, 'march', { h: h.id, to: seat }); h.due = R.t; await turn(C, l, 30);
+  assert.equal(h.k, 'inside');
+  assert.ok(G.units.some(u => u.host === h.id && !u.enemy));
+  for (const u of G.units.filter(q => q.raid)) die(G, u, 'fell');
+  await until(C, l, () => h.k === 'camp', 3000, 'the way out');
+  assert.ok(!G.units.some(u => u.host === h.id && !u.gone));
+  await same(C, a); healthy(C, io);
+});
+test('a squad that is stationed does not run after a far enemy', async () => {
+  const { C, R, w } = realm({}), a = await player(C, 'Ashdown', goodSpot(R, w)); arm(C, a.side, 5); await enter(C, a);
+  const G = C.burrow(a.side).G, s = G.squads[0], men = () => G.units.filter(u => u.squad === s.id && !u.gone);
+  a.order('sqorder', { s: s.id, o: { k: 'station', at: G.start } }); a.order('alarm', {});
+  await turn(C, [a], 120);
+  War.sendRaid(C, R.sides[a.side], 3, 1);
+  for (let k = 0; k < 6000 && !G.raid; k++) { for (const q of R.hosts) if (q.k === 'march') q.due = Math.min(q.due, R.t); await turn(C, [a], 1); }
+  const far = () => G.units.filter(u => u.raid && !u.gone).every(u => dist(u.i, G.start) > 24);
+  let seen = 0;
+  for (let k = 0; k < 60 && far(); k++) { await turn(C, [a], 1); seen++; assert.ok(men().every(u => dist(u.i, G.start) < 24 && !(u.job && u.job.type === 'fight')), 'a soldier left the post'); }
+  assert.ok(seen > 0, 'the raiders came too near at once');
 });

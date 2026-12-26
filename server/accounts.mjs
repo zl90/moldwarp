@@ -2,7 +2,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
-const derive = promisify(scrypt), hashOf = t => createHash('sha256').update(t).digest('hex'), KEYS = 6;
+const derive = promisify(scrypt), hashOf = t => createHash('sha256').update(t).digest('hex'), KEYS = 20; // devices that stay signed in to one account
 export class Accounts {
   constructor(folder) { this.folder = folder; this.all = {}; this.tokens = new Map(); }
   async ready() {

@@ -166,6 +166,7 @@ canvas.big.model{display:block;width:100%;height:190px;object-fit:contain;backgr
 @keyframes dig{to{transform:translate(4px,2px)}}
 
 /* ---------- news ---------- */
+#noline{position:fixed;z-index:1;top:calc(var(--st) + 8px);right:8px;padding:4px 10px;background:#8f2230;color:#fff;font-weight:800;clip-path:var(--nick)}
 #toasts{position:fixed;left:8px;right:62px;top:calc(var(--st) + 82px);display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:460px}
 .toast{display:flex;gap:9px;align-items:flex-start;background:#1c1613;color:#efe8d8;border:2px solid #5c4a3b;clip-path:var(--nick);padding:8px 11px;line-height:1.25;animation:slip .18s ease-out}
 .toast .ic{margin-top:2px;color:#a5cf6a}.toast.l1 .ic{color:#ffc94d}.toast.l2{background:#8e2030;border-color:#e0705c;color:#fff;font-weight:800}.toast.l2 .ic{color:#ffd9a0}

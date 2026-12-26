@@ -21,7 +21,7 @@ export const REALMS = [
   { id: 'free', name: 'The Free Burrows', about: 'All players stand together against the warlords.', seed: 41207, rules: { pvp: false, size: 'small', years: 100 } },
   { id: 'rivals', name: 'The Rival Hills', about: 'Every burrow for itself. Players can fight each other, swear pacts and lay sieges.', seed: 90113, rules: { pvp: true, size: 'small', years: 100 } },
 ];
-const LIMIT = { payload: 64 * 1024, perSecond: 60, sockets: 12, tries: 12, behind: 8 * 1024 * 1024 };
+const LIMIT = { payload: 64 * 1024, perSecond: 60, sockets: 40, tries: 12, behind: 8 * 1024 * 1024 };
 const zip = b => zlib.gzipSync(b, { level: 2 });
 
 export function frame(m, bytes) {
@@ -124,7 +124,7 @@ export async function serve(o = {}) {
     timer = setTimeout(beat, Math.max(1, next - performance.now()));
   };
   let timer = setTimeout(beat, 10);
-  const pulse = setInterval(() => { for (const ws of wss.clients) ws.ping(); }, 25000), calm = setInterval(() => { for (const s of all) { s.count = 0; if (++s.quiet > 70) s.ws.terminate(); } }, 1000);
+  const pulse = setInterval(() => { for (const ws of wss.clients) ws.ping(); }, 15000), calm = setInterval(() => { for (const s of all) { s.count = 0; if (++s.quiet > 40) s.ws.terminate(); } }, 1000);
   await new Promise((ok, no) => { web.once('error', no); web.listen(o.port ?? (Number(process.env.PORT) || 8787), o.host, ok); });
   const port = web.address().port;
   log(`Moldwarp ${VERSION} listens on http://localhost:${port}`);
