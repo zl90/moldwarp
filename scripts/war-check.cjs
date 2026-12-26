@@ -59,6 +59,12 @@ async function raise(h, n) { // every squad marches
   await h.tap('[data-a=r_go]');
   await h.until(() => moldwarp.link.all('h').some(q => q.side === moldwarp.link.side), 0, 'the host stands outside');
 }
+async function thereAndBack(h, what, sq) { // the war map lies over a map that is still open, and the way back must work each time
+  for (const n of ['again', 'a third time']) {
+    await h.p.evaluate(i => moldwarp.warMap(i), sq); await h.wait(300);
+    await h.tap('#below [data-a=r_watch], #below [data-a=g_look]'); await h.until(() => !document.querySelector('.warscr') && !document.querySelector('#hud').hidden, 0, `${what} opens ${n}`, 8000);
+  }
+}
 async function command(h) { // orders by touch, while the battle runs
   await h.until(() => moldwarp.G && moldwarp.G.bands.length && !document.querySelector('.warscr'), 0, 'the battle is on the screen');
   await h.wait(600); await h.shot('battle');
@@ -110,6 +116,10 @@ async function alone() {
   ok(await p.evaluate(() => moldwarp.G.squads.length) === 3, 'alone: the page fetched the changed burrow');
   await tap('#nav [data-a=wmap]'); await wait(400); await shot('war map');
   await raise(h, 2); await shot('host outside');
+  // a camp on quiet ground
+  const camp = await p.evaluate(async () => { const L = moldwarp.link, h = L.all('h').find(q => q.side === L.side); for (const to of [h.at + 1, h.at - 1, h.at + L.world.ww, h.at - L.world.ww]) { const r = await L.ask('march', { h: h.id, to }); if (!r.why) return to; } return -1; });
+  await p.evaluate(() => window.pace(8)); await until(at => moldwarp.link.all('h').some(q => q.at === at && q.k === 'camp'), camp, 'the host camps on open ground', 120000); await p.evaluate(() => window.pace(1));
+  await thereAndBack(h, 'the camp', camp); await p.evaluate(() => moldwarp.warMap()); await wait(300);
   if (await p.locator('.warscr [data-a=r_all]').count()) await tap('.warscr [data-a=r_all]');
   const lord = p.locator('#below [data-a=r_sq]', { hasText: 'holds' }).first();
   await lord.tap(); await wait(400); await shot('the seat of a warlord');
@@ -123,6 +133,7 @@ async function alone() {
   await tap('.warscr [data-a=r_all]').catch(() => {});
   await shot('news of the battle');
   await tap('#below [data-a=r_sq]:has-text("Battle")'); await tap('[data-a=r_watch]');
+  await until(() => !document.querySelector('.warscr'), 0, 'the battle opens'); await thereAndBack(h, 'the battle', await p.evaluate(() => moldwarp.link.all('f')[0].at));
   await command(h);
   await wait(5000); await shot('in the thick of it');
   await p.evaluate(() => window.pace(4));
@@ -313,6 +324,7 @@ async function friends() {
   ok(!/join=/.test(c.p.url()), 'cyn: the code left the address'); ok(await c.p.evaluate(() => moldwarp.link.person.seat === null), 'cyn: no burrow is needed');
   const as = await a.p.evaluate(() => moldwarp.link.self), cs = await c.p.evaluate(() => moldwarp.link.self), G = () => core.burrow(as).G; ok(as !== cs, 'two accounts are two people');
   await page(c, 'share'); await c.shot('burrows of friends'); await c.tap(`#sheet [data-a=g_look][data-k="${as}"]`); await inHome(c, 'Ashdown'); await c.wait(500); await c.shot('a guest');
+  await thereAndBack(c, 'the burrow of a friend', await c.p.evaluate(q => moldwarp.link.sideOf(q).seat, as));
   const before = G().desig.size; ok((await c.p.evaluate(async () => (await moldwarp.link.ask('mark', { t: 'dig', r: { x0: 10, y0: 10, x1: 12, y1: 12 }, z: 15, depth: 1, prio: 0 })).why)) !== undefined || G().desig.size === before, 'cyn: a guest cannot mark'); ok(G().desig.size === before, 'nothing was marked by the guest');
   await c.tap('#dock [data-a=g_ask]'); await a.wait(700); await a.shot('somebody asks');
   await page(a, 'share'); await a.until(() => document.querySelector('#sheet [data-a=g_may][data-v="1"].pri'), 0, 'the request shows'); await a.shot('who may build'); await a.tap('#sheet [data-a=g_may][data-v="1"].pri'); await a.wait(300); await a.shot('the right is given'); await shut(a);

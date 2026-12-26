@@ -50,7 +50,7 @@ function zoomTo(css, px, py) { // keep the point under the fingers still
 app.level = d => { V.troop = false; V.z = Math.max(0, Math.min(D - 1, V.z + d)); tickHud(true); };
 app.at = at;
 app.zoom = css => zoomTo(css, V.w / 2, V.h * .42);
-app.look = () => { drawDock(); tickHud(true); };
+app.look = () => { if (app.G) { drawDock(); tickHud(true); } };
 app.goto = (i, soft) => {
   V.z = (i / L) | 0; V.x = i % W + .5 - V.w / V.ts / 2; V.y = ((i / W) | 0) % H + .5 - V.h / V.ts * (soft ? .3 : .42);
   V.mark = { i, t: performance.now() + 1600 };

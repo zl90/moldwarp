@@ -234,10 +234,20 @@ function stop() {
   if (l) { l.on = {}; l.close(); } else if (w) w.close();
 }
 app.shut = stop;
+// Is this place open already, under the war map? A battle that began there since is another map.
+function isOpen(l, where) {
+  const r = l && l.room;
+  if (!r || !app.G || l.G !== app.G) return false;
+  if (where === 'home') return r.kind === 'burrow' && r.side === l.side;
+  const f = l.all('f').find(q => q.at === where.at);
+  if (f) return r.r === `f${f.id}`;
+  return r.kind === 'burrow' ? (l.sideOf(r.side) || {}).seat === where.at : !!r.fight && !!r.fight.look && r.fight.at === where.at;
+}
 app.goTo = async where => {
-  const l = app.link, r = l && l.room;
-  if (where === 'home' && app.G && l.G === app.G && r && r.kind === 'burrow' && r.side === l.side) { app.closeMap(); return true; } // it is open already
-  return goTo(where);
+  if (isOpen(app.link, where)) { app.closeMap(); return true; }
+  const l = app.link, ok = await goTo(where);
+  if (ok && app.link === l && l.room && app.G && $('.warscr')) app.closeMap(); // the same map came again, and that alone does not leave the war map
+  return ok;
 };
 app.found = async (site, plan, name) => {
   const link = app.link, r = await link.ask('found', { sq: site.i, plan, name });
