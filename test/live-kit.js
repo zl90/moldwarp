@@ -13,7 +13,9 @@ import { Wire, urlOf } from '../src/net/wire.js';
 globalThis.WebSocket = globalThis.WebSocket || WS;
 export const wait = ms => new Promise(r => { setTimeout(r, ms); });
 export const until = async (fn, ms = 9000, what = 'it') => { const end = Date.now() + ms; for (;;) { if (await fn()) return; if (Date.now() > end) throw new Error(`${what} never happened`); await wait(30); } };
-export const freePort = () => new Promise(ok => { const s = createServer(); s.listen(0, () => { const { port } = s.address(); s.close(() => ok(port)); }); });
+// A port below the ones that the system gives out by itself, and never the same one twice. Else somebody else can take it before it is used.
+const given = new Set(), opens = p => new Promise(ok => { const s = createServer(); s.once('error', () => ok(false)); s.listen(p, () => s.close(() => ok(true))); });
+export async function freePort() { for (;;) { const p = 12000 + Math.floor(Math.random() * 18000); if (!given.has(p) && await opens(p)) { given.add(p); return p; } } }
 export const store = () => { const m = new Map(); return { get: async k => m.get(k), set: async (k, v) => { m.set(k, v); } }; };
 export const quick = (id = 'free', rules = {}, o = {}) => ({ id, name: `The ${id} land`, about: 'A small land for a test.', seed: 11, ...o, rules: { size: 'pocket', years: 20, ...rules } });
 export const PASS = 'a long password';
@@ -24,10 +26,9 @@ export async function live(worlds = [quick()], o = {}) {
   const L = { data, logs, ports, dir: null, servers: [] };
   L.startDir = async () => { L.dir = await direct({ port: L.dirPort || 0, data: join(data, 'directory'), lan: false, servers: ports.map(p => `:${p}`), log, tries: 1000, ...o.dir }); L.dirPort = L.dir.port; L.url = L.dir.url; return L.dir; };
   L.start = async k => { const s = L.servers[k] = await serve({ port: ports[k], data: join(data, worlds[k].id), world: worlds[k], directory: `http://localhost:${L.dir.port}`, lan: false, log, sockets: 500, tries: 1000, ...o.game }); await L.dir.look(); return s; };
-  await L.startDir();
-  for (let k = 0; k < worlds.length; k++) await L.start(k);
-  L.core = L.servers[0] && L.servers[0].core;
   L.close = async () => { for (const s of L.servers) if (s) await s.close(); if (L.dir) await L.dir.close(); await rm(data, { recursive: true, force: true }); };
+  try { await L.startDir(); for (let k = 0; k < worlds.length; k++) await L.start(k); } catch (e) { await L.close(); throw e; } // whatever runs already would keep the tests alive
+  L.core = L.servers[0] && L.servers[0].core;
   L.wrong = () => logs.filter(l => !/listens|a new world|belongs to|answers at|does not answer|left the network/.test(l));
   return L;
 }

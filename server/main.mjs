@@ -140,7 +140,7 @@ export async function serve(o = {}) {
       s.send({ k: 'auth', name: r.player.n, token: pass, id: world.id });
       return;
     }
-    if (m.k === 'bye') { s.bye = true; part(s); return; }
+    if (m.k === 'bye') { s.bye = true; part(s); if (s.player) left.delete(s.player.id); return; } // the end of an older line may still hold the place
     if (!s.player) return;
     if (m.k === 'join') {
       const full = noRoom(s.player); // somebody else can take the last place between the two messages
