@@ -15,6 +15,7 @@ import { askBell } from './bell.js';
 import { recordOf, enterMan, mergeMan, deed } from './men.js';
 
 export const WILD = 'wild';
+const fighters = n => `${n} ${n === 1 ? 'fighter' : 'fighters'}`;
 // ---- who stands with whom ----
 export function teamOf(G, u) {
   if (u.side) return G.sides[u.side] ? G.sides[u.side].team : WILD;
@@ -80,7 +81,7 @@ export function hostTick(G, u) {
     if (f && volley(G, u, f, 14)) return undefined;
     if (close && o.k === 'hold') return hunt(G, u, close);
     const at = slotOf(G, u, b, o.at ?? u.i);
-    if (u.i !== at) { if (go(G, u, [at]) < 0) roam(G, u, .1); else trapCheck(G, u); }
+    if (u.i !== at) { if (go(G, u, [at]) < 0) roam(G, u, .1); else if (!welcome(G, my)) trapCheck(G, u); }
     return undefined;
   }
   m = m || close;
@@ -91,6 +92,7 @@ export function hostTick(G, u) {
   if (u.wait > t) return roam(G, u, .06);
   return hunt(G, u, m);
 }
+const welcome = (G, team) => !G.field && !!G.realm && team === G.realm.team; // friends are told where the traps are
 function nearShot(G, u, my) {
   const w = weaponOf(G, u);
   if (!w || w.t !== 'bow') return null;
@@ -130,16 +132,29 @@ function spread(G, at, n) { // the first n standing places around a tile
   for (let h = 0; h < q.length && l.length < n; h++) { l.push(q[h]); for (const j of oneStep(G, q[h])) if (!seen.has(j)) { seen.add(j); q.push(j); } }
   return l.length ? l : [at];
 }
+function inward(G, i) { // a dozen steps from the edge, so that nobody pitches a camp on the rim of the map
+  const c = comps(G), x = X(i), y = Y(i), tx = Math.max(13, Math.min(W - 14, x)), ty = Math.max(13, Math.min(H - 14, y));
+  let best = i, bd = 1e9;
+  for (let b = ty - 12; b <= ty + 12; b++) for (let a = tx - 12; a <= tx + 12; a++) {
+    const j = a + b * W + G.surf[a + b * W] * L, d = Math.abs(a - tx) + Math.abs(b - ty);
+    if (d < bd && G.walk[j] === 1 && c[j] === c[i] && !G.water[j]) { bd = d; best = j; }
+  }
+  return best;
+}
 // a: { host, side, n, dx, dy, foe, bands: [{ n, men, order }] }
 export function arrive(G, a) {
   let at = a.inner ? G.start : gate(G, a.dx || 0, a.dy || 0);
+  const door = at;
+  if (Number.isInteger(a.at) && G.walk[a.at] === 1) at = a.at; // they were on this ground before, and stand where they stood
   if (at < 0) at = edge(G);
   if (at < 0) at = G.start;
+  else if (a.calm && G.field) at = inward(G, door);
+  const hall = a.calm && !G.field && at === door ? meeting(G) : -1; // guests come in by the edge of the map, and walk to where the folk gather
   const all = a.bands.reduce((s, b) => s + b.men.length, 0), spots = spread(G, at, all);
   let k = 0;
   for (const b of a.bands) {
     if (!b.men.length) continue;
-    const band = { id: G.nid++, host: a.host, side: a.side, n: b.n, men: [], order: b.order || { k: 'fight' }, edge: a.inner ? gate(G, 0, 1) : at, size: b.men.length };
+    const band = { id: G.nid++, host: a.host, side: a.side, n: b.n, men: [], order: hall >= 0 && b.order && b.order.k === 'hold' ? { k: 'move', at: hall } : b.order || { k: 'fight' }, edge: a.inner ? gate(G, 0, 1) : door, size: b.men.length };
     for (const r of b.men) {
       const u = enterMan(G, r, spots[k++ % spots.length], { host: a.host, band: band.id, side: a.side, ...(a.foe ? { enemy: 1, raid: 1 } : {}) });
       if (u.peo === 'mole' || r.sapper) u.sapper = 1;
@@ -160,9 +175,9 @@ export function assault(G, a) {
   G.assault.hosts.push(a.host); G.assault.n += n;
   G.alarm = true;
   sound(G, 'drum');
-  say(G, `${s ? s.n : 'An enemy'} has come with ${n} fighters! To arms!`, 2, at, 'fight');
+  say(G, `${s ? s.n : 'An enemy'} is attacking your burrow with ${fighters(n)}!`, 2, at, 'fight');
   askBell(G, 'danger');
-  chronicle(G, `${s ? s.n : 'An enemy'} marched on {s${G.home}} with ${n} fighters.`);
+  chronicle(G, `${s ? s.n : 'An enemy'} attacked {s${G.home}} with ${fighters(n)}.`);
 }
 export const lossLimit = G => Math.max(3, Math.ceil(G.assault.adults * .3));
 export const breakPoint = G => Math.ceil(G.assault.n / 2); // with fewer than this on their feet, the attackers run
@@ -171,7 +186,7 @@ function assaultTick(G) {
   const a = G.assault, foes = G.units.filter(u => (u.enemy || u.peace) && u.host && !u.gone);
   if (a.over && G.tick - a.end > TPD) for (const u of foes) if (u.peace) depart(G, u); // the last of them are carried away
   if (!foes.some(u => !u.gone)) {
-    if (!a.over) { deed(G, { k: 'held', side: a.side }); say(G, 'The attackers are beaten. The burrow is ours!', 2, -1, 'fight'); chronicle(G, `{s${G.home}} stood against ${G.sides[a.side] ? G.sides[a.side].n : 'its enemies'}.`); for (const m of folk(G)) think(G, m, 'heldout', 'stood firm when the burrow was attacked', 14, 12); }
+    if (!a.over) { deed(G, { k: 'held', side: a.side }); say(G, 'You won! The attackers are beaten, and your burrow is safe.', 2, -1, 'fight'); chronicle(G, `{s${G.home}} won against ${G.sides[a.side] ? G.sides[a.side].n : 'its enemies'}.`); for (const m of folk(G)) think(G, m, 'heldout', 'stood firm when the burrow was attacked', 14, 12); }
     G.assault = null; G.alarm = false;
     return;
   }
@@ -179,14 +194,14 @@ function assaultTick(G) {
   if (foes.filter(u => standing(G, u)).length < breakPoint(G)) {
     a.broken = 1;
     for (const b of G.bands) if (a.hosts.includes(b.host)) b.order = { k: 'leave' };
-    say(G, 'The attackers break and run!', 2, -1, 'fight');
+    say(G, 'The attackers are leaving the burrow.', 2, -1, 'fight');
     return;
   }
   if (lossesOf(G) >= lossLimit(G)) { yieldTo(G, 'losses'); return; }
   const guard = folk(G).some(u => u.squad && standing(G, u)) || G.units.some(u => u.host && !u.enemy && standing(G, u)), at = meeting(G);
   a.free = !guard && foes.some(u => standing(G, u) && dist(u.i, at) < 9) ? (a.free || 0) + 10 : 0;
   if (a.free >= 500) { yieldTo(G, 'taken'); return; }
-  if (G.tick - a.t > TPD * 7) { say(G, 'The attackers have waited long enough. They go home with nothing.', 1, -1, 'fight'); for (const b of G.bands) if (b.host && a.hosts.includes(b.host)) b.order = { k: 'leave' }; }
+  if (G.tick - a.t > TPD * 7) { say(G, 'The attack took too long. The attackers go home with nothing.', 1, -1, 'fight'); for (const b of G.bands) if (b.host && a.hosts.includes(b.host)) b.order = { k: 'leave' }; }
 }
 // The burrow gives in. The victors carry off a share of the goods, and nobody else is hurt.
 export function yieldTo(G, why) {
@@ -199,9 +214,9 @@ export function yieldTo(G, why) {
   const goods = plunder(G, .12), worth = goods.reduce((s, it) => s + it.v, 0);
   for (const b of G.bands) if (a.hosts.includes(b.host)) b.order = { k: 'leave' };
   deed(G, { k: 'yield', side: a.side, why, goods });
-  say(G, `The burrow has given in. ${G.sides[a.side] ? G.sides[a.side].n : 'The enemy'} takes goods worth ${worth} acorns and goes.`, 2, -1, 'fight');
-  chronicle(G, `{s${G.home}} gave in to ${G.sides[a.side] ? G.sides[a.side].n : 'its enemies'}.`);
-  for (const m of folk(G)) think(G, m, 'yielded', 'remembers the day that the burrow gave in', -12, 12);
+  say(G, `Your burrow surrendered. ${G.sides[a.side] ? G.sides[a.side].n : 'The enemy'} takes goods worth ${worth} acorns and leaves.`, 2, -1, 'fight');
+  chronicle(G, `{s${G.home}} surrendered to ${G.sides[a.side] ? G.sides[a.side].n : 'its enemies'}.`);
+  for (const m of folk(G)) think(G, m, 'yielded', 'remembers the day that the burrow surrendered', -12, 12);
 }
 const light = it => { const o = { t: it.t, m: it.m, n: it.n, q: it.q }; for (const k of ['drink', 'dish', 'bm', 'name', 'desc', 'val', 'deco']) if (it[k] !== undefined) o[k] = it[k]; return o; };
 function plunder(G, share) {
@@ -231,8 +246,8 @@ function muster(G, { host, squads }) {
   if (!left.length) return null;
   G.away.push({ id: G.nid++, host, squad: bands[0].squad, k: 'host', back: Infinity, men: left, d: 0 });
   G.folkCache = null;
-  say(G, `${left.length} of our folk set out with ${bands.map(b => b.n).join(' and ')}.`, 1);
-  chronicle(G, `${left.length} fighters marched out of {s${G.home}}.`, 0);
+  say(G, `${left.length === 1 ? '1 mole' : `${left.length} moles`} left the burrow with ${bands.map(b => b.n).join(' and ')}.`, 1);
+  chronicle(G, `${fighters(left.length)} set out from {s${G.home}}.`, 0);
   return { bands, n: left.length };
 }
 function mourn(G, u, how) {
@@ -261,16 +276,16 @@ function homecoming(G, { host, men, dx, dy }) {
   G.away.splice(G.away.indexOf(m), 1);
   for (const u of m.men) {
     const r = men.find(q => q.uid === u.id);
-    if (!r) { mourn(G, u, 'fell far from home'); continue; }
+    if (!r) { mourn(G, u, 'died far from home'); continue; }
     mergeMan(G, u, r);
-    if (r.kills) { u.kills = u.kills || []; for (let k = 0; k < r.kills; k++) u.kills.push({ n: 'a foe in the field', y: day(G), k: 'weasel' }); }
+    if (r.kills) { u.kills = u.kills || []; for (let k = 0; k < r.kills; k++) u.kills.push({ n: 'an enemy in battle', y: day(G), k: 'weasel' }); }
     u.gone = false; u.i = u.from = spots[back.length % spots.length]; u.mt = G.tick; u.job = null; u.path = null; u.cd = 0; u.hu = 45; u.th2 = 45; u.ti = 55;
     G.units.push(u); G.unitById.set(u.id, u); back.push(u);
   }
   G.folkCache = null;
-  for (const u of back) { think(G, u, 'homeagain', 'is home from the march', 12, 6); train(G, u, 'fight', 40); }
+  for (const u of back) { think(G, u, 'homeagain', 'came home from the war', 12, 6); train(G, u, 'fight', 40); }
   for (let k = 1; k < back.length; k++) bond(G, back[k - 1], back[k], 8);
-  if (back.length) say(G, `${back.length} of our folk are home from the march.`, 2, at, 'folk');
+  if (back.length) say(G, `${back.length === 1 ? '1 mole' : `${back.length} moles`} came home from the war map.`, 2, at, 'folk');
   return back.length;
 }
 function goods(G, { list, from, dx, dy }) {
@@ -297,8 +312,8 @@ function hordeIn(G, { host, side, men, dx, dy, lord, title }) {
   G.raid = { n: men.length, k0: G.stats.deaths, civ: null, t: G.tick, host, ...(lord ? { chief: 1 } : {}) };
   G.stats.raids = (G.stats.raids || 0) + 1; G.lastRaid = G.tick;
   sound(G, 'drum');
-  say(G, `${title} is upon us with ${men.length} fighters! To arms!`, 2, e, 'fight');
-  chronicle(G, `${title} fell upon {s${G.home}} with ${men.length} fighters.`);
+  say(G, `${title} attacked your burrow with ${fighters(men.length)}!`, 2, e, 'fight');
+  chronicle(G, `${title} attacked {s${G.home}} with ${fighters(men.length)}.`);
   askBell(G, 'danger');
 }
 // ---- the watch over all of it ----
@@ -338,7 +353,7 @@ function turncoats(G) {
   }
   if (!G.assault || G.units.some(u => u.enemy && u.host && !u.gone)) return;
   G.assault = null; G.alarm = false;
-  say(G, 'We stand together now, and the fighting stops.', 2, -1, 'fight');
+  say(G, 'You are on the same side now, so the fighting stops.', 2, -1, 'fight');
 }
 // What only the realm itself may order.
 export const SYSTEM = {
@@ -354,6 +369,7 @@ export const SYSTEM = {
   _realm(G, { set }) { Object.assign(G.realm, set); turncoats(G); },
   _news(G, { txt, lvl, k }) { say(G, txt, lvl || 0, -1, k || 'world'); },
   _warn(G, { txt }) { sound(G, 'drum'); say(G, txt, 2, -1, 'fight'); for (const u of folk(G)) think(G, u, 'drums', 'lay awake and listened to the drums', u.fa.nerve > 60 ? -2 : -6, 2); },
+  _rally(G, { host }) { for (const b of G.bands) if (b.host === host && b.order.k !== 'leave') b.order = { k: 'fight' }; }, // visitors take up arms when the enemy comes
   _withdraw(G, { host }) { for (const b of G.bands) if (b.host === host) b.order = { k: 'leave' }; for (const u of G.units) if (u.host === host && u.until) u.until = G.tick; },
   _cheer(G, { txt, v, days }) { say(G, txt, 2, -1, 'fight'); for (const u of folk(G)) think(G, u, 'realmjoy', 'heard good news from the war', v || 12, days || 10); },
 };

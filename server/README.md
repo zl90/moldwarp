@@ -15,7 +15,7 @@ You need Node 22 or later.
 2. Run `npm start`. It starts the directory and two official worlds.
 3. Read the line that starts with `directory`. It shows an address such as `http://192.168.1.20:8700`.
 4. Open that address on each phone and computer in the same network.
-5. Tap Play, type a name and a password, and tap Make a new account.
+5. Tap Play, type a name and a password, and tap Create account.
 6. Choose a server from the list.
 
 To add a server from the local network, open a second terminal, on the same computer or on another one. Then run this command:
@@ -95,11 +95,11 @@ At the first start, a server writes its choice to `server.json` in its data fold
 
 | Rule | Meaning | Usual value |
 | --- | --- | --- |
-| `pvp` | Players can besiege each other | `false` |
+| `pvp` | Players can attack each other | `false` |
 | `size` | `pocket`, `small`, `medium` or a larger size of world | `small` |
 | `years` | Years of history before the first player comes | `100` |
 | `cap` | The number of places, 100 at most | `100` |
-| `hosts` | The most hosts that a burrow can send out | `3` |
+| `hosts` | The most war parties that a burrow can send out | `3` |
 | `warn` | Seconds between a siege and the assault, if the defender plays | `60` |
 | `window` | Seconds before the assault, if the defender is away | `28800` |
 | `truce` | Seconds of peace between two burrows after a siege | `43200` |

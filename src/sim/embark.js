@@ -1,5 +1,5 @@
 // Preparing the journey: seven settlers with skills, and goods bought with points.
-import { MATS, ITEMS } from '../data.js';
+import { MATS, ITEMS, baseName } from '../data.js';
 export const POINTS = 1250, SKILL_COST = 5;
 // key: [item, material, count per unit, cost, extra]
 export const GOODS = {
@@ -34,4 +34,10 @@ export function spent(p) {
   for (const c of p.crew) for (const s in c.sk) n += SKILL_COST * c.sk[s];
   return n;
 }
-export const goodName = k => { const [t, m, n, , o] = GOODS[k], d = ITEMS[t]; const base = o ? o.drink || o.dish : `${d.nomat || m === 'wood' ? '' : `${MATS.find(q => q.n === m).n} `}${t === 'ore' ? '' : d.n || t}`.trim(); return n > 1 ? `${base} ×${n}` : base; };
+function plainName([t, m, , , o]) {
+  if (o) return o.drink || o.dish;
+  if (t === 'fish' || t === 'seed') return baseName({ t }, ITEMS[t], MATS.find(q => q.n === m));
+  const d = ITEMS[t];
+  return `${d.nomat || m === 'wood' ? '' : `${m} `}${t === 'ore' ? '' : d.n || t}`.trim();
+}
+export const goodName = k => { const g = GOODS[k]; return g[2] > 1 ? `${plainName(g)} ×${g[2]}` : plainName(g); };

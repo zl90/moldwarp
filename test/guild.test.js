@@ -37,7 +37,7 @@ test('two people with accounts of their own build one burrow together, and one o
   await enter(C, b, 'watch', { at: seat });
   b.order('mark', { t: 'dig', r: box(x + 20, y, 3, 3), z: z - 5 }); b.order('alarm', {}); await turn(C, l, 8);
   assert.ok(!G.alarm && !G.desig.has(x + 20 + y * 96 + (z - 5) * 9216), 'somebody who may only look gave an order');
-  assert.match((await send(C, l, b, 'play', { side: a.side })).why, /may not build/);
+  assert.match((await send(C, l, b, 'play', { side: a.side })).why, /not allowed to build/);
   // ask, and be let in
   assert.ok((await send(C, l, b, 'help', { act: 'ask', to: a.self })).ok);
   assert.match(notes.at(-1).txt, /Bryn asks to build/); assert.deepEqual(a.club.wants, [b.self]);
@@ -75,7 +75,7 @@ test('friends in one burrow see each other, and a besieger does not', async () =
   assert.deepEqual(z.peers, []); assert.equal(a.peers.length, 1); assert.deepEqual(b.peers[0].at, [5, 6, 7]);
   // the friend fights for the burrow, but cannot give it away
   b.order('yield', {}); await turn(C, l, 6); assert.ok(!C.burrow(a.side).G.assault || C.burrow(a.side).G.assault.over !== 'yield');
-  assert.ok(!R.news.some(n => /gave in/.test(n.txt)));
+  assert.ok(!R.news.some(n => /surrendered/.test(n.txt)));
   b.leave(); await turn(C, l, 6); assert.deepEqual(a.peers, []);
   await same(C, l);
 });
@@ -93,7 +93,7 @@ test('a friend raises and leads the host of a burrow, and goes back to their own
   // a word about their own burrow still reaches them
   const notes = heard(b); C.warn(own, 'Something stirs.'); await turn(C, l, 2); assert.equal(notes.at(-1).txt, 'Birchwick: Something stirs.');
   assert.ok((await send(C, l, b, 'play', { side: b.self })).ok); await enter(C, b); assert.equal(b.G.name, 'Birchwick');
-  assert.match((await send(C, l, b, 'march', { h: h.id, to: 5 })).why, /cannot march/);
+  assert.match((await send(C, l, b, 'march', { h: h.id, to: 5 })).why, /cannot leave now/);
   await same(C, l); healthy(C, io);
 });
 
@@ -109,7 +109,7 @@ test('the right to build ends with the guild, at once', async () => {
     if (end === 'kick') await send(C, l, a, 'guild', { act: 'kick', to: b.self });
     if (end === 'leave') await send(C, l, b, 'guild', { act: 'leave' });
     if (end === 'fallen') { C.fallen(C.burrow(a.side), R.sides[a.side]); await turn(C, l, 6); }
-    assert.equal(b.side, b.self, end); assert.match(why, /may no longer build/);
+    assert.equal(b.side, b.self, end); assert.match(why, /can no longer build/);
     const was = G.alarm; b.order('alarm', {}); await turn(C, l, 12); assert.equal(G.alarm, was, `${end}: the order was obeyed`);
     assert.equal(!!b.room, end === 'stop' || end === 'share', `${end}: only members may look on`);
     if (end === 'kick' || end === 'leave') assert.deepEqual(R.sides[a.self].help, []);
@@ -165,9 +165,9 @@ test('a friend keeps the burrow awake, comes back to it after a broken line, and
   a.close(); await turn(C, [b], 500); assert.ok(C.burrow(side), 'the burrow fell asleep under the hands of a friend'); assert.ok(b.G);
   const self = b.self; b.close(); await turn(C, [], 400); assert.ok(!C.burrow(side));
   const c = await player(C, '', null, self, { as: side }); assert.equal(c.side, side); await enter(C, c); assert.equal(c.G.name, 'Ashdown'); c.close();
-  // looking on does not keep it awake
+  // looking on does not keep it awake, and a guest of a sleeping burrow sees a copy
   const d = await player(C, '', null, self); await enter(C, d, 'watch', { at: R.sides[side].seat }); d.close();
-  await turn(C, [], 400); const e = await player(C, '', null, self); assert.match((await send(C, [e], e, 'watch', { at: R.sides[side].seat })).why, /awake/); e.close();
+  await turn(C, [], 400); assert.ok(!C.burrow(side)); const e = await player(C, '', null, self); await enter(C, e, 'watch', { at: R.sides[side].seat }); assert.equal(e.room.visit, side); assert.ok(!C.burrow(side)); e.close(); await turn(C, [], 80);
   await C.saveAll();
   const again = new Core(unpack(io.m.get('realm')), w, io); await again.resume();
   const f = await player(again, '', null, self, { as: side }); assert.equal(f.side, side); await enter(again, f); assert.equal(f.G.name, 'Ashdown'); await turn(again, [f], 60); await same(again, [f]);

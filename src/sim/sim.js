@@ -49,7 +49,7 @@ export function newGame(world, site, plan, name, extra) {
   for (let k = 0; k < 6; k++) Foe.spawnWild(G, 3);
   G.wealth = Life.wealthOf(G);
   chronicle(G, `Seven settlers set out from ${civ >= 0 ? `{c${civ}}` : 'the old country'} and broke ground at {s${home}}.`);
-  say(G, `Seven settlers have arrived in ${site.region}. ${name} begins here. Dig!`, 1, G.start);
+  say(G, `Welcome to ${name}! Your seven settlers have arrived in ${site.region}. Dig a home for them.`, 1, G.start);
   return G;
 }
 function landing(G) {
@@ -131,7 +131,7 @@ function physics(G, u, t) {
     if (G.water[k] < 3 && n > 0) harm(G, u, n * 8 - 2, 'fell to their death');
     return;
   }
-  if (tl === T.EMBER || G.mag[i] > 0) { if (d.fireproof) return; harm(G, u, 60, 'was lost to the emberflow', 'heat'); if (!u.gone) die(G, u, 'was lost to the emberflow'); return; }
+  if (tl === T.EMBER || G.mag[i] > 0) { if (d.fireproof) return; harm(G, u, 60, 'burned to death in lava', 'heat'); if (!u.gone) die(G, u, 'burned to death in lava'); return; }
   if (tl === T.WALL) { const o = near8(i).find(j => G.walk[j] === 1); if (o !== undefined) u.i = u.from = o; else if (t % 50 === 0) crush(G, u, 20); return; }
   if (G.water[i] >= 6 && t % 10 === 0 && !d.boss && !(u.peo === 'otter')) {
     u.blood -= 7;
@@ -170,7 +170,7 @@ function slow(G) {
   if (G.caves && rnd(R) < .012) Foe.deepVisitor(G);
   const c = G.caravan;
   if (c) {
-    if (!c.leaving && G.tick > c.leave) { c.leaving = true; say(G, `The caravan from ${refName(G.world, `c${c.civ}`)} is packing up to leave.`, 1, -1, 'trade'); }
+    if (!c.leaving && G.tick > c.leave) { c.leaving = true; say(G, `The traders from ${refName(G.world, `c${c.civ}`)} will leave soon. Finish your trades now.`, 1, -1, 'trade'); }
     if (!G.units.some(u => u.k === 'trader')) G.caravan = null;
   }
   if (G.raid) Foe.raidWatch(G);
@@ -182,7 +182,7 @@ function slow(G) {
   mill(G);
   dirt(G);
   if (G.weather.k === 'rain' || G.weather.k === 'storm') rain(G);
-  if (G.weather.k === 'ash') for (const u of folk(G)) if (G.flag[u.i] & F.OUTSIDE) think(G, u, 'ash', 'was caught in a weeping mist', -12, 4);
+  if (G.weather.k === 'ash') for (const u of folk(G)) if (G.flag[u.i] & F.OUTSIDE) think(G, u, 'ash', 'got caught in a poisonous mist', -12, 4);
   if (hour(G) < 4 && rnd(R) < .3) Life.bloodNight(G);
 }
 // When the larder is nearly bare, folk mark the nearest wild plants by themselves.
@@ -197,7 +197,7 @@ function forage(G) {
   if (!l.length) return;
   l.sort((a, b) => dist(a, from) - dist(b, from));
   for (const i of l.slice(0, left)) G.desig.set(i, { t: 'pick', w: 0, fail: 0, p: 0 });
-  if (G.tick - (G.foraged || -1e9) > TPD * 7) { G.foraged = G.tick; say(G, 'The larder is nearly bare. Folk go out to forage.', 2, l[0]); }
+  if (G.tick - (G.foraged || -1e9) > TPD * 7) { G.foraged = G.tick; say(G, 'Food is almost gone. Your moles will gather wild plants, but you need more farm plots or hot meals soon.', 2, l[0]); }
 }
 function dirt(G) {
   G.dirty = [];
@@ -230,11 +230,11 @@ function newDay(G) {
   if (d === 2 && s < 3 && !(y === 0 && s === 0)) Vis.makeCaravan(G);
   if (d === 4 && s < 3) newcomers(G, ms, R);
   threats(G, R, d, s, y);
-  if (G.alarm && !G.raid && !G.assault && !G.foes.length && !(G.lord && ['march', 'siege'].includes(G.lord.plan))) say(G, 'The alarm still rings, and no enemy is near. Nobody works outside until you end it.', 1);
+  if (G.alarm && !G.raid && !G.assault && !G.foes.length && !(G.lord && ['march', 'siege'].includes(G.lord.plan))) say(G, 'The alarm is still on, but no enemy is near. Turn it off, so that your moles can work outside again.', 1);
   if (ms.length >= 8 && (y > 0 || s > 0) && rnd(R) < .055 && !ms.some(u => u.hum)) { const a = ms.filter(u => !u.relic && !u.berserk && !u.child && !u.squad); if (a.length) { const u = pick(R, a); u.relic = 1; startHum(G, u); } }
 }
 function newSeason(G, s, ms) {
-  say(G, `${SEASONS[s]} has come.${s === 3 ? ' Nothing grows above ground, and no caravans will come.' : ''}`, 1);
+  say(G, `${SEASONS[s]} has begun.${s === 3 ? ' Nothing grows above ground, and no traders will visit.' : ''}`, 1);
   G.wantSave = true;
   for (const f of G.farm.values()) { f.wait = 0; if (f.crop && !f.ripe && !CROPS[f.crop].seasons.includes(s)) f.crop = null; }
   if (s === 0) chronicle(G, `{s${G.home}} counted ${ms.length} folk and ${G.wealth} acorns of wealth.`);
@@ -248,12 +248,12 @@ function turnYear(G) {
   const s = w.sites[G.home], pop = folk(G).length;
   s.wealth = G.wealth; s.peak = Math.max(s.peak, pop); s.folk = pop;
   const news = w.events.slice(n).filter(e => e.big && e.k !== 'fort');
-  for (const e of news.slice(-2)) say(G, `News from afar: ${plain(w, e.t)}`, 0, -1, 'world');
+  for (const e of news.slice(-2)) say(G, `World news: ${plain(w, e.t)}`, 0, -1, 'world');
   G.site.traders = G.site.traders.filter(t => w.civs[t.civ].alive);
 }
 function newcomers(G, ms, R) {
   if (ms.length >= G.cap || G.raid) return;
-  if (countFood(G) < ms.length * 2) { say(G, 'Word has spread that the larders here are bare. No newcomers will come.', 1); return; }
+  if (countFood(G) < ms.length * 2) { say(G, 'No new settlers came, because you have too little food. Store at least 2 portions of food for each mole.', 1); return; }
   const mood = ms.reduce((a, u) => a + u.mood, 0) / ms.length, n = Math.round((1.5 + rnd(R) * 3 + Math.min(7, G.wealth / 3500)) * (mood > 35 ? 1 : .3));
   if (n > 0 && G.stats.deaths < ms.length + 8) Vis.migrants(G, Math.min(n, G.cap - ms.length));
 }
@@ -275,7 +275,7 @@ const spawnSneak = (G, k, e) => addUnit(G, k, e, { lvl: 1 + year(G) });
 function fall(G) {
   G.over = true;
   chronicle(G, `{s${G.home}} fell silent. ${G.stats.dug} tiles had been dug.`);
-  say(G, `${G.name} has fallen silent. Nobody remains.`, 2);
+  say(G, `Everyone in ${G.name} is dead or gone. This burrow is over.`, 2);
 }
 // The settlement passes into the world’s history.
 export function retire(G, fell) {
@@ -283,7 +283,7 @@ export function retire(G, fell) {
   s.player = false;
   if (fell) { s.pop = 0; s.ruin = w.year; s.how = 'fell silent'; } else {
     s.pop = folk(G).length;
-    chronicle(G, `The settlers of {s${G.home}} carried on without a guiding paw.`);
+    chronicle(G, `The settlers of {s${G.home}} carried on by themselves.`);
     if (s.pop && !w.civs[s.civ].sites.includes(s.id)) w.civs[s.civ].sites.push(s.id);
   }
   return w;

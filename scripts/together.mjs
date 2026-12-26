@@ -133,22 +133,23 @@ const KINDS = {
     assert.ok(!s.R.fights.length, 'the storm never ended');
     return `${together ? 'together' : 'one after the other'}, the town belongs to ${s.R.sides[s.R.sites[lord.site].side] ? s.R.sides[s.R.sites[lord.site].side].n : 'nobody'}`;
   },
-  // A horde marches on one burrow. A friend stands before its gates, and another comes when the horde is already inside.
+  // A horde marches on one burrow. A friend visits it, then stands before its gates, and another comes when the horde is already inside.
   async gate(s) {
     const a = await s.join('Ashdown', near(s)), b = await s.join('Birchwick', near(s, a, 4)), c = await s.join('Copperhill', near(s, a, 6));
     arm(s.C, a.side, 10); arm(s.C, b.side, 10); arm(s.C, c.side, 10);
     for (const l of [a, b, c]) await s.view(l);
     begin(a);
-    const hb = await s.raise(b), hc = await s.raise(c), lord = livingLords(s.R)[0];
-    await s.must(b, 'march', { h: hb.id, to: s.seat(a) }); await s.until(() => hb.k === 'camp' && hb.at === s.seat(a), 6000, 'the arrival of the friend');
+    const hb = await s.raise(b), lord = livingLords(s.R)[0];
+    await s.must(b, 'march', { h: hb.id, to: s.seat(a) }); await s.until(() => hb.k === 'inside' && hb.at === s.seat(a), 6000, 'the arrival of the friend');
     await s.view(b, s.seat(a)); assert.equal(b.G.name, 'Ashdown', 'a friend may look at the burrow that they guard');
     b.order('alarm', {}); await s.turn(8); assert.ok(!s.C.burrow(a.side).G.alarm, 'a guest gave an order to the burrow');
+    await s.must(b, 'visit', { h: hb.id, out: true }); await s.until(() => hb.k === 'camp', 600, 'the watch at the gate');
     const horde = War.lordMarch(s.C, lord, s.R.sides[a.side]);
     await s.until(() => horde.k !== 'march' || !s.R.hosts.includes(horde), 9000, 'the coming of the horde');
     assert.equal(horde.k, 'field', 'the friend did not meet the horde'); await s.turn(5);
     await s.view(b, s.seat(a)); await s.fight(() => !s.R.fights.length, 9000, 'the battle at the gate');
     // now a raid that finds nobody at the gate, and a friend who comes late
-    const beside = s.seat(a) + (hc.at % s.w.ww > s.seat(a) % s.w.ww ? 1 : -1);
+    await s.view(c); const hc = await s.raise(c), beside = s.seat(a) + (hc.at % s.w.ww > s.seat(a) % s.w.ww ? 1 : -1);
     await s.must(c, 'march', { h: hc.id, to: beside }); await s.until(() => !s.R.hosts.includes(hc) || (hc.k === 'camp' && hc.at === beside), 6000, 'the way of the second friend');
     if (s.R.hosts.includes(hb) && hb.k === 'camp') { await s.must(b, 'march', { h: hb.id, to: s.seat(b) }); await s.until(() => !s.R.hosts.includes(hb), 6000, 'the way home'); }
     War.sendRaid(s.C, s.R.sides[a.side], 8, 1);
@@ -157,7 +158,7 @@ const KINDS = {
     const G = s.C.burrow(a.side).G, needs = !!G.raid && s.R.hosts.includes(hc) && hc.k !== 'field'; if (needs) { await s.turn(25); if (!G.raid) return 'the raid ended as the friend came'; }
     const helped = G.units.some(u => u.host === hc.id && !u.gone); if (needs) { assert.ok(helped, 'the friend stands outside while the enemy is inside'); await s.view(c, s.seat(a)); }
     for (let k = 0; k < 9000 && G.raid && !G.over; k += 10) { s.lead(c); await s.turn(10); } assert.ok(!G.raid, 'the raid never ended');
-    await s.until(() => hc.k !== 'inside' || !s.R.hosts.includes(hc), 2000, 'the friend leaving the burrow');
+    if (s.R.hosts.includes(hc) && hc.k === 'inside') { await s.turn(60); await s.must(a, 'sendout', { h: hc.id }); await s.until(() => hc.k !== 'inside' || !s.R.hosts.includes(hc), 2000, 'the friend leaving the burrow'); }
     await s.agree();
     return `horde of ${horde.n} met by ${hb.n}, late friend ${helped ? 'fought inside' : 'came too late'}`;
   },

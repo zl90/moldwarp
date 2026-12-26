@@ -15,7 +15,7 @@ if (typeof addEventListener === 'function') {
 export const pressing = () => pressed;
 
 const actions = new Map();
-export const on = table => { for (const [k, fn] of Object.entries(table)) actions.set(k, fn); };
+export const on = table => { for (const [k, fn] of Object.entries(table)) { if (actions.has(k)) throw new Error(`two actions are called ${k}`); actions.set(k, fn); } };
 export function fire(el, name = el.dataset.a) {
   const fn = actions.get(name);
   if (!fn) return false;
@@ -38,7 +38,7 @@ export const kv = pairs => `<div class="kv">${pairs.filter(Boolean).map(([k, v, 
 
 // ---- sheet ----
 let cur = null;
-export const sheetState = { onClose: null, painter: null };
+export const sheetState = { onClose: null, painter: null, guard: null };
 export function sheet(title, draw, o = {}) {
   const el = $('#sheet');
   cur = { title, live: o.live, html: '' };
@@ -48,6 +48,7 @@ export function sheet(title, draw, o = {}) {
     cur.html = h;
     body.innerHTML = h;
     body.scrollTop = y;
+    if (sheetState.guard) sheetState.guard(body);
     if (sheetState.painter) body.querySelectorAll('canvas[data-s]').forEach(sheetState.painter);
     if (o.after) o.after(body);
   };

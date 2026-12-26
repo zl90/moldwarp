@@ -41,21 +41,21 @@ export function tradeOf(u) {
   if (u.child) return 'Child';
   let best = '', bx = 90;
   for (const k in u.sk) if (TRADE[k] && u.sk[k] > bx) { bx = u.sk[k]; best = k; }
-  return best ? `${rankOf(levelOf(u.sk[best]))} ${TRADE[best].toLowerCase()}` : 'Labourer';
+  return best ? `${rankOf(levelOf(u.sk[best]))} ${TRADE[best].toLowerCase()}` : 'Worker';
 }
 export function train(G, u, s, n = 1) {
   const a = levelOf(u.sk[s]);
   u.sk[s] = (u.sk[s] || 0) + n * (u.at ? .75 + u.at.wit * .5 : 1);
   const b = levelOf(u.sk[s]);
   if (b === a || u.k !== 'mole') return;
-  if (b === 12 || b === 15) say(G, `${u.name} is now ${rankOf(b).toLowerCase()} in ${(SKILLS[s] || s).toLowerCase()}!`, 0, u.i);
+  if (b === 12 || b === 15) say(G, `${u.name} reached the rank of ${rankOf(b)} in this skill: ${(SKILLS[s] || s).toLowerCase()}.`, 0, u.i);
   if (b === 12) dreamed(G, u, 'master');
 }
 export function dreamed(G, u, k) {
   if (u.dream !== k || u.dreamt) return;
   u.dreamt = 1;
-  think(G, u, 'dream', 'fulfilled a lifelong dream', 30, 28);
-  say(G, `${u.name} has fulfilled a lifelong dream.`, 0, u.i);
+  think(G, u, 'dream', 'made a lifelong dream come true', 30, 28);
+  say(G, `${u.name} made a lifelong dream come true.`, 0, u.i);
 }
 export function think(G, u, k, txt, v, days = 2) {
   if (u.k !== 'mole') return;

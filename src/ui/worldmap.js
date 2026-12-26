@@ -8,12 +8,12 @@ import { hash2 } from '../rng.js';
 
 const C = 12;
 const WET = new Set(['sea', 'lake']);
-export const LAYERS = [['biome', 'Land'], ['civ', 'Peoples'], ['el', 'Height'], ['rain', 'Rain'], ['temp', 'Warmth'], ['wild', 'Wildness'], ['blight', 'Blight'], ['rock', 'Rock'], ['soil', 'Soil'], ['faith', 'Trade']];
+export const LAYERS = [['biome', 'Land'], ['civ', 'Towns'], ['el', 'Height'], ['rain', 'Rain'], ['temp', 'Warmth'], ['wild', 'Wildness'], ['blight', 'Curse'], ['rock', 'Rock'], ['soil', 'Soil'], ['faith', 'Trade']];
 // What the colours of a layer mean, for the key below the map.
 export const keyOf = (w, layer) => ({
-  el: [['#1c3350', 'Sea'], ['hsl(68 40% 32%)', 'Low'], ['hsl(52 40% 48%)', 'Hills'], ['hsl(32 40% 68%)', 'Peaks']], rain: [['hsl(58 60% 45%)', 'Dry'], ['hsl(130 60% 45%)', 'Fair'], ['hsl(200 60% 45%)', 'Wet']],
-  temp: [['hsl(200 60% 50%)', 'Cold'], ['hsl(120 60% 50%)', 'Mild'], ['hsl(20 60% 50%)', 'Hot']], wild: [['hsl(90 55% 36%)', 'Tame'], ['hsl(40 55% 45%)', 'Wild'], ['hsl(0 55% 52%)', 'Savage']],
-  blight: [['#5cc09c', 'Glad'], ['#5a6a5c', 'Plain'], ['#5c4860', 'Uneasy'], ['#7a2c6c', 'Blighted']], rock: w.rock ? ROCK.map(k => [ROCKS[k].c, ROCKS[k].n]) : [], soil: [['hsl(25 45% 24%)', 'Thin'], ['hsl(70 45% 34%)', 'Fair'], ['hsl(115 45% 46%)', 'Rich']],
+  el: [['#1c3350', 'Sea'], ['hsl(68 40% 32%)', 'Low'], ['hsl(52 40% 48%)', 'Hills'], ['hsl(32 40% 68%)', 'Peaks']], rain: [['hsl(58 60% 45%)', 'Dry'], ['hsl(130 60% 45%)', 'Medium'], ['hsl(200 60% 45%)', 'Wet']],
+  temp: [['hsl(200 60% 50%)', 'Cold'], ['hsl(120 60% 50%)', 'Mild'], ['hsl(20 60% 50%)', 'Hot']], wild: [['hsl(90 55% 36%)', 'Calm'], ['hsl(40 55% 45%)', 'Wild'], ['hsl(0 55% 52%)', 'Very wild']],
+  blight: [['#5cc09c', 'Healthy'], ['#5a6a5c', 'Normal'], ['#5c4860', 'Uneasy'], ['#7a2c6c', 'Cursed']], rock: w.rock ? ROCK.map(k => [ROCKS[k].c, ROCKS[k].n]) : [], soil: [['hsl(25 45% 24%)', 'Thin'], ['hsl(70 45% 34%)', 'Medium'], ['hsl(115 45% 46%)', 'Rich']],
   civ: Object.values(PEOPLES).filter(P => w.civs.some(c => c.alive && PEOPLES[c.p] === P)).map(P => [P.c, P.n]),
 }[layer] || []);
 
@@ -143,9 +143,9 @@ export class WorldMap {
     this.clamp(); this.draw();
   }
   clamp() {
-    const s = this.scale, vw = this.cv.clientWidth / s, vh = this.cv.clientHeight / s, mw = WW * C, mh = WH * C;
-    this.x = vw >= mw ? (mw - vw) / 2 : Math.max(0, Math.min(mw - vw, this.x));
-    this.y = vh >= mh ? (mh - vh) / 2 : Math.max(0, Math.min(mh - vh, this.y));
+    const s = this.scale, vw = this.cv.clientWidth / s, vh = this.cv.clientHeight / s, mw = WW * C, mh = WH * C, edge = this.zoom > 1.2 ? 84 / s : 0; // room beyond the edge, so that nothing covers the outer squares
+    this.x = vw >= mw ? (mw - vw) / 2 : Math.max(-edge, Math.min(mw - vw + edge, this.x));
+    this.y = vh >= mh ? (mh - vh) / 2 : Math.max(-edge, Math.min(mh - vh + edge, this.y));
     this.half = [vw / 2, vh / 2];
   }
   zoomAt(px0, py0, f) {

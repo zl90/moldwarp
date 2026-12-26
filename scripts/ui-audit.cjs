@@ -3,7 +3,7 @@
 // Needs `npm run pages` in another terminal and Chrome on the machine.
 //   node scripts/ui-audit.cjs [address] [folder for screenshots] [name of one size, or all] [war, for only the shared war]
 const { chromium } = require('playwright');
-const { mkdirSync } = require('node:fs');
+const { mkdirSync, appendFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { pathToFileURL } = require('node:url');
@@ -55,6 +55,7 @@ function look() {
     if (r.width < 30 || r.height < 30) say('small control', e, `${r.width | 0}x${r.height | 0}`);
     if (x < 0 || y < 0 || x >= W || y >= H) { say('out of reach', e, `${x | 0},${y | 0}`); continue; }
     const hit = document.elementFromPoint(x, y);
+    if (hit && hit.closest('.foot') && !e.closest('.foot')) continue; // the last button of a long page stays in view, and the list slides under it
     if (!hit || (!e.contains(hit) && !hit.contains(e))) say('covered', e, hit ? `by ${hit.tagName}#${hit.id}.${hit.className} "${(hit.textContent || '').slice(0, 30)}"` : '');
     if (s) s.scrollLeft = was;
   }
@@ -65,7 +66,7 @@ function look() {
   }
   for (let i = 0; i < boxes.length && i < 400; i++) for (let k = i + 1; k < boxes.length && k < i + 60; k++) {
     const [a, p] = boxes[i], [b, q] = boxes[k], w = Math.min(p.right, q.right) - Math.max(p.left, q.left), h = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
-    if (w > 2 && h > 2 && !a.contains(b) && !b.contains(a) && !a.closest('.deal') && !b.closest('.deal')) say('overlap', a, `with ${b.dataset.a} "${(b.textContent || '').slice(0, 20)}"`);
+    if (w > 2 && h > 2 && !a.contains(b) && !b.contains(a) && !a.closest('.foot') && !b.closest('.foot') && !a.closest('.deal') && !b.closest('.deal')) say('overlap', a, `with ${b.dataset.a} "${(b.textContent || '').slice(0, 20)}"`);
   }
   // broken words, and words that are hard to read
   const words = top.innerText || '';
@@ -87,7 +88,7 @@ async function wayIn({ p, tap, check }, L) {
   await p.route('**/dir', r => r.abort()); await tap('[data-a=online]'); await p.waitForSelector('#daddr'); await check('no directory'); await p.unroute('**/dir');
   await p.goto(url); await p.waitForSelector('[data-a=online]'); await tap('[data-a=online]'); await p.waitForSelector('#sname'); await check('sign in');
   await p.fill('#sname', `Audit ${++people}`); await p.fill('#spass', 'a long password'); await tap('[data-a=r_make]'); await p.waitForSelector('[data-a=r_join]'); await p.waitForTimeout(300); await check('servers');
-  await p.route('**/dir/servers', r => r.fulfill({ json: { name: 'Somebody Longname', version: L.version, official: [row('a', { mine: 'Great Underbramblewickhollow' }), row('b', { full: 1 }), row('c', { up: 0 }), row('d', { version: '9.9.9' }), { name: 'A server that sleeps', up: 0, address: ':1' }], near: [row('e', { other: 1 }), row('f', { pvp: false, online: 0, burrows: 1, address: 'http://localhost:1' }), ...[...'ghijklm'].map(k => row(k))] } }));
+  await p.route('**/dir/servers', r => r.fulfill({ json: { name: 'Somebody Longname', version: L.version, official: [row('a', { mine: 'Great Underbramblewickhollow' }), row('b', { full: 1 }), row('c', { up: 0 }), row('d', { version: '9.9.9' }), { name: 'Offline server', up: 0, address: ':1' }], near: [row('e', { other: 1 }), row('f', { pvp: false, online: 0, burrows: 1, address: 'http://localhost:1' }), ...[...'ghijklm'].map(k => row(k))] } }));
   await tap('[data-a=title]'); await tap('[data-a=online]'); await p.waitForFunction(() => document.querySelectorAll('[data-a=r_join]').length > 9); await p.waitForTimeout(400); await check('servers in trouble'); await p.unroute('**/dir/servers');
   await tap('[data-a=title]'); await tap('[data-a=online]'); await p.waitForFunction(() => document.querySelectorAll('[data-a=r_join]').length === 1); await tap('[data-a=r_join]'); await p.waitForSelector('.warscr'); await check('a real server');
   await p.goto(url); await p.waitForSelector('[data-a=r_last]'); await check('title, with a way back');
@@ -109,12 +110,15 @@ async function warScreens({ p, tap, check }) {
     arm(L.wire.core, L.side, 20); L.wire.send({ k: 'sync' });
   });
   await until(() => moldwarp.G.squads.length === 4);
-  await tap('#nav [data-a=wmap]'); await tap('[data-a=r_all]').catch(() => {}); await check('war overview');
+  await tap('#ways [data-a=wmap]'); await tap('[data-a=r_all]').catch(() => {}); await check('war overview');
   for (const k of ['biome', 'civ', 'el', 'rock']) { await tap(`[data-a=r_layer][data-k=${k}]`); await check(`war layer ${k}`); }
   await tap('[data-a=r_layer][data-k=war]');
   await tap('[data-a=r_help]'); await check('war guide'); await tap('#sheet [data-a=close]');
-  await tap('[data-a=r_raise]'); await until(() => document.querySelector('[data-a=r_tick]')); await run(() => [...document.querySelectorAll('[data-a=r_tick]')].slice(0, 2).map(e => e.dataset.k).forEach(k => document.querySelector(`[data-a=r_tick][data-k="${k}"]`).click())); await check('war raise');
-  await tap('[data-a=r_go]'); await until(() => moldwarp.link.all('h').some(h => h.side === moldwarp.link.side)); await check('war own square');
+  await tap('[data-a=r_raise]'); await check('war pick a place'); await run(async () => { const { siteInfo } = await import('./src/world/site.js'), L = moldwarp.link, at = L.mine.seat, ww = L.world.ww; window.beside = [at + 1, at - 1, at + ww, at - ww].find(to => siteInfo(L.world, to % ww, Math.floor(to / ww)).ok); moldwarp.warMap(window.beside); });
+  await tap('#below [data-a=r_to]'); await until(() => document.querySelector('[data-a=r_tick]')); await run(() => [...document.querySelectorAll('[data-a=r_tick]')].slice(0, 2).map(e => e.dataset.k).forEach(k => document.querySelector(`[data-a=r_tick][data-k="${k}"]`).click())); await check('war raise');
+  await tap('[data-a=r_go]'); await until(() => moldwarp.link.all('h').some(h => h.side === moldwarp.link.side)); await check('war on the way');
+  await run(() => window.pace(8)); await until(() => moldwarp.link.all('h').some(h => h.side === moldwarp.link.side && h.k === 'camp' && h.at === window.beside)); await run(() => window.pace(1)); await run(() => { moldwarp.goTo({ at: window.beside }); }); await until(() => moldwarp.G && moldwarp.G.field && !document.querySelector('.warscr')); await p.waitForTimeout(400); await check('war camp');
+  await run(async () => { const { battleTap } = await import('./src/ui/battle.js'); battleTap(0, []); }); await check('war travel'); await tap('#sheet [data-a=close]'); await run(() => moldwarp.warMap(window.beside)); await check('war own square');
   await tap('[data-a=r_name]'); await check('war rename'); await tap('#sheet [data-a=close]');
   await run(() => { // neighbors and a siege that only this page believes in
     const L = moldwarp.link, m = L.mine, w = L.world, at = m.seat - 4, s = { ...m, id: 99, n: 'Underbramblewickhollow', who: 'Somebody Longname', col: '#60c8f0', team: 'p99', seat: at, land: [at, at + 1, at - 1], truce: [m.id], young: 1, lord: undefined };
@@ -138,8 +142,7 @@ async function warScreens({ p, tap, check }) {
   await guild('mine'); await tap('#sheet [data-a=g_free]'); await check('guild invite'); await guild('mine'); await tap('#sheet [data-a=g_leave]'); await check('guild leave'); await tap('#sheet [data-a=close]');
   await run(() => { const L = moldwarp.link; for (const k of [...L.map.keys()]) if (/^s10\d$|^u[78]$/.test(k)) L.map.delete(k); L.map.set(`s${L.self}`, { ...L.map.get(`s${L.self}`), guild: 0, help: [] }); L.club = null; });
   await run(async () => { const O = await import('./src/ui/dom.js'), B = moldwarp.link; O.fire({ dataset: { k: B.all('s').find(s => s.kind === 'lord').seat } }, 'r_sq'); }); await check('war lord');
-  const goal = '#below [data-a=r_send][data-g=storm]';
-  await tap(goal); await p.waitForTimeout(400); await check('war marching');
+  await tap('#below [data-a=r_to]'); await until(() => document.querySelector('[data-a=r_tick]:not([disabled])')); await check('war attack a town'); await run(() => document.querySelector('[data-a=r_tick][data-k^=h]').click()); await tap('#sheet [data-a=r_go]'); await p.waitForTimeout(400); await check('war marching');
   await run(() => { moldwarp.link.map.delete('g97'); window.pace(8); }); await until(() => moldwarp.link.all('f').length, 240000);
   await run(() => { moldwarp.link.map.delete('h98'); moldwarp.link.map.delete('s99'); window.pace(1); }); await check('war battle on the map');
   await run(() => moldwarp.goTo({ at: moldwarp.link.all('f')[0].at })); await until(() => moldwarp.G && !document.querySelector('.warscr')); await p.waitForTimeout(400); await check('war battle');
@@ -165,7 +168,7 @@ async function warScreens({ p, tap, check }) {
     if (ONLY && ONLY !== name) continue;
     const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: w < 1000, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const p = await ctx.newPage();
-    let where = 'title', shots = 0;
+    let where = 'title', shots = 0, kept = 0;
     const note = async list => {
       const fresh = [];
       for (const [k, e, d] of list) {
@@ -177,7 +180,9 @@ async function warScreens({ p, tap, check }) {
     };
     p.on('pageerror', e => note([['error', '', e.stack.split('\n').slice(0, 4).join(' ')]]));
     p.on('console', m => { if (m.type() === 'error' && !/status of 40[134]|ERR_FAILED|ERR_UNSAFE_PORT|ERR_CONNECTION_REFUSED/.test(m.text())) note([['console', '', m.text()]]); });
-    const check = async at => { where = at; await p.waitForTimeout(30); await note(await p.evaluate(look)); };
+    const check = async at => { where = at; await p.waitForTimeout(30); await note(await p.evaluate(look)); if (process.env.ALL) await keep(at); };
+    // ALL=1 keeps a picture and the words of every screen, for somebody who reviews them.
+    const keep = async at => { const f = `${String(++kept).padStart(3, '0')}-${at.replace(/[^\w]+/g, '-').slice(0, 50)}`; await p.screenshot({ path: join(OUT, `all-${name}-${f}.png`) }); appendFileSync(join(OUT, `words-${name}.txt`), `\n===== ${f}\n${await p.evaluate(() => (document.querySelector('#sheet:not([hidden])') || (document.querySelector('#screen').children.length ? document.querySelector('#screen') : document.querySelector('#hud'))).innerText)}\n`); };
     const tap = s => p.evaluate(q => { const e = document.querySelector(q); if (!e) throw new Error(`no ${q}`); e.click(); }, s);
     if (bark) await p.addInitScript(b => localStorage.setItem('mw-view', JSON.stringify({ bark: b })), bark);
     await p.goto(URL_);

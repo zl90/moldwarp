@@ -28,8 +28,8 @@ export function tell(G) {
   newRiddle(G);
   if (G.riddle) { G.riddle.hints = [2, 1, 0]; G.riddle.tries = 2; }
   const w = G.world, rid = w.relics.length;
-  w.relics.push({ id: rid, n: 'Larksong', type: 'sword', maker: null, made: 12, at: G.home, state: 'held at', desc: 'A sword of old steel that has never rusted.' });
-  const it = C.addItem(G, 'sword', 'steel', G.start, { q: 5, name: 'Larksong', desc: 'A sword of old steel that has never rusted.', hero: 1, boon: 1.45, val: 3200, rid });
+  w.relics.push({ id: rid, n: 'Larksong', type: 'sword', maker: null, made: 12, at: G.home, state: 'held at', desc: 'A sword of old steel that never rusts.' });
+  const it = C.addItem(G, 'sword', 'steel', G.start, { q: 5, name: 'Larksong', desc: 'A sword of old steel that never rusts.', hero: 1, boon: 1.45, val: 3200, rid });
   G.blades = 1;
   giveBlade(G, it, l[0]);
   newLord(G);
@@ -40,11 +40,11 @@ export function tell(G) {
   pactsOf(G)[1].rest = G.tick + TPD * 3; pactsOf(G)[1].helped = 1;
   if (frame) SCENES.slice(0, 11).forEach((sc, k) => { const p = C.addItem(G, 'panel', 'linen', G.start, { q: k % 5, panel: { sc, y: 61, txt: `A trial picture for “${sc}”, with words that run over more than one line on a phone.`, cast, by: l[1].name, q: k % 5, seed: k } }); hang(G, frame, p); });
   C.addItem(G, 'panel', 'linen', G.start, { q: 1, panel: { sc: 'leaf', y: 62, txt: 'A border of oak leaves, acorns and one hidden snail.', cast: [], by: l[1].name, q: 1, seed: 30 } });
-  G.feasts.unshift({ n: 'Harvest Table', y: 61, t: G.tick, score: 72, menu: ['turnip and barrowcorn dumplings', 'smoky brook trout chowder', 'gloomcap stout, straight from the barrel'], guests: 3, champ: l[0].name, bowls: 9, cook: l[1].name, toast: `${l[0].name} raised a cup to full stores and dry boots`, song: `${l[1].name} led the singing of an old round in four parts`, tale: '' });
+  G.feasts.unshift({ n: 'Harvest Table', y: 61, t: G.tick, score: 72, menu: ['turnip and barrowcorn dumplings', 'smoky brook trout chowder', 'gloomcap stout, straight from the barrel'], guests: 3, champ: l[0].name, bowls: 9, cook: l[1].name, toast: `${l[0].name} made a toast to full stores and dry boots`, song: `${l[1].name} led the singing of an old song`, tale: '' });
   const near = k => G.start + k + 2 * W, spot = k => [0, 1, 2, 3, -1, -2, -3].map(d => near(k + d)).find(i => G.walk[i] === 1) || G.start;
   ['otter', 'squirrel', 'hare', 'badger'].forEach((peo, k) => {
     const u = addFolk(G, spot(k * 2 - 3), { peo });
-    Object.assign(u, { k: 'ally', co: peo, lvl: 5, until: G.tick + TPD * 9, squad: 0, desc: 'Sworn friends of the burrow.' });
+    Object.assign(u, { k: 'ally', co: peo, lvl: 5, until: G.tick + TPD * 9, squad: 0, desc: 'Allies of the burrow.' });
   });
   const u = addUnit(G, 'warlord', spot(6) - 2 * W * (G.walk[spot(6) - 2 * W] === 1 ? 1 : 0), { name: G.lord.n, until: G.tick + TPD, lord: 1, boss: 1, sp: G.lord.sp, lvl: 8, desc: 'Leader of a horde.' });
   arm(G, u, 'sword', 'iron', 2);

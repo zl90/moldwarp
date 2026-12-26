@@ -283,8 +283,8 @@ test('nobody starves behind an alarm while there is food outside', () => {
   G.alarm = true;
   run(G, TPD * 9);
   assert.equal(G.dead.length, 0, G.dead.map(d => d.how).join());
-  assert.ok(G.log.some(l => /slips out in spite of the alarm/.test(l.txt)));
-  assert.ok(G.log.some(l => /alarm still rings/.test(l.txt)));
+  assert.ok(G.log.some(l => /went outside during the alarm/.test(l.txt)));
+  assert.ok(G.log.some(l => /alarm is still on/.test(l.txt)));
 });
 
 test('a parent with a name of one word has children with a whole name', () => {

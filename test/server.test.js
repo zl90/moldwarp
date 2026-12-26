@@ -55,7 +55,13 @@ test('one account is good for every server, and a burrow is there again after a 
     await L.dir.close(); L.dir = null;
     const before = a.link.G;
     a.w.ws.close();
-    await until(() => a.w.ws && a.w.ws.readyState === 1 && a.link.me && a.link.map.size, 9000, 'the return');
+    // The line is open again, but the server does not know yet who is there. A tap in this moment gets its answer at once.
+    const sign = a.w.sign.bind(a.w), early = [];
+    a.w.sign = who => { const p = sign(who), ws = a.w.ws, open = ws.onopen; ws.onopen = e => { open(e); early.push([Date.now(), a.link.ask('enter', { r: 'home' }).then(r => [Date.now(), r])]); }; return p; };
+    await until(() => early.length, 9000, 'the open line');
+    const [at, answer] = early[0], [then, r] = await answer;
+    assert.ok(then - at < 1000); assert.match(r.why, /offline/);
+    await until(() => a.w.ws && a.w.ws.readyState === 1 && a.w.ready, 9000, 'the return');
     assert.ok((await a.link.ask('enter', { r: 'home' })).ok);
     await until(() => a.link.G && a.link.G !== before, 9000, 'the map again');
     const t = core.rooms.get(`b${f.side}`).G.tick;
@@ -126,7 +132,7 @@ test('a server has a fixed number of places: burrows keep theirs, visitors give 
     // a visitor whose line breaks does not lose the place to somebody who waits at the door
     b.w.ws.close(); await wait(100);
     assert.match((await visit(people[4], 'free')).why, /All 3 places/);
-    await until(() => b.w.ws && b.w.ws.readyState === 1 && b.link.me, 9000, 'the return of Bryn');
+    await until(() => b.w.ws && b.w.ws.readyState === 1 && b.w.ready, 9000, 'the return of Bryn');
     b.end(); d.end(); back.end();
     // a burrow that was left for too long holds no place, and gives way to a new one
     await until(() => s.about().online === 0);

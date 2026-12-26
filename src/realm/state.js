@@ -14,6 +14,7 @@ export function freshColor(R) { // the color that the fewest players have
   return COLORS.reduce((a, c) => (n.get(c) < n.get(a) ? c : a));
 }
 const LORD_COLORS = ['#c02838', '#8a2a8c', '#b04a14', '#5a2ab0', '#8c1c50', '#a03030'];
+export const VISITORS = 60; // fighters of others that one burrow has room for
 export const RULES = {
   pvp: false, size: 'small', years: 100, cap: 100,
   window: 8 * 3600, // beats that a sleeping burrow has before an assault
@@ -77,7 +78,7 @@ export function garrison(R, w, s) {
   const o = R.sites[s.id], own = o.side ? R.sides[o.side] : null, lord = own && own.kind === 'lord' ? own : null, y = Math.min(5, R.age.n - 1 + Math.floor((R.t - R.age.t0) / (DAY * 56)));
   const n = guardOf(o.pop, lord), men = hordeMen(R.rng, () => nid(R), n, w.civs[s.civ].p, y, { sworn: lord && !lord.dead ? lord.n : '' });
   if (lord && !lord.dead && !R.hosts.some(h => h.side === lord.id && menOfHost(h).some(m => m.lord))) men.unshift(chief(R, lord, y));
-  return addHost(R, lord ? lord.id : WILD_SIDE, s.at, `The guard of ${s.n}`, [{ n: 'Guard', men }], { k: 'guard', site: s.id });
+  return addHost(R, lord ? lord.id : WILD_SIDE, s.at, `The guards of ${s.n}`, [{ n: 'Guard', men }], { k: 'guard', site: s.id });
 }
 export function chief(R, side, y) {
   const r = lordRecord(R.rng, () => nid(R), side.lord, y, side.power);

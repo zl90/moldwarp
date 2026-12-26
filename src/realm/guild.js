@@ -24,7 +24,7 @@ export function upgrade(R) {
   R.guilds = {}; R.pacts = []; R.rules.guild = R.rules.guild || SIZE;
   const pacts = new Map();
   for (const s of Object.values(R.sides)) if (s.kind === 'player') { s.guild = 0; if (s.seat !== null && R.rules.pvp) pacts.set(s.team, [...(pacts.get(s.team) || []), s]); }
-  for (const l of pacts.values()) if (l.length > 1) { const g = create(R, l[0], `The pact of ${l[0].n}`.slice(0, 28).trim()); for (const s of l) Object.assign(s, { guild: g.id, rank: 0, joined: R.t }); }
+  for (const l of pacts.values()) if (l.length > 1) { const g = create(R, l[0], `Guild of ${l[0].n}`.slice(0, 28).trim()); for (const s of l) Object.assign(s, { guild: g.id, rank: 0, joined: R.t }); }
   for (const s of Object.values(R.sides)) if (s.kind === 'player') s.team = teamFor(R, s);
 }
 function create(R, s, n) {
@@ -36,23 +36,23 @@ function create(R, s, n) {
 export function person(C, c) {
   const R = C.R;
   if (R.sides[c.self]) return R.sides[c.self];
-  const id = nid(R), n = cleanName(c.who) || 'A traveler';
+  const id = nid(R), n = cleanName(c.who) || 'A traveller';
   const s = R.sides[id] = { id, kind: 'player', n, who: n, col: freshColor(R), seat: null, folk: 0, guard: 0, wealth: 0, day: 0, seen: R.t, inbox: [], truce: {}, guild: 0 };
   s.team = teamFor(R, s);
   C.known(c, id);
   return s;
 }
-function join(C, s, g, word = 'joined') {
+function join(C, s, g, word = 'joined the guild') {
   const R = C.R;
-  if (membersOf(R, g.id).length >= R.rules.guild) return { why: `${g.n} is full. A guild holds ${R.rules.guild} players at most.` };
+  if (membersOf(R, g.id).length >= R.rules.guild) return { why: `${g.n} is full. A guild can have ${R.rules.guild} players at most.` };
   s.guild = g.id; s.rank = 0; s.joined = R.t; s.team = teamFor(R, s);
   for (const o of Object.values(R.guilds)) { o.asks = drop(o.asks, s.id); o.calls = drop(o.calls, s.id); }
   C.teams(); part(C, s.id);
   tell(R, `${s.n} ${word} ${g.n}.`, 1);
-  C.fellows(g.id, `${s.who} joined our guild.`, s.id);
+  C.fellows(g.id, `${s.who} joined your guild.`, s.id);
   return { ok: 1 };
 }
-export function leave(C, s, how = 'left') {
+export function leave(C, s, how = 'left the guild') {
   const R = C.R, g = R.guilds[s.guild];
   if (!g) return;
   const rest = membersOf(R, g.id).filter(q => q !== s);
@@ -60,39 +60,39 @@ export function leave(C, s, how = 'left') {
   for (const q of rest) { q.help = drop(q.help, s.id); q.wants = drop(q.wants, s.id); }
   tell(R, `${s.n} ${how} ${g.n}.`, 1);
   if (!rest.length) delete R.guilds[g.id];
-  else if (g.lead === s.id) { const q = rest.find(p => p.rank) || rest[0]; g.lead = q.id; q.rank = 0; C.fellows(g.id, `${q.who} leads our guild now.`); }
+  else if (g.lead === s.id) { const q = rest.find(p => p.rank) || rest[0]; g.lead = q.id; q.rank = 0; C.fellows(g.id, `${q.who} is the leader of your guild now.`); }
   C.teams(); part(C, s.id);
 }
 const chief = (g, s) => g.lead === s.id, officer = (g, s) => chief(g, s) || !!s.rank;
-const NO = { why: 'Your rank in the guild does not allow that.' }, GONE = { why: 'That is no longer possible.' };
+const NO = { why: 'You are not allowed to do that. Ask the leader of your guild.' }, GONE = { why: 'That is no longer possible, because something changed.' };
 const mateOf = (R, s, to) => { const q = Number.isInteger(to) ? R.sides[to] : null; return q && q !== s && s.guild && q.guild === s.guild ? q : null; };
 
 // ---- what a player may do ----
 const ACTS = {
   make(C, s, g, { name }) {
     const n = cleanName(name);
-    if (g) return { why: 'Leave your guild first.' };
-    if (n.length < 3) return { why: 'The name of a guild has 3 letters or more.' };
-    if (Object.values(C.R.guilds).some(q => q.n.toLowerCase() === n.toLowerCase())) return { why: 'Another guild has that name.' };
-    const o = create(C.R, s, n), r = join(C, s, o, 'founded');
+    if (g) return { why: 'You are already in a guild. Leave it first.' };
+    if (n.length < 3) return { why: 'A guild name needs at least 3 letters.' };
+    if (Object.values(C.R.guilds).some(q => q.n.toLowerCase() === n.toLowerCase())) return { why: 'Another guild has that name. Choose another one.' };
+    const o = create(C.R, s, n), r = join(C, s, o, 'created the guild');
     return { ...r, guild: o.id };
   },
   join(C, s, g, { g: id }) { // walk in through an open door, follow an invitation, or knock
     const o = Number.isInteger(id) ? C.R.guilds[id] : null;
     if (!o) return GONE;
-    if (g) return { why: 'Leave your guild first.' };
+    if (g) return { why: 'You are already in a guild. Leave it first.' };
     if (o.open || o.calls.includes(s.id)) return join(C, s, o);
     if (o.asks.includes(s.id)) return { ok: 1, asked: 1 };
-    if (o.asks.length >= OPEN_ASKS) return { why: 'Too many players wait at the door of this guild.' };
+    if (o.asks.length >= OPEN_ASKS) return { why: 'Too many players are already waiting to join this guild. Try again later.' };
     o.asks.push(s.id);
-    for (const q of membersOf(C.R, o.id)) if (officer(o, q)) C.tellPerson(q.id, { k: 'note', txt: `${s.who} asks to join our guild. Tap here to answer.`, lvl: 1, page: 'guild' });
+    for (const q of membersOf(C.R, o.id)) if (officer(o, q)) C.tellPerson(q.id, { k: 'note', txt: `${s.who} asks to join your guild. Tap here to answer.`, lvl: 1, page: 'guild' });
     return { ok: 1, asked: 1 };
   },
   code(C, s, g, { code }) {
     const t = typeof code === 'string' ? code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '', o = t.length === 8 ? Object.values(C.R.guilds).find(q => q.code === t) : null;
-    if (!o) return { why: 'No guild has this code.' };
+    if (!o) return { why: 'No guild on this server has this code. Check the code and the server.' };
     if (g === o) return { ok: 1 };
-    return g ? { why: 'Leave your guild first.' } : join(C, s, o);
+    return g ? { why: 'You are already in a guild. Leave it first.' } : join(C, s, o);
   },
   refuse(C, s, g, { g: id }) { const o = Number.isInteger(id) ? C.R.guilds[id] : null; if (o) { o.calls = drop(o.calls, s.id); o.asks = drop(o.asks, s.id); } return { ok: 1 }; },
   leave(C, s, g) { if (!g) return GONE; leave(C, s); return { ok: 1 }; },
@@ -100,9 +100,9 @@ const ACTS = {
     const q = Number.isInteger(to) ? C.R.sides[to] : null;
     if (!g || !officer(g, s)) return NO;
     if (!q || q.kind !== 'player') return GONE;
-    if (q.guild) return { why: 'That player is in a guild already.' };
+    if (q.guild) return { why: 'That player is already in a guild.' };
     if (g.asks.includes(q.id)) return join(C, q, g);
-    if (g.calls.length >= OPEN_ASKS * 2) return { why: 'Too many invitations wait for an answer.' };
+    if (g.calls.length >= OPEN_ASKS * 2) return { why: 'Too many of your invitations have no answer yet. Try again later.' };
     if (!g.calls.includes(q.id)) { g.calls.push(q.id); C.tellPerson(q.id, { k: 'note', txt: `${s.who} invites you to join ${g.n}. Tap here to answer.`, lvl: 1, page: 'guild' }); }
     return { ok: 1 };
   },
@@ -112,20 +112,20 @@ const ACTS = {
     const q = mateOf(C.R, s, to);
     if (!q) return GONE;
     if (chief(g, q) || !officer(g, s) || (q.rank && !chief(g, s))) return NO;
-    leave(C, q, 'was sent away from');
-    C.tellPerson(q.id, { k: 'note', txt: `You are no longer in ${g.n}.`, lvl: 2 });
+    leave(C, q, 'was removed from the guild');
+    C.tellPerson(q.id, { k: 'note', txt: `You were removed from the guild ${g.n}.`, lvl: 2 });
     return { ok: 1 };
   },
   rank(C, s, g, { to, v }) { // 0 member, 1 captain, 2 leader
     const q = mateOf(C.R, s, to);
     if (!q) return GONE;
     if (!chief(g, s) || ![0, 1, 2].includes(v)) return NO;
-    if (v === 2) { g.lead = q.id; q.rank = 0; s.rank = 1; C.fellows(g.id, `${q.who} leads our guild now.`); } else { q.rank = v; C.tellPerson(q.id, { k: 'note', txt: v ? `You are a captain of ${g.n} now. You may invite players.` : `You are no longer a captain of ${g.n}.`, lvl: 1, page: 'guild' }); }
+    if (v === 2) { g.lead = q.id; q.rank = 0; s.rank = 1; C.fellows(g.id, `${q.who} is the leader of your guild now.`); } else { q.rank = v; C.tellPerson(q.id, { k: 'note', txt: v ? `You are a captain of ${g.n} now. You can invite players.` : `You are no longer a captain of ${g.n}.`, lvl: 1, page: 'guild' }); }
     return { ok: 1 };
   },
   set(C, s, g, { open, fresh, name }) {
     if (!g || !chief(g, s)) return NO;
-    if (name !== undefined) { const n = cleanName(name); if (n.length < 3 || Object.values(C.R.guilds).some(q => q !== g && q.n.toLowerCase() === n.toLowerCase())) return { why: 'Choose another name.' }; g.n = n; }
+    if (name !== undefined) { const n = cleanName(name); if (n.length < 3 || Object.values(C.R.guilds).some(q => q !== g && q.n.toLowerCase() === n.toLowerCase())) return { why: 'That name is too short or already taken. Choose another one.' }; g.n = n; }
     if (open !== undefined) g.open = open ? 1 : 0;
     if (fresh) g.code = newCode();
     return { ok: 1 };
@@ -137,7 +137,7 @@ const HELP = {
     const q = mateOf(C.R, s, to);
     if (!q || q.seat === null) return GONE;
     if (mayBuild(C.R, s.id, q.id)) return { ok: 1, may: 1 };
-    if (!(q.wants || []).includes(s.id)) { q.wants = [...(q.wants || []), s.id]; C.tellPerson(q.id, { k: 'note', txt: `${s.who} asks to build with you in ${q.n}. Tap here to answer.`, lvl: 1, page: 'share' }); }
+    if (!(q.wants || []).includes(s.id)) { q.wants = [...(q.wants || []), s.id]; C.tellPerson(q.id, { k: 'note', txt: `${s.who} asks to build in your burrow, ${q.n}. Tap here to answer.`, lvl: 1, page: 'share' }); }
     return { ok: 1 };
   },
   let(C, s, { to }) {
@@ -169,7 +169,7 @@ export const TALK = {
     return r;
   },
   play(c, { side }) { // run another burrow, or your own again
-    if (!Number.isInteger(side) || !mayBuild(this.R, c.self, side)) return { why: 'You may not build in this burrow.' };
+    if (!Number.isInteger(side) || !mayBuild(this.R, c.self, side)) return { why: 'You are not allowed to build in this burrow. Ask its owner first.' };
     if (c.side !== side) this.role(c, side);
     if (side) this.wake(side);
     return { ok: 1 };
@@ -177,7 +177,7 @@ export const TALK = {
 };
 export function say(C, c, txt) {
   const g = guildOf(C.R, c.self), s = C.R.sides[c.self];
-  if (!g) return { why: 'You are in no guild.' };
+  if (!g) return { why: 'You are not in a guild. Join one first.' };
   g.chat.push({ id: nid(C.R), t: C.R.t, who: s.who, by: s.id, col: s.col, txt });
   g.chat = g.chat.slice(-KEEP);
   C.clubStir = true;

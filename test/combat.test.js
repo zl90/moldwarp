@@ -55,7 +55,7 @@ test('fights show the whole range of moves and never write nonsense', () => {
     if (a.gone) G.units = G.units.filter(u => u !== a);
     if (C.folk(G).length < 2) break;
   }
-  for (const w of ['breaks free', 'seizes', 'throws', 'lock', 'teeth', 'gasping', 'weight behind', 'darts in']) if (all.some(t => t.includes(w))) seen.add(w);
+  for (const w of ['breaks free', 'grabs', 'throws', 'holds it tight', 'teeth', 'gasping', 'full strength', 'darts in']) if (all.some(t => t.includes(w))) seen.add(w);
   assert.ok(seen.size >= 6, `only saw ${[...seen].join(', ')}`);
 });
 test('a doctor draws a lodged point before stitching', () => {

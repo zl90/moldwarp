@@ -220,16 +220,16 @@ function abbey({ f = 5, pave }) {
 // a, b: sizes the player can change, as [name, least, most, step, first]. f: storeys, as [least, most, first].
 export const PLANS = {
   house: { n: 'Cottage', word: 'cottage', d: 'Four walls, a roof, a door and two beds. A good first building.', a: ['Width', 7, 11, 2, 7], make: house },
-  tower: { n: 'Watchtower', word: 'tower', d: 'Arrow slits on every side, and a lookout behind battlements.', a: ['Width', 5, 9, 2, 5], f: [2, 6, 3], make: tower },
-  curtain: { n: 'Castle wall', word: 'wall', d: 'A thick wall with a walk along the top. Its outer side looks south until you turn it.', a: ['Length', 7, 45, 2, 15], f: [1, 4, 2], make: curtain },
-  gatehouse: { n: 'Gatehouse', word: 'gatehouse', d: 'Two towers with a way between them, a portcullis, and a lever upstairs.', f: [2, 4, 2], make: gatehouse },
-  keep: { n: 'Keep', word: 'keep', d: 'A strong house with a great hall below and room for anything above.', a: ['Width', 11, 19, 2, 13], f: [2, 6, 3], make: keep },
-  hall: { n: 'Great hall', word: 'great hall', d: 'High glass windows, pillars and one long table.', a: ['Length', 11, 25, 2, 15], b: ['Depth', 9, 13, 2, 9], make: hall },
-  church: { n: 'Abbey church', word: 'abbey church', d: 'A cross of stone with stained glass, an altar and a bell tower.', a: ['Length', 24, 36, 3, 27], f: [3, 7, 5], fn: 'Tower', make: church },
-  cloister: { n: 'Cloister', word: 'cloister', d: 'A quiet garden with a covered walk all round it.', a: ['Width', 11, 21, 2, 15], make: cloister },
-  dorter: { n: 'Dormitory', word: 'dormitory', d: 'A small room with a bed for everyone, on both sides of a passage.', a: ['Length', 10, 28, 3, 16], f: [1, 3, 2], make: dorter },
-  castle: { n: 'Castle', word: 'castle', d: 'A ring of walls with four towers, a gatehouse and a keep. A work of years.', a: ['Width', 29, 45, 2, 33], f: [2, 5, 3], fn: 'Keep', make: castle },
-  abbey: { n: 'Abbey', word: 'abbey', d: 'A church, a cloister, a great hall and a dormitory, side by side. A work of years.', f: [3, 7, 5], fn: 'Tower', make: abbey },
+  tower: { n: 'Watchtower', word: 'tower', d: 'A tall tower. Archers can shoot from it on every side.', a: ['Width', 5, 9, 2, 5], f: [2, 6, 3], make: tower },
+  curtain: { n: 'Castle wall', word: 'wall', d: 'A thick wall that your moles can walk on. The outer side faces south until you turn it.', a: ['Length', 7, 45, 2, 15], f: [1, 4, 2], make: curtain },
+  gatehouse: { n: 'Gatehouse', word: 'gatehouse', d: 'Two towers with an iron gate between them. A lever upstairs opens and shuts the gate.', f: [2, 4, 2], make: gatehouse },
+  keep: { n: 'Keep', word: 'keep', d: 'A strong stone house. It has a meeting hall below and empty floors above.', a: ['Width', 11, 19, 2, 13], f: [2, 6, 3], make: keep },
+  hall: { n: 'Great hall', word: 'great hall', d: 'A meeting hall with glass windows, pillars and one long table.', a: ['Length', 11, 25, 2, 15], b: ['Depth', 9, 13, 2, 9], make: hall },
+  church: { n: 'Abbey church', word: 'abbey church', d: 'A big stone temple with coloured glass, an altar and a bell tower.', a: ['Length', 24, 36, 3, 27], f: [3, 7, 5], fn: 'Tower', make: church },
+  cloister: { n: 'Cloister', word: 'cloister', d: 'A quiet garden with a covered path all round it.', a: ['Width', 11, 21, 2, 15], make: cloister },
+  dorter: { n: 'Dormitory', word: 'dormitory', d: 'Many small bedrooms, on both sides of a passage.', a: ['Length', 10, 28, 3, 16], f: [1, 3, 2], make: dorter },
+  castle: { n: 'Castle', word: 'castle', d: 'A ring of walls with four towers, a gatehouse and a keep. It takes years to build.', a: ['Width', 29, 45, 2, 33], f: [2, 5, 3], fn: 'Keep', make: castle },
+  abbey: { n: 'Abbey', word: 'abbey', d: 'A church, a cloister, a great hall and a dormitory, side by side. It takes years to build.', f: [3, 7, 5], fn: 'Tower', make: abbey },
 };
 export const firstSizes = k => { const p = PLANS[k]; return { a: p.a && p.a[4], b: p.b && p.b[4], f: p.f && p.f[2], turn: 0, pave: 1 }; };
 let last = ['', null];

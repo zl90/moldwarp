@@ -55,15 +55,16 @@ function beneath(G, b, r) {
 const HOW = {
   cut: { 2: 'opening the skin and fat', 3: 'tearing the muscle', 4: 'cutting to the bone and splitting it', soft: 'laying it wide open' },
   pierce: { 2: 'piercing the skin and fat', 3: 'running deep into the muscle', 4: 'driving through and splitting the bone', soft: 'running it clean through' },
-  blunt: { 2: 'splitting the skin', 3: 'mashing the muscle', 4: 'and the bone breaks', soft: 'crushing it' },
+  blunt: { 2: 'splitting the skin', 3: 'crushing the muscle', 4: 'and the bone breaks', soft: 'crushing it' },
   heat: { 2: 'blistering the skin', 3: 'burning it to the muscle', 4: 'charring it to the bone', soft: 'charring it' },
 };
 const GRAZE = { cut: 'scratching', pierce: 'pricking', blunt: 'bruising it under', heat: 'singeing' };
-const END = { eye: 'and it is put out', eyes: 'and they are put out', teeth: 'and they are knocked out', fangs: 'and they snap off' };
+const END = { eye: 'and the eye is blinded', eyes: 'and the eyes are blinded', teeth: 'and they are knocked out', fangs: 'and they snap off' };
 function phrase(b, P, lv, kind) {
+  if (lv === 1 && /(eyes?|teeth|fangs|claw)$/.test(P.n)) return 'leaving a small mark'; // no fur grows there
   if (lv === 1) return `${GRAZE[kind]} the ${COAT[UNITS[b.k].body]}`;
   if (lv === 5) { const e = END[P.n.split(' ').pop()]; return e || (kind === 'heat' ? 'and it burns away' : 'and it comes clean off'); }
-  if (lv === 3 && !P.bone && P.z < 2) return { cut: 'slitting it', pierce: 'piercing it', blunt: 'mashing it', heat: 'burning it badly' }[kind];
+  if (lv === 3 && !P.bone && P.z < 2) return { cut: 'slitting it', pierce: 'piercing it', blunt: 'bruising it badly', heat: 'burning it badly' }[kind];
   return lv === 4 && !P.bone ? HOW[kind].soft : HOW[kind][lv];
 }
 function level(r, kind) {
@@ -81,8 +82,8 @@ export function strike(G, b, part, force, kind, by, how, o) {
   b.hitLv = 0;
   if (kind === 'heat' && UNITS[b.k].fireproof) return 'but it does nothing at all';
   let lv = level((force - soak) / tough(b) * P.fr, kind);
-  if (!lv && worn(G, b, P.r)) return 'but the armour turns it aside';
-  if (!lv) return cov > .4 ? `but the thick ${COAT[UNITS[b.k].body]} turns it aside` : 'but it glances off';
+  if (!lv && worn(G, b, P.r)) return 'but the armour stops it';
+  if (!lv) return cov > .4 ? `but the thick ${COAT[UNITS[b.k].body]} stops it` : 'but it does no harm';
   if (lv === 5 && !P.sev) lv = 4;
   return land(G, b, part, lv, kind, by, how, o);
 }
@@ -100,10 +101,10 @@ function land(G, b, part, lv, kind, by, how, o = {}) {
   if (P.f.includes('n') && lv === 5) { die(G, b, 'was beheaded', by); return txt; }
   if (P.f.includes('b') && lv >= 4) { die(G, b, how, by); return txt; }
   if (kind === 'blunt' && P.r === 'head' && lv > 1 && P.z >= 1) { b.out = G.tick + lv * 22; txt += ', leaving them dazed'; }
-  if (x & ARTERY) txt += ', and an artery opens';
-  if (x & LAMED) txt += ', and a tendon parts';
+  if (x & ARTERY) txt += ', and it bleeds heavily';
+  if (x & LAMED) txt += ', and a tendon tears';
   if (x & NUMBED) txt += ', and a nerve is cut';
-  if (x & LODGED) txt += ', and the point lodges in it';
+  if (x & LODGED) txt += ', and the point gets stuck in the wound';
   if (lv >= 3) txt += inward(G, b, P, lv, kind, by, how, old);
   if (b.gone) return txt;
   if (lv >= 3 && (P.r === 'arm' || P.r === 'paw' || P.n.endsWith('shoulder'))) txt += letGo(G, b, P);
@@ -138,11 +139,11 @@ function organ(G, b, k, lv, kind, by, how) {
     if (lung >= 0 && partLevel(b, lung) < 4) { addWound(G, b, lung, 4, 'pierce'); return `${hit}, driving into the lungs`; }
   }
   if (f.includes('u') && fleshy(b)) {
-    if (lv > 3 && rnd(G.rng) < .5) { die(G, b, how, by); return `${hit}, and the breath goes out of them`; }
+    if (lv > 3 && rnd(G.rng) < .5) { die(G, b, how, by); return `${hit}, and they stop breathing`; }
     return `${hit}, and they cannot move`;
   }
-  if (f.includes('d') && fleshy(b)) { if (rnd(G.rng) < .3) w.x = NUMBED; refresh(b); return `${hit}, and their legs go dead`; }
-  if (f.includes('m') && fleshy(b)) { spend(G, b, 25); return `${hit}, and they retch`; }
+  if (f.includes('d') && fleshy(b)) { if (rnd(G.rng) < .3) w.x = NUMBED; refresh(b); return `${hit}, and they cannot feel their legs`; }
+  if (f.includes('m') && fleshy(b)) { spend(G, b, 25); return `${hit}, and they feel sick`; }
   if (f.includes('r')) return `${hit}, and they fight for breath`;
   return hit;
 }
@@ -179,20 +180,20 @@ function avoid(G, a, b, sk, ranged, ease = 0) {
   const edge = sk * .028 + ease + (a.berserk ? .1 : 0) - (a.numb > 20 ? .15 : 0) - (a.blind ? .3 : 0) + (prone(G, b) ? .15 : 0) + (heldBy(G, b) ? .12 : 0) + Math.min(.18, mob * .05) + (wind < 25 ? .1 : 0) - (prone(G, a) ? .12 : 0);
   const sh = b.paws === 0 ? null : G.items.get(b.eq.shield);
   if (sh && rnd(R) < Math.max(.05, .2 + fightSkill(b, 'shield') * .03 - edge * .5)) { if (learns(b)) train(G, b, 'shield', 12); spend(G, b, 1); return 'catches it on a shield'; }
-  if (rnd(R) < Math.max(.04, (ranged ? .16 : .3) + fightSkill(b, 'dodge') * .032 - edge - (1 - (b.legs ?? 1)) * .15)) { if (learns(b)) train(G, b, 'dodge', 10); spend(G, b, 2); return pick(R, prone(G, b) ? ['rolls clear', 'twists away'] : ['ducks', 'rolls aside', 'scrabbles clear', 'jumps back', 'sways out of reach']); }
+  if (rnd(R) < Math.max(.04, (ranged ? .16 : .3) + fightSkill(b, 'dodge') * .032 - edge - (1 - (b.legs ?? 1)) * .15)) { if (learns(b)) train(G, b, 'dodge', 10); spend(G, b, 2); return pick(R, prone(G, b) ? ['rolls away', 'twists away'] : ['ducks', 'rolls aside', 'scrambles away', 'jumps back', 'leans out of reach']); }
   const w = weaponOf(G, b);
   if (!ranged && w && rnd(R) < .08 + fightSkill(b, ITEMS[w.t].skill) * .02 - edge * .3) { spend(G, b, 1); return 'parries'; }
   return '';
 }
 // Other ways to use a weapon: the wrong end of it, or a different stroke.
 const ALT = {
-  sword: [['pierce', .95, ['thrusts at', 'lunges at'], ''], ['blunt', .55, ['strikes'], 'the pommel of ']], axe: [['blunt', .65, ['strikes', 'shoves'], 'the flat of ']], spear: [['blunt', .5, ['trips', 'cracks'], 'the shaft of '], ['cut', .6, ['slashes'], 'the edge of ']],
-  maul: [['blunt', .6, ['jabs'], 'the haft of ']], dagger: [['cut', .9, ['slashes', 'slits'], ''], ['blunt', .5, ['raps'], 'the hilt of ']], pick: [['blunt', .6, ['clubs'], 'the haft of ']], whip: [['blunt', .5, ['cracks'], 'the handle of ']],
+  sword: [['pierce', .95, ['thrusts at', 'lunges at'], ''], ['blunt', .55, ['strikes'], 'the handle of ']], axe: [['blunt', .65, ['strikes', 'shoves'], 'the flat of ']], spear: [['blunt', .5, ['trips', 'cracks'], 'the shaft of '], ['cut', .6, ['slashes'], 'the edge of ']],
+  maul: [['blunt', .6, ['jabs'], 'the handle of ']], dagger: [['cut', .9, ['slashes', 'slits'], ''], ['blunt', .5, ['raps'], 'the handle of ']], pick: [['blunt', .6, ['clubs'], 'the handle of ']], whip: [['blunt', .5, ['cracks'], 'the handle of ']],
 };
 // The way a fighter goes in. force, cd and ease (how hard to avoid) all change with it.
 const STYLE = {
-  plain: { f: 1, cd: 0, ease: 0, cost: 4, say: '' }, quick: { f: .75, cd: -2, ease: .1, cost: 3, say: 'darts in and ' }, heavy: { f: 1.35, cd: 3, ease: -.09, cost: 8, say: 'puts their whole weight behind it and ' },
-  aimed: { f: .95, cd: 1, ease: -.03, cost: 4, say: 'picks a gap and ', gap: 1 }, charge: { f: 1.25, cd: 2, ease: .02, cost: 8, say: 'charges in and ', knock: .35 }, last: { f: .7, cd: 2, ease: -.08, cost: 1, say: 'wearily ' },
+  plain: { f: 1, cd: 0, ease: 0, cost: 4, say: '' }, quick: { f: .75, cd: -2, ease: .1, cost: 3, say: 'darts in and ' }, heavy: { f: 1.35, cd: 3, ease: -.09, cost: 8, say: 'swings with full strength and ' },
+  aimed: { f: .95, cd: 1, ease: -.03, cost: 4, say: 'finds a weak spot and ', gap: 1 }, charge: { f: 1.25, cd: 2, ease: .02, cost: 8, say: 'charges in and ', knock: .35 }, last: { f: .7, cd: 2, ease: -.08, cost: 1, say: 'wearily ' },
 };
 function styleOf(G, a, b, sk) {
   const wind = stamina(G, a), big = sizeOf(a) > sizeOf(b) * 1.3;
@@ -223,7 +224,7 @@ export function attack(G, a, b, answer) {
 function rage(G, a) {
   if (a.trance > G.tick || fightSkill(a, 'disc') < 3 || crowd(G, a) < 3 || rnd(G.rng) > .06) return;
   a.trance = G.tick + 160;
-  line(G, `${a.name} is hemmed in, and goes very still. A cold fury takes them!`, a);
+  line(G, `${a.name} is surrounded, becomes very calm, and fights much harder!`, a);
 }
 function blow(G, a, b, sk, w, W, answer) {
   const R = G.rng, d = UNITS[a.k], st = answer ? STYLE.quick : styleOf(G, a, b, sk);
@@ -243,11 +244,11 @@ function blow(G, a, b, sk, w, W, answer) {
   force *= st.f * cbrt(sizeOf(a) / 60) * (.55 + rnd(R) * .9) * (1 + sk * .035) * (a.at ? .85 + a.at.str * .3 : 1) * (a.berserk ? 1.3 : 1) * (wind < 25 ? .82 : 1) * (prone(G, a) ? .75 : 1) * (heldBy(G, a) ? .8 : 1);
   sound(G, 'hit');
   fx(G, b.i, '*', '#ff6050', 5);
-  const res = strike(G, b, part, force, kind, a, `was slain by ${a.name}`);
+  const res = strike(G, b, part, force, kind, a, `was killed by ${a.name}`);
   line(G, `${a.name} ${st.say}${verb} ${b.name} in the ${P.n}${withW}, ${res}!`, a, b);
   if (b.gone) return;
-  if (st.knock && rnd(R) < st.knock * Math.min(2, sizeOf(a) / sizeOf(b))) { floor(G, b, 26); line(G, `${b.name} is bowled over!`, a, b); }
-  if (d.venom && b.hitLv && fleshy(b)) { b.numb += 14; if (b.numb > 45) { b.out = G.tick + 120; line(G, `${b.name} goes limp as the venom takes hold.`, a, b); } }
+  if (st.knock && rnd(R) < st.knock * Math.min(2, sizeOf(a) / sizeOf(b))) { floor(G, b, 26); line(G, `${b.name} is knocked down!`, a, b); }
+  if (d.venom && b.hitLv && fleshy(b)) { b.numb += 14; if (b.numb > 45) { b.out = G.tick + 120; line(G, `${b.name} is paralysed by the venom.`, a, b); } }
   if (a.k === 'moonbeast' && b.k === 'mole' && !b.curse && rnd(R) < .12) b.curse = 'moon';
   if (b.asleep) release(G, b);
   waver(G, b);
@@ -255,14 +256,14 @@ function blow(G, a, b, sk, w, W, answer) {
 function riposte(G, a, b, miss, st) {
   const w = weaponOf(G, b), open = st === STYLE.heavy ? .15 : 0;
   if (!(miss === 'parries' || miss.startsWith('catches')) || prone(G, b) || heldBy(G, b) || rnd(G.rng) > .06 + open + fightSkill(b, w ? ITEMS[w.t].skill : 'wrestle') * .02) return;
-  line(G, `${b.name} answers at once.`, b, a);
+  line(G, `${b.name} strikes back at once.`, b, a);
   attack(G, b, a, true);
 }
 function bash(G, a, b, sk) {
   spend(G, a, 6);
   const miss = avoid(G, a, b, sk, false);
   if (miss) { line(G, `${a.name} swings a shield at ${b.name}, who ${miss}.`, a, b); return; }
-  const part = pickPart(G, b, sk), res = strike(G, b, part, 4 * cbrt(sizeOf(a) / 60) * (.7 + rnd(G.rng) * .7) * (1 + sk * .03), 'blunt', a, `was slain by ${a.name}`);
+  const part = pickPart(G, b, sk), res = strike(G, b, part, 4 * cbrt(sizeOf(a) / 60) * (.7 + rnd(G.rng) * .7) * (1 + sk * .03), 'blunt', a, `was killed by ${a.name}`);
   line(G, `${a.name} slams a shield into ${b.name}’s ${partsOf(b)[part].n}, ${res}!`, a, b);
   sound(G, 'hit');
   if (!b.gone && contest(G, a, b)) { floor(G, b, 24); line(G, `${b.name} is knocked down!`, a, b); }
@@ -272,7 +273,7 @@ function waver(G, b) {
   if (!b.raid || UNITS[b.k].boss || UNITS[b.k].undead || b.until <= G.tick || (health(b) > .45 && stamina(G, b) > 8)) return;
   if (rnd(G.rng) > .12 - (b.lvl || 0) * .008) return;
   b.until = G.tick;
-  line(G, `${b.name} loses heart, and looks for a way out.`, b);
+  line(G, `${b.name} gives up the fight and runs.`, b);
 }
 // ---- wrestling ----
 function escape(G, a) {
@@ -297,13 +298,13 @@ function wrestle(G, a, b, sk, w) {
   const P = partsOf(b), l = P.map((p, k) => k).filter(k => !P[k].f.includes('o') && !P[k].f.includes('c') && P[k].z >= .8 && !lost(b, k) && /arm|paw|leg|foot|neck|tail|wing/.test(P[k].r)), k = pick(G.rng, l.length ? l : [0]);
   a.hold = { who: b.id, k: jaws ? 'jaws' : 'grip', p: k, n: 0 };
   b.grip = a.id; b.cd = Math.max(b.cd, 6);
-  line(G, jaws ? `${a.name} sinks its teeth into ${b.name}’s ${P[k].n} and hangs on!` : `${a.name} seizes ${b.name} by the ${P[k].n}!`, a, b);
-  if (jaws) strike(G, b, k, UNITS[a.k].pw * (a.pwx || 1) * cbrt(sizeOf(a) / 60) * .7, UNITS[a.k].kind, a, `was slain by ${a.name}`);
+  line(G, jaws ? `${a.name} sinks its teeth into ${b.name}’s ${P[k].n} and hangs on!` : `${a.name} grabs ${b.name} by the ${P[k].n}!`, a, b);
+  if (jaws) strike(G, b, k, UNITS[a.k].pw * (a.pwx || 1) * cbrt(sizeOf(a) / 60) * .7, UNITS[a.k].kind, a, `was killed by ${a.name}`);
   return true;
 }
 // The holder presses the advantage: shake, throw, twist or choke.
 function press(G, a, b, sk, body) {
-  const h = a.hold, P = partsOf(b), p = P[h.p], how = `was slain by ${a.name}`, won = contest(G, a, b);
+  const h = a.hold, P = partsOf(b), p = P[h.p], how = `was killed by ${a.name}`, won = contest(G, a, b);
   spend(G, a, 5);
   b.cd = Math.max(b.cd, 5);
   if (lost(b, h.p)) { a.hold = null; return false; }
@@ -314,9 +315,9 @@ function press(G, a, b, sk, body) {
   }
   if (!won) return false;
   if (h.k === 'choke') {
-    if (++h.n > 5) { line(G, `${a.name} chokes the life out of ${b.name}.`, a, b); a.hold = null; die(G, b, `was throttled by ${a.name}`, a); return true; }
+    if (++h.n > 5) { line(G, `${a.name} chokes ${b.name} to death.`, a, b); a.hold = null; die(G, b, `was strangled by ${a.name}`, a); return true; }
     if (h.n > 2) b.out = Math.max(b.out, G.tick + 40);
-    line(G, `${a.name} tightens a grip on ${b.name}’s throat.`, a, b);
+    line(G, `${a.name} squeezes ${b.name}’s throat harder.`, a, b);
     return true;
   }
   if (p.r === 'neck' && body === 'folk') { h.k = 'choke'; h.n = 0; line(G, `${a.name} gets both paws around ${b.name}’s throat!`, a, b); return true; }
@@ -326,7 +327,7 @@ function press(G, a, b, sk, body) {
     line(G, `${a.name} wrenches ${b.name}’s ${P[j].n}, ${land(G, b, j, P[j].bone ? 4 : 3, 'blunt', a, how)}!`, a, b);
     return true;
   }
-  if (/arm|paw|leg|foot/.test(p.r) && rnd(G.rng) < .5) { h.k = 'lock'; line(G, `${a.name} twists ${b.name}’s ${p.n} into a lock.`, a, b); return true; }
+  if (/arm|paw|leg|foot/.test(p.r) && rnd(G.rng) < .5) { h.k = 'lock'; line(G, `${a.name} twists ${b.name}’s ${p.n} and holds it tight.`, a, b); return true; }
   a.hold = null;
   const k = pickPart(G, b, 0);
   line(G, `${a.name} throws ${b.name} to the ground, and they land on the ${P[k].n}, ${strike(G, b, k, 5.5 * cbrt(sizeOf(b) / 60) * (.6 + rnd(G.rng) * .8), 'blunt', a, how)}!`, a, b);
@@ -360,7 +361,7 @@ export function useBolt(G, it) { if (it.n > 1) it.n--; else delItem(G, it); }
 // Breath of a dread: a cone of fire, frost or dust.
 export function breathe(G, a, b) {
   a.cd = 30; a.breath = G.tick + 220;
-  const NAME = { fire: 'a gout of flame', frost: 'a killing frost', dust: 'choking dust', web: 'sticky webs' }[a.power];
+  const NAME = { fire: 'fire', frost: 'freezing air', dust: 'choking dust', web: 'sticky webs' }[a.power];
   const C1 = { fire: '#ff8030', frost: '#b0e8ff', dust: '#c0b080', web: '#e8e0f8' }[a.power];
   line(G, `${a.name} breathes ${NAME}!`, a, b);
   say(G, `${a.name} breathes ${NAME}!`, 0, a.i);
@@ -407,9 +408,9 @@ function folkDies(G, u, how, by) {
   if (by && by.k === 'mole' && !u.berserk && !u.enemy) G.crimes.push({ t: G.tick, who: by.id, k: 'murder', n: `the killing of ${u.name}`, state: 'open' });
   for (const m of folk(G)) {
     if (m === u) continue;
-    if (m.spouse === u.id) { m.spouse = 0; think(G, m, `death${u.id}`, `is broken by the loss of ${u.fem ? 'a wife' : 'a husband'}`, -34, 14); } else if (u.parents.includes(m.id)) think(G, m, `death${u.id}`, 'has lost a child', -38, 16);
+    if (m.spouse === u.id) { m.spouse = 0; think(G, m, `death${u.id}`, `is heartbroken after losing ${u.fem ? 'a wife' : 'a husband'}`, -34, 14); } else if (u.parents.includes(m.id)) think(G, m, `death${u.id}`, 'has lost a child', -38, 16);
     else if (m.parents.includes(u.id)) think(G, m, `death${u.id}`, 'has lost a parent', -28, 12);
-    else if (m.fr.includes(u.id)) think(G, m, `death${u.id}`, `is grieving for ${first(u)}`, -20, 8);
+    else if (m.fr.includes(u.id)) think(G, m, `death${u.id}`, `is sad about the death of ${first(u)}`, -20, 8);
     else if (Z(m.i) === Z(u.i) && dist(m.i, u.i) < 12 && sees(G, m.i, u.i)) think(G, m, 'saw', 'saw somebody die', -10 + (m.sk.disc ? 4 : 0), 5);
     m.fr = m.fr.filter(f => f !== u.id);
   }
@@ -419,11 +420,11 @@ function otherDies(G, u, how, by) {
   if (hostile(u)) {
     G.stats.slain++;
     say(G, `${u.name} ${how}.`, u.boss || d.boss ? 2 : 0, u.i, 'fight');
-    for (const m of folk(G)) think(G, m, 'win', 'is glad an enemy has fallen', 4, 3);
+    for (const m of folk(G)) think(G, m, 'win', 'is glad that an enemy died', 4, 3);
   } else if (u.tamed || d.tame) say(G, `${u.name} ${how}.`, 0, u.i);
   if (u.lord) lordFalls(G, u, by);
   if (u.k === 'ally') allyFalls(G, u);
-  if (u.owner) { const o = G.unitById.get(u.owner); if (o && !o.gone) think(G, o, 'petdead', `misses ${u.name} dreadfully`, -18, 9); }
+  if (u.owner) { const o = G.unitById.get(u.owner); if (o && !o.gone) think(G, o, 'petdead', `misses ${u.name} very much`, -18, 9); }
   if (u.rose) addItem(G, 'corpse', 0, u.i, { ...u.rose, still: 1, dt: G.tick });
   else if (!d.unlit && !d.ghost && !d.pest && !d.undead && u.k !== 'emberling') addItem(G, 'corpse', 0, u.i, { of: u.name, uid: u.id, kind: u.k, dt: G.tick, peo: u.peo });
   if (u.k === 'trader' || u.k === 'guest') { G.goodwill = (G.goodwill || 0) - 8; for (const m of folk(G)) think(G, m, 'guestdead', 'is ashamed that a guest died here', -5, 4); }
@@ -432,7 +433,7 @@ function otherDies(G, u, how, by) {
     b.alive = false; b.died = G.world.year;
     const hero = by && by.k === 'mole' ? by : null;
     chronicle(G, `{b${b.id}} was slain at {s${G.home}}${hero ? ` by ${hero.name}` : ''}.`);
-    say(G, `${u.name} is dead! The tale will be told for ages.`, 2, u.i, 'fight');
+    say(G, `The monster ${u.name} is dead! You won.`, 2, u.i, 'fight');
     if (hero) dreamed(G, hero, 'hero');
   }
   if (by && by.k === 'mole' && by.kills && by.kills.filter(k => UNITS[k.k].hostile).length >= 5) dreamed(G, by, 'hero');
@@ -441,10 +442,10 @@ export const bestBolts = (G, u) => { let b = null, v = 0; for (const it of ofTyp
 export function combatSkills(u) { return Object.keys(COMBAT).filter(k => skill(u, k) > 0).sort((a, b) => u.sk[b] - u.sk[a]); }
 // Two folk come to blows. Nobody means to kill, but accidents happen.
 export function brawl(G, a, b) {
-  line(G, `${a.name} and ${b.name} come to blows!`, a, b);
+  line(G, `${a.name} and ${b.name} start a fist fight!`, a, b);
   say(G, `${a.name} started a fist fight with ${b.name}!`, 0, a.i);
-  strike(G, b, pickPart(G, b, 0), 2.5 + rnd(G.rng) * 3, 'blunt', null, 'died in a brawl');
-  if (!b.gone) strike(G, a, pickPart(G, a, 0), 2 + rnd(G.rng) * 3, 'blunt', null, 'died in a brawl');
+  strike(G, b, pickPart(G, b, 0), 2.5 + rnd(G.rng) * 3, 'blunt', null, 'died in a fist fight');
+  if (!b.gone) strike(G, a, pickPart(G, a, 0), 2 + rnd(G.rng) * 3, 'blunt', null, 'died in a fist fight');
   bond(G, a, b, -25);
-  G.crimes.push({ t: G.tick, who: a.id, k: 'brawl', n: `brawling with ${b.name}`, state: 'open' });
+  G.crimes.push({ t: G.tick, who: a.id, k: 'brawl', n: `fighting with ${b.name}`, state: 'open' });
 }

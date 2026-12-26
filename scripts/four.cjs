@@ -83,12 +83,12 @@ async function found(p) {
   await p.tap('#sheet [data-a=begin]');
   p.side = await p.page.evaluate(() => moldwarp.link.side);
 }
-async function raise(p) {
-  await p.tap('[data-a=r_raise]', 500);
+async function send(p, m) {
+  await p.square(m); await wait(900); await p.tap('#below [data-a=r_to]', 500);
   await p.until(() => document.querySelector('#sheet [data-a=r_tick]'));
   for (let k = 0, n = await p.page.locator('#sheet [data-a=r_tick]').count(); k < n; k++) await p.page.locator('#sheet [data-a=r_tick]').nth(k).tap();
-  await p.page.fill('#hostn', p.host); await wait(600); await p.tap('[data-a=r_go]');
-  await p.until(() => moldwarp.link.all('h').some(q => q.side === moldwarp.link.side && q.k === 'camp'));
+  await wait(900); await p.tap('[data-a=r_go]');
+  await p.until(() => moldwarp.link.all('h').some(q => q.side === moldwarp.link.side && q.k === 'march'));
 }
 // A square with room for four burrows around it, each about as far away as the others.
 async function ground(core, load) {
@@ -121,14 +121,13 @@ async function main() {
   mark('found'); for (const p of PLAYERS) await found(p); // one after the other, so that each sees the burrows of the others
   await wait(2500);
   mark('arm'); for (const p of PLAYERS) { arm(core, p.side, 10); await p.page.evaluate(() => moldwarp.link.wire.send({ k: 'sync' })); }
-  await wait(1500); await all(p => p.tap('#nav [data-a=wmap]')); await wait(1200);
+  await wait(1500); await all(p => p.tap('#ways [data-a=wmap]')); await wait(1200);
   mark('talk');
   const [a, b, c, d] = PLAYERS;
   await a.tap('[data-a=r_news]'); await a.tap('[data-a=r_tab][data-k=chat]'); await a.page.fill('#say', 'That meadow is mine. Stay off it.'); await wait(700); await a.tap('[data-a=r_say]'); await wait(3500);
   await a.tap('#sheet [data-a=close]');
-  mark('raise'); await all(raise); await wait(1200);
-  mark('march'); await all(async p => { await p.square(m); await wait(900); await p.tap('#below [data-a=r_send]'); });
-  await all(p => p.until(() => moldwarp.link.all('f').some(f => f.hosts.length === 4) && /battle/.test(document.querySelector('#below [data-a=r_watch]')?.innerText), 0, 240000).then(() => p.tap('#below [data-a=r_watch]')).then(() => p.until(() => moldwarp.G && moldwarp.G.bands.length && !document.querySelector('.warscr'))));
+  mark('march'); await all(p => send(p, m));
+  await all(p => p.until(() => moldwarp.link.all('f').some(f => f.hosts.length === 4) && /battle/i.test(document.querySelector('#below [data-a=r_watch]')?.innerText), 0, 240000).then(() => p.tap('#below [data-a=r_watch]')).then(() => p.until(() => moldwarp.G && moldwarp.G.bands.length && !document.querySelector('.warscr'))));
   mark('battle');
   // The proof: what each device makes of the battle, against what the server makes of it.
   await all(p => p.page.evaluate(async () => { const { hashOf: h } = await import('./src/realm/pack.js'), l = moldwarp.link, once = l.once.bind(l); window.hashes = {}; l.once = () => { once(); if (l.G && l.G.tick % 10 === 0) window.hashes[l.G.tick] = h(l.G); }; }));

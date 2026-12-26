@@ -30,9 +30,9 @@ const SPECIAL_STOCK = {
 const RARE = ['relic', 'corpse', 'limb'];
 export function makeCaravan(G) {
   const R = G.rng, w = G.world, civs = G.site.traders.filter(t => w.civs[t.civ].alive && t.d < 60);
-  if (!civs.length) { say(G, 'No caravans travel this way. The roads are silent.'); return; }
+  if (!civs.length) { say(G, 'No traders live near enough to visit you.'); return; }
   const cv = w.civs[pick(R, civs).civ], P = PEOPLES[cv.p], post = builts(G, 'post')[0], e = edge(G);
-  if (!post || e < 0) { say(G, `Traders from ${cv.n} passed by, but found no trading post.`, 1); return; }
+  if (!post || e < 0) { say(G, `Traders from ${cv.n} passed by, because they found no trading post that they can walk to. Build one near the edge of the map.`, 1); return; }
   const g = [], W1 = Math.min(4, 1 + year(G));
   const add = (t, m, n, o = {}) => { for (let k = 0; k < n; k++) g.push({ id: `g${g.length}`, t, m: M[m] || 0, n: 1, q: 0, ...o }); };
   add('drink', 'gloomcap', ri(R, 1, 3), { n: 10, drink: 'cider', bm: M.oak }); add('log', 'oak', ri(R, 2, 6)); add('cloth', 'silkroot thread', ri(R, 1, 4)); add('hide', 'hide', ri(R, 0, 3)); add('barrel', 'pine', ri(R, 1, 4)); add('bag', 'linen', ri(R, 0, 2));
@@ -49,7 +49,7 @@ export function makeCaravan(G) {
     const u = addUnit(G, 'trader', e, { name: `${an(P.one)} ${['trader', 'porter', 'porter', 'guard'][k]}`, tint: P.c, peo: FOLK[cv.p] ? cv.p : null, col: ri(R, 0, 5), hat: 6, lvl: k === 3 ? 6 : 1, crew: 1 });
     if (k === 3) { const it = addItem(G, 'spear', 'iron', -1); it.res = it.held = u.id; u.eq.weapon = it.id; }
   }
-  say(G, `A caravan from ${cv.n} has arrived! They are short of ${CATS[G.caravan.want].toLowerCase()}.`, 2, e, 'trade');
+  say(G, `Traders from ${cv.n} are coming to your trading post! They pay extra for this: ${CATS[G.caravan.want].toLowerCase()}.`, 2, e, 'trade');
 }
 const askMat = t => ({ bar: 'iron', log: 'oak', cloth: 'linen', hide: 'hide', charcoal: 'nothing', ore: 'iron ore', gem: 'garnet', blankbook: 'paper', soap: 'soapstuff', seed: 'barrowcorn', gear: 'granite' }[t] || 'nothing');
 export const ASKABLE = ['bar', 'log', 'cloth', 'hide', 'charcoal', 'gem', 'blankbook', 'soap', 'seed'];
@@ -67,13 +67,13 @@ export function traderTick(G, u) {
   const p = G.buildings.get(c.post);
   if (!p) { c.leaving = true; return undefined; }
   if (dist(u.i, mid(p)) > 2) { if (go(G, u, p.tiles) < 0) wander(G, u, .1); return undefined; }
-  if (!c.here) { c.here = true; say(G, 'The traders have unpacked at the trading post.', 1, u.i, 'trade'); }
+  if (!c.here) { c.here = true; say(G, 'The traders are ready at your trading post. Tap More, then Trade.', 1, u.i, 'trade'); }
   return wander(G, u, .01);
 }
 export function trade(G, sell, buy, gift) {
   const c = G.caravan, s = sell.map(id => G.items.get(id)).filter(it => it && free(it)), b = buy.map(id => c.goods.find(g => g.id === id)).filter(Boolean);
   const vs = s.reduce((a, i) => a + offerOf(G, i), 0), vb = b.reduce((a, i) => a + priceOf(G, i), 0);
-  if (vs < vb) { c.mood--; if (c.mood <= 0) { c.leaving = true; say(G, `${c.name} have had enough of poor offers and are leaving.`, 1, -1, 'trade'); } return { ok: false, vs, vb, mood: c.mood }; }
+  if (vs < vb) { c.mood--; if (c.mood <= 0) { c.leaving = true; say(G, `${c.name} are leaving, because your offers were too low.`, 1, -1, 'trade'); } return { ok: false, vs, vb, mood: c.mood }; }
   const p = G.buildings.get(c.post), at = () => pick(G.rng, p.tiles), br = broker(G);
   if (br) train(G, br, 'appraise', 30 + vs / 20);
   for (const it of s) delItem(G, it);
@@ -109,15 +109,15 @@ export function migrants(G, n) {
   }
   if (year(G) > 0 && G.world.params.secrets && rnd(R) < .05) { const l = folk(G).filter(u => !u.child); const v = l[l.length - 1]; v.curse = 'blood'; }
   G.stats.migrants += came;
-  say(G, `${came} newcomer${came > 1 ? 's have' : ' has'} arrived, looking for a home.`, 2, e, 'folk');
+  say(G, `${came} newcomer${came > 1 ? 's have' : ' has'} come to live in your burrow.`, 2, e, 'folk');
 }
 // Captives from a broken horde come in at the edge of the map.
 export function freed(G, n) {
   const e = edge(G);
   if (e < 0) return 0;
-  for (let k = 0; k < n; k++) { const u = settler(G, e, { peo: pick(G.rng, FOLKS) }); u.freed = 1; think(G, u, 'free', 'walked out of a camp and into a home', 25, 40); }
+  for (let k = 0; k < n; k++) { const u = settler(G, e, { peo: pick(G.rng, FOLKS) }); u.freed = 1; think(G, u, 'free', 'was a prisoner, and has a home now', 25, 40); }
   G.stats.migrants += n;
-  say(G, `${n} freed captives have come home with us.`, 1, e, 'folk');
+  say(G, `${n} freed prisoners came to live in your burrow.`, 1, e, 'folk');
   return n;
 }
 function settler(G, e, o) {
@@ -130,7 +130,7 @@ function settler(G, e, o) {
   return u;
 }
 // ---- travellers at the tavern ----
-const GUESTS = { bard: { sk: 'music', n: 'bard' }, scholar: { sk: 'scholar', n: 'scholar' }, sellsword: { sk: 'sword', n: 'sellsword' }, pilgrim: { sk: 'pray', n: 'pilgrim' }, healer: { sk: 'surgery', n: 'healer' }, neighbour: { sk: 'social', n: 'neighbor' } };
+const GUESTS = { bard: { sk: 'music', n: 'bard' }, scholar: { sk: 'scholar', n: 'scholar' }, sellsword: { sk: 'sword', n: 'hired fighter' }, pilgrim: { sk: 'pray', n: 'pilgrim' }, healer: { sk: 'surgery', n: 'healer' }, neighbour: { sk: 'social', n: 'neighbour' } };
 export function guests(G) {
   const R = G.rng, draw = ['tavern', 'library', 'temple'].filter(t => zonesOf(G, t).length);
   if (!draw.length || G.raid || G.units.filter(u => u.k === 'guest').length > 5 || rnd(R) > .3 + draw.length * .12) return;
@@ -147,7 +147,7 @@ export function guestTick(G, u) {
   const foe = G.foes.find(f => !f.gone && dist(f.i, u.i) <= 1);
   if (foe) return attack(G, u, foe);
   if (G.tick > u.until) {
-    if (!u.asked && !G.petitions.some(p => p.who === u.id) && rnd(G.rng) < .3 && folk(G).length < 100) { u.asked = 1; u.until += TPD * 3; G.petitions.push({ id: G.nid++, k: 'join', who: u.id, t: G.tick, n: `${u.name}, ${an(FOLK[u.peo].one)} ${GUESTS[u.kind].n}, asks to stay for good.` }); say(G, `${u.name} asks to live here. See Folk, then Petitions.`, 1, u.i, 'folk'); return undefined; }
+    if (!u.asked && !G.petitions.some(p => p.who === u.id) && rnd(G.rng) < .3 && folk(G).length < 100) { u.asked = 1; u.until += TPD * 3; G.petitions.push({ id: G.nid++, k: 'join', who: u.id, t: G.tick, n: `${u.name}, ${an(FOLK[u.peo].one)} ${GUESTS[u.kind].n}, wants to live here for good.` }); say(G, `${u.name} wants to live here. Tap Folk, then Requests, to answer.`, 1, u.i, 'folk'); return undefined; }
     return leave(G, u);
   }
   const z = zonesOf(G, u.goal)[0];
@@ -163,17 +163,17 @@ export function guestTick(G, u) {
 export function answer(G, id, yes) {
   const p = G.petitions.find(q => q.id === id);
   if (!p) return;
-  if (p.k === 'tribute') { if (!reply(G, yes)) say(G, 'The stores cannot spare enough to pay the tribute.', 1); return; }
+  if (p.k === 'tribute') { if (!reply(G, yes)) say(G, 'You do not have enough goods to pay.', 1); return; }
   G.petitions.splice(G.petitions.indexOf(p), 1);
   if (p.k === 'join') {
     const u = G.unitById.get(p.who);
     if (!u || u.gone) return;
     if (!yes) { u.until = G.tick; return; }
     u.k = 'mole'; u.until = 0; u.came = G.tick; u.path = null; u.hu = 30; u.th2 = 30; u.ti = 20;
-    say(G, `${u.name} is now one of us.`, 1, u.i, 'folk');
+    say(G, `${u.name} lives in your burrow now.`, 1, u.i, 'folk');
     G.stats.migrants++;
   } else if (p.k === 'captives') welcome(G, p, yes);
-  else if (yes) { p.ok = 1; p.end = G.tick + TPD * 28; G.promises.push(p); say(G, `A promise was made: ${p.n}`, 0); } else for (const m of folk(G)) if (p.side.includes(m.id)) think(G, m, 'refused', 'was refused by the elder', -8, 8);
+  else if (yes) { p.ok = 1; p.end = G.tick + TPD * 28; G.promises.push(p); say(G, `You agreed. You have 28 days to mark a temple zone and choose their god for it.`, 0); } else for (const m of folk(G)) if (p.side.includes(m.id)) think(G, m, 'refused', 'did not get what they asked for', -8, 8);
 }
 // Followers of a god ask for a temple. Workers of one trade ask for a guildhall.
 export function askFor(G) {
@@ -181,20 +181,20 @@ export function askFor(G) {
   if (G.petitions.length + G.promises.length > 2) return;
   for (const u of f) if (u.god !== null) (by[u.god] = by[u.god] || []).push(u.id);
   const g = Object.entries(by).filter(([k, v]) => v.length >= 6 && !zonesOf(G, 'temple').some(z => z.god === +k) && !G.refused[`t${k}`]).sort((a, b) => b[1].length - a[1].length)[0];
-  if (g && rnd(R) < .3) { G.refused[`t${g[0]}`] = 1; G.petitions.push({ id: G.nid++, k: 'temple', god: +g[0], side: g[1], t: G.tick, n: `${g[1].length} followers of ${G.world.gods[g[0]].n} ask for a temple of their own.` }); say(G, `The followers of ${G.world.gods[g[0]].n} have a petition.`, 1); }
+  if (g && rnd(R) < .3) { G.refused[`t${g[0]}`] = 1; G.petitions.push({ id: G.nid++, k: 'temple', god: +g[0], side: g[1], t: G.tick, n: `${g[1].length} followers of ${G.world.gods[g[0]].n} ask for a temple of their own.` }); say(G, `The followers of ${G.world.gods[g[0]].n} want something from you. Tap Folk, then Requests, to answer.`, 1); }
 }
 export function promises(G) {
   for (const p of [...G.promises]) {
     const kept = p.k === 'temple' && zonesOf(G, 'temple').some(z => z.god === p.god);
     if (!kept && G.tick < p.end) continue;
     G.promises.splice(G.promises.indexOf(p), 1);
-    for (const m of folk(G)) if (p.side.includes(m.id)) think(G, m, 'promise', kept ? 'saw a promise kept' : 'saw a promise broken', kept ? 14 : -14, 14);
-    say(G, kept ? 'A promise was kept, and folk are glad of it.' : 'A promise was broken, and folk remember.', 1);
+    for (const m of folk(G)) if (p.side.includes(m.id)) think(G, m, 'promise', kept ? 'is glad that you kept your promise' : 'is upset that you broke your promise', kept ? 14 : -14, 14);
+    say(G, kept ? 'You kept your promise, and your moles are happy about it.' : 'You broke your promise, and some moles are upset.', 1);
   }
 }
 
 // ---- the wide world ----
-export const MISSIONS = { raid: 'Raid it', scout: 'Scout it', rescue: 'Free prisoners', relic: 'Seek the relic', treaty: 'Send greetings' };
+export const MISSIONS = { raid: 'Raid it', scout: 'Scout it', rescue: 'Free prisoners', relic: 'Find the relic', treaty: 'Make friends' };
 export function targets(G) {
   const w = G.world;
   useWorld(w);
@@ -230,7 +230,7 @@ export function missions(G) {
 }
 function strength(G, u) { const w = G.items.get(u.eq.weapon); let s = 4 + skill(u, 'fight') + (w ? (MATS[w.m].edge || .6) * 3 + skill(u, ITEMS[w.t].skill) : 0); for (const k of ['mail', 'helm', 'shield', 'plate']) if (u.eq[k]) s += 2; return s; }
 function comeHome(G, m) {
-  const R = G.rng, w = G.world, s = w.sites[m.site], foe = PEOPLES[w.civs[s.civ].p].foe && s.pop > 0, e = Math.max(edge(G), meeting(G)), sq = G.squads.find(q => q.id === m.squad), name = sq ? sq.n : 'The party';
+  const R = G.rng, w = G.world, s = w.sites[m.site], foe = PEOPLES[w.civs[s.civ].p].foe && s.pop > 0, e = Math.max(edge(G), meeting(G)), sq = G.squads.find(q => q.id === m.squad), name = sq ? sq.n : 'The squad';
   const ours = m.men.reduce((a, u) => a + strength(G, u), 0), theirs = foe ? 10 + s.pop * .35 : 6 + rnd(R) * 12, win = ours * (.6 + rnd(R) * .8) > theirs * (m.k === 'scout' ? .3 : 1);
   const lost = [];
   for (const u of m.men) {
@@ -243,7 +243,7 @@ function comeHome(G, m) {
   }
   G.folkCache = null;
   const tail = lost.length ? ` ${lost.map(first).join(', ')} did not come back.` : '';
-  if (!win && m.k !== 'treaty') { say(G, `${name} returned from ${s.n} with nothing to show for it.${tail}`, 2, e); chronicle(G, `Warriors of {s${G.home}} were driven off from {s${s.id}}.`); return; }
+  if (!win && m.k !== 'treaty') { say(G, `${name} returned from ${s.n} with nothing.${tail}`, 2, e); chronicle(G, `Warriors of {s${G.home}} were driven off from {s${s.id}}.`); return; }
   RESULT[m.k](G, m, s, e, name, tail);
 }
 const RESULT = {
@@ -252,7 +252,7 @@ const RESULT = {
     s.pop -= k;
     if (s.pop < 8) { s.pop = 0; s.ruin = G.world.year; s.how = `sacked by ${G.name}`; }
     for (let q = 0; q < 2 + m.men.length; q++) { const t = pick(R, ['bar', 'cloth', 'hide', 'trinket', 'drink', 'gem', 'note']); addItem(G, t, { bar: pick(R, ['iron', 'copper', 'silver']), cloth: 'linen', hide: 'hide', trinket: 'gold', drink: 'gloomcap', gem: 'garnet', note: 'silver' }[t], e, t === 'drink' ? { n: 8, drink: 'raiders’ grog', bm: M.oak } : { n: t === 'note' ? 20 : 1 }); }
-    say(G, `${name} raided ${s.n} and came home with plunder.${tail}`, 2, e);
+    say(G, `${name} raided ${s.n} and came home with loot.${tail}`, 2, e);
     chronicle(G, `Warriors of {s${G.home}} raided {s${s.id}}${s.pop ? '' : ' and left it a ruin'}.`);
   },
   scout(G, m, s, e, name, tail) { s.known = 1; say(G, `${name} scouted ${s.n}: about ${s.pop} live there, ${s.feats.length ? `with ${s.feats.map(f => (typeof f === 'string' ? f : f.k || 'walls')).slice(0, 3).join(', ')}` : 'with no walls'}.${tail}`, 1, e); },
@@ -272,5 +272,5 @@ const RESULT = {
     addItem(G, 'relic', pick(G.rng, ['gold', 'silver', 'steel', 'marble']), e, { name: a.n, desc: a.desc || `A ${a.type} made in ${a.made}.`, val: 2400, q: 5, rid: a.id });
     say(G, `${name} brought home ${a.n}, ${an(a.type)}!${tail}`, 2, e); chronicle(G, `Warriors of {s${G.home}} carried {a${a.id}} home from {s${s.id}}.`);
   },
-  treaty(G, m, s, e, name) { G.goodwill = (G.goodwill || 0) + 6; befriend(G, 9); const c = s.civ; if (!G.site.traders.some(t => t.civ === c)) G.site.traders.push({ civ: c, site: s.id, d: m.d }); say(G, `${name} were made welcome at ${s.n}. Their traders will visit.`, 1, e); },
+  treaty(G, m, s, e, name) { G.goodwill = (G.goodwill || 0) + 6; befriend(G, 9); const c = s.civ; if (!G.site.traders.some(t => t.civ === c)) G.site.traders.push({ civ: c, site: s.id, d: m.d }); say(G, `${name} made friends at ${s.n}. Traders from there will visit you.`, 1, e); },
 };

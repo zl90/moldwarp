@@ -270,7 +270,7 @@ test('a guild that is founded before the gates ends the siege, and whoever leave
   await send(C, l, a, 'march', { h: r.host, to: R.sides[b.side].seat, goal: 'siege' });
   await until(C, l, () => R.sieges.length, 4000, 'the siege');
   await swear(C, l, a, b); await turn(C, l, 40);
-  assert.equal(R.sieges.length, 0); assert.equal(h.k, 'camp');
+  assert.equal(R.sieges.length, 0); assert.equal(h.k, 'inside'); assert.ok(C.burrow(b.side).G.units.some(u => u.host === h.id && !u.enemy)); // the besiegers are guests now
   const q = await send(C, l, b, 'raise', { squads: squads(b) }), to = (h.at % w.ww) > 5 ? h.at - 1 : h.at + 1;
   for (const [p, id] of [[a, r.host], [b, q.host]]) await send(C, l, p, 'march', { h: id, to });
   await until(C, l, () => [r.host, q.host].every(id => { const o = R.hosts.find(p => p.id === id); return o.k === 'camp' && o.at === to; }), 6000, 'the common camp');
@@ -294,8 +294,11 @@ test('a friend at the gates goes in to help, fights beside the burrow, and comes
   assert.equal(h.k, 'inside');
   assert.ok(G.units.some(u => u.host === h.id && !u.enemy));
   for (const u of G.units.filter(q => q.raid)) die(G, u, 'fell');
-  await until(C, l, () => h.k === 'camp', 3000, 'the way out');
-  assert.ok(!G.units.some(u => u.host === h.id && !u.gone));
+  await until(C, l, () => !G.raid, 3000, 'the end of the raid'); await turn(C, l, 60);
+  assert.equal(h.k, 'inside', 'guests stay until they are called away');
+  await send(C, l, b, 'march', { h: h.id, to: R.sides[b.side].seat }); assert.ok(!G.units.some(u => u.host === h.id && !u.gone)); assert.equal(h.k, 'march');
+  for (let k = 0; k < 300 && R.hosts.includes(h); k++) { h.due = R.t; await turn(C, l, 10); }
+  await turn(C, l, 6); assert.equal(C.burrow(b.side).G.away.length, 0, 'the way home');
   await same(C, a); healthy(C, io);
 });
 test('a squad that is stationed does not run after a far enemy', async () => {
@@ -309,4 +312,49 @@ test('a squad that is stationed does not run after a far enemy', async () => {
   let seen = 0;
   for (let k = 0; k < 60 && far(); k++) { await turn(C, [a], 1); seen++; assert.ok(men().every(u => dist(u.i, G.start) < 24 && !(u.job && u.job.type === 'fight')), 'a soldier left the post'); }
   assert.ok(seen > 0, 'the raiders came too near at once');
+});
+
+// ---- coming home, and visits ----
+const home = async (C, l, a, R) => { await turn(C, l, 6); const G = C.burrow(a.side).G; assert.equal(R.hosts.filter(h => h.side === a.side).length, 0, 'a war party is still out'); assert.equal(G.away.length, 0); return G; };
+test('a war party comes home from everywhere: its own gate, a halt, a walk back, and without any orders', async () => {
+  const { C, R, w, io } = realm({}), a = await player(C, 'Ashdown', goodSpot(R, w)), l = [a], seat = R.sides[a.side].seat;
+  arm(C, a.side, 5); const G = await enter(C, a), folk = () => C.burrow(a.side).G.units.filter(u => u.k === 'mole' && !u.gone).length, n = folk(), out = async () => { const r = await send(C, l, a, 'raise', { squads: squads(a).slice(0, 1) }); assert.ok(r.ok, r.why); return R.hosts.find(h => h.id === r.host); };
+  assert.ok(G);
+  let h = await out(); assert.equal(h.at, seat); assert.ok((await send(C, l, a, 'march', { h: h.id, to: seat })).ok); await home(C, l, a, R); assert.equal(folk(), n); // straight back in
+  h = await out(); await send(C, l, a, 'march', { h: h.id, to: seat + 1 }); await send(C, l, a, 'halt', { h: h.id }); await home(C, l, a, R); // stopped on the doorstep
+  h = await out(); await send(C, l, a, 'march', { h: h.id, to: seat + 1 }); await until(C, l, () => h.k === 'camp' && h.at === seat + 1, 3000, 'the way'); await enter(C, a, 'watch', { at: seat + 1 });
+  assert.ok((await send(C, l, a, 'march', { h: h.id, to: seat })).ok); assert.equal(a.G, null); await until(C, l, () => !R.hosts.includes(h), 3000, 'the way back'); await home(C, l, a, R);
+  await enter(C, a); h = await out(); await until(C, l, () => !R.hosts.includes(h), 1500, 'the end of the wait'); await home(C, l, a, R); assert.equal(folk(), n);
+  h = await out(); War.retreatFrom(C, h, seat + 1); await home(C, l, a, R); // beaten next door, and pushed back to the own gate
+  assert.equal(folk(), n); await same(C, a); healthy(C, io);
+});
+test('a war party walks about in the burrow of a friend, gives its loot, and goes home', async () => {
+  const { C, R, w, io } = realm({ pvp: false }), a = await player(C, 'Ashdown', goodSpot(R, w)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[a.side].seat, 4)), l = [a, b], seat = R.sides[a.side].seat;
+  arm(C, b.side, 5); await enter(C, a); await enter(C, b);
+  const r = await send(C, l, b, 'raise', { squads: squads(b) }), h = R.hosts.find(q => q.id === r.host), G = C.burrow(a.side).G;
+  h.loot = [{ t: 'trinket', m: 0, n: 1 }];
+  await send(C, l, b, 'march', { h: h.id, to: seat }); await until(C, l, () => h.k === 'inside', 6000, 'the way');
+  await enter(C, b, 'watch', { at: seat }); assert.equal(b.room.r, `b${a.side}`);
+  const men = () => G.units.filter(u => u.host === h.id && !u.gone); assert.equal(men().length, 5);
+  assert.ok(await new Promise(done => { b.order('band', { b: 0, k: 'move', at: G.start }, done); turn(C, l, 6); }), 'the order was refused');
+  await until(C, l, () => men().some(u => dist(u.i, G.start) < 4), 3000, 'the walk'); await turn(C, l, 300); assert.equal(h.k, 'inside');
+  b.order('alarm', {}); b.order('mark', { t: 'dig', r: { x0: 5, y0: 5, x1: 8, y1: 8 }, z: 15, depth: 1, prio: 0 }); const marks = G.desig.size; await turn(C, l, 6); assert.ok(!G.alarm && G.desig.size === marks, 'a guest gave orders to the burrow');
+  const had = G.items.size; assert.ok((await send(C, l, b, 'gift', { h: h.id })).ok); await turn(C, l, 4); assert.ok(G.items.size > had); assert.equal(h.loot.length, 0);
+  assert.match((await send(C, l, b, 'sendout', { h: h.id })).why, /visiting/); assert.ok((await send(C, l, a, 'sendout', { h: h.id })).ok); await turn(C, l, 30); assert.equal(h.k, 'camp'); assert.equal(men().length, 0);
+  assert.ok((await send(C, l, b, 'visit', { h: h.id })).ok); await turn(C, l, 4); assert.equal(h.k, 'inside'); assert.equal(men().length, 5);
+  await until(C, l, () => men().some(u => dist(u.i, G.start) < 6), 100, 'they stand where they stood');
+  const wild = R.sides[a.side]; War.sendRaid(C, wild, 3, 1); for (let k = 0; k < 6000 && !G.raid; k++) { for (const q of R.hosts) if (q !== h && q.k === 'march') q.due = Math.min(q.due, R.t); await turn(C, l, 1); }
+  await turn(C, l, 20); assert.ok(G.bands.filter(q => q.host === h.id).every(q => q.order.k === 'fight'), 'guests do not take up arms');
+  await send(C, l, b, 'march', { h: h.id, to: R.sides[b.side].seat }); for (let k = 0; k < 300 && R.hosts.includes(h); k++) { h.due = R.t; await turn(C, l, 10); }
+  await turn(C, l, 6); assert.equal(C.burrow(b.side).G.away.length, 0); await same(C, a); healthy(C, io);
+});
+test('visitors of a sleeping burrow walk in a copy, and step into the burrow itself when its owner comes back', async () => {
+  const { C, R, w, io } = realm({ pvp: false }), a = await player(C, 'Ashdown', goodSpot(R, w)), b = await player(C, 'Birchwick', goodSpot(R, w, R.sides[a.side].seat, 4)), seat = R.sides[a.side].seat, as = a.side;
+  arm(C, b.side, 5); await enter(C, a); await enter(C, b); const r = await send(C, [a, b], b, 'raise', { squads: squads(b) }), h = R.hosts.find(q => q.id === r.host);
+  await send(C, [a, b], b, 'march', { h: h.id, to: seat }); await until(C, [a, b], () => h.k === 'inside', 6000, 'the way'); await enter(C, b, 'watch', { at: seat });
+  a.close(); await until(C, [b], () => !C.burrow(as), 600, 'the sleep: guests alone must not keep a burrow awake'); assert.equal(h.k, 'camp'); assert.equal(b.G, null);
+  const kept = io.m.get(`b${as}`); await enter(C, b, 'watch', { at: seat }); assert.equal(b.room.visit, as); assert.ok(b.G.units.filter(u => u.host === h.id).length === 5);
+  b.order('band', { b: 0, k: 'move', at: b.G.start }); await turn(C, [b], 400); assert.equal(io.m.get(`b${as}`), kept, 'the copy was saved over the burrow'); assert.equal(b.faults, 0);
+  const again = await player(C, '', null, as); await turn(C, [b, again], 30); assert.ok(C.burrow(as)); assert.equal(h.k, 'inside'); assert.equal(b.G, null); assert.ok(![...C.rooms.keys()].includes(`l${seat}`));
+  await enter(C, b, 'watch', { at: seat }); assert.equal(b.room.r, `b${as}`); await enter(C, again); await turn(C, [b, again], 60); await same(C, b); healthy(C, io);
 });

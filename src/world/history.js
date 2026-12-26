@@ -31,7 +31,7 @@ export function startHistory(w, years) {
     events: [], siteAt: {}, roads: [], roadAt: new Uint8Array(WN), snaps: [], ages: [], dead: 0,
   });
   startLore(w);
-  record(w, 'age', `The world of ${w.name} cooled, and things began to dig.`, 1);
+  record(w, 'age', `The world of ${w.name} was born, and the first creatures began to dig.`, 1);
   const scale = Math.sqrt(WN / 3072);
   const dreads = Math.round((3 + 4 * scale) * [.4, 1, 1.8][P.beasts]), lesser = Math.round((4 + 7 * scale) * [.4, 1, 1.8][P.beasts]);
   for (let k = 0; k < dreads; k++) placeBeast(w, makeBeast(r), true);
@@ -51,7 +51,7 @@ function placeBeast(w, b, loud) {
   if (at < 0) return;
   b.id = w.beasts.length; b.home = b.at = at; b.born = w.year;
   w.beasts.push(b);
-  if (loud) record(w, 'beast', `{b${b.id}} stirred in {r${w.region[at]}}. ${b.desc}`, w.year ? 1 : 0);
+  if (loud) record(w, 'beast', `{b${b.id}} appeared in {r${w.region[at]}}. ${b.desc}`, w.year ? 1 : 0);
   else if (rnd(r) < .4) record(w, 'beast', `{b${b.id}}, a ${b.body}, made a lair in {r${w.region[at]}}.`);
 }
 function randomLand(w, ok, score = () => 0) {
@@ -103,7 +103,7 @@ function foundCiv(w, p, force) {
   const f = addFig(w, id, { role: P.title, site: s.id });
   c.leader = f.id;
   for (let k = 0; k < 5; k++) addFig(w, id, { site: s.id });
-  record(w, 'found', `{f${f.id}} gathered the ${P.n} at {s${s.id}} in {r${w.region[best]}} and founded {c${id}}, under the eye of {g${c.gods[0]}}.`, 1);
+  record(w, 'found', `{f${f.id}} led a group of ${P.n} to {r${w.region[best]}}. There they built {s${s.id}} and founded {c${id}}, under the protection of {g${c.gods[0]}}.`, 1);
 }
 
 function newSite(w, civ, at, pop, kind) {
@@ -144,8 +144,8 @@ export function ruin(w, s, how) {
   const c = w.civs[s.civ];
   if (liveSites(w, c).length || !c.alive) return;
   c.alive = false;
-  for (const f of livingFigs(w, c)) if (rnd(w.rng) < .6) kill(w, f, 'lost in the fall of their people');
-  record(w, 'fall', `With the loss of {s${s.id}}, {c${c.id}} passed out of history.`, 1);
+  for (const f of livingFigs(w, c)) if (rnd(w.rng) < .6) kill(w, f, 'died when their people fell');
+  record(w, 'fall', `{s${s.id}} was lost, and that was the end of {c${c.id}}.`, 1);
 }
 
 // ---------- one year ----------
@@ -162,7 +162,7 @@ export function stepYear(w) {
   const r = w.rng;
   // now and then, a bad summer across a whole latitude
   const dearth = rnd(r) < .025 ? { y: rnd(r), hard: .3 + rnd(r) * .4 } : null;
-  if (dearth) record(w, 'woe', `${pick(r, ['The summer never came', 'Frost lay on the fields until midsummer', 'The rains failed', 'Ash fell from a far-off fire-mountain'])}, and many went hungry.`, 1);
+  if (dearth) record(w, 'woe', `${pick(r, ['The summer never came', 'Frost lay on the fields until midsummer', 'The rains failed', 'Ash fell from a volcano far away'])}, and many went hungry.`, 1);
   for (const c of w.civs) {
     if (!c.alive) continue;
     const S = liveSites(w, c);
@@ -184,8 +184,8 @@ export function stepYear(w) {
   bands(w);
   hordes(w);
   riddles(w);
-  for (const s of w.live) if (s.pop < 6 && s.ruin === null && !s.player && s.kind !== 'spire') { if (s.pop > 0) record(w, 'fall', `The last families left {s${s.id}}.`); ruin(w, s, 'emptied by hard years'); }
-  for (const c of w.civs) if (c.alive && !liveSites(w, c).length) { c.alive = false; record(w, 'fall', `{c${c.id}} was no more.`, 1); }
+  for (const s of w.live) if (s.pop < 6 && s.ruin === null && !s.player && s.kind !== 'spire') { if (s.pop > 0) record(w, 'fall', `The last families left {s${s.id}}.`); ruin(w, s, 'everyone left after hard years'); }
+  for (const c of w.civs) if (c.alive && !liveSites(w, c).length) { c.alive = false; record(w, 'fall', `This was the end of {c${c.id}}.`, 1); }
   if (w.year % 5 === 0) returning(w);
   if (w.year % Math.max(5, Math.round(w.endYear / 50)) === 0 || w.year === w.endYear) snapshot(w);
   if (w.year % 10 === 0) { setAge(w); decade(w); }
@@ -213,7 +213,7 @@ function growSite(w, c, s, dearth) {
   s.pop = Math.max(0, Math.round(s.pop + s.pop * rate + (rnd(r) - .5) * 3));
   s.peak = Math.max(s.peak, s.pop);
   s.wealth += s.pop * .01;
-  if (s.pop < 6) { record(w, 'fall', `The last families left {s${s.id}}.`); ruin(w, s, 'abandoned'); return; }
+  if (s.pop < 6) { record(w, 'fall', `The last families left {s${s.id}}.`); ruin(w, s, 'everyone left'); return; }
   if (rnd(r) < .0018) disaster(w, s);
   if (s.pop > 90 && rnd(r) < .0006) outbreak(w, s);
   if (c.p === 'mole' && w.year - s.founded > 60 && rnd(r) < .0011) dugTooDeep(w, s);
@@ -223,18 +223,18 @@ function growSite(w, c, s, dearth) {
 function disaster(w, s) {
   const r = w.rng, k = lose(w, s, s.pop * (.15 + rnd(r) * .35));
   unsettle(w.civs[s.civ], 6);
-  if (rnd(r) < .25) record(w, 'woe', `${pick(r, ['The granary of', 'The great cellar under', 'A hillside above'])} {s${s.id}} fell in. ${k} were lost.`, k > 80 ? 1 : 0);
-  else if (w.river[s.at]) record(w, 'woe', `The river rose and drowned the lower halls of {s${s.id}}. ${k} were lost.`, k > 80 ? 1 : 0);
-  else record(w, 'woe', `Fire ran through {s${s.id}} in the night. ${k} were lost.`, k > 80 ? 1 : 0);
+  if (rnd(r) < .25) record(w, 'woe', `${pick(r, ['The granary of', 'The great cellar under', 'A hillside above'])} {s${s.id}} collapsed. ${k} died.`, k > 80 ? 1 : 0);
+  else if (w.river[s.at]) record(w, 'woe', `The river rose and flooded the lower halls of {s${s.id}}. ${k} died.`, k > 80 ? 1 : 0);
+  else record(w, 'woe', `A fire burned through {s${s.id}} in the night. ${k} died.`, k > 80 ? 1 : 0);
 }
 function dugTooDeep(w, s) {
   const k = lose(w, s, s.pop * .6);
-  record(w, 'woe', `{s${s.id}} dug too deep after heartsilver. Something unlit came up the shafts, and ${k} moles were never seen again.`, 1);
-  if (s.pop < 40) ruin(w, s, 'dug too deep');
+  record(w, 'woe', `{s${s.id}} dug too deep in search of heartsilver. Something came up out of the dark, and ${k} moles were never seen again.`, 1);
+  if (s.pop < 40) ruin(w, s, 'the moles dug too deep');
 }
 const FEATURES = {
   temple: ['a temple', 'faith'], library: ['a library', 'learning'], market: ['a great market', 'trade'], walls: ['a ring of walls', 'valour'],
-  house: ['a hearth-house', 'feasting'], tavern: ['a famous tavern', 'song'], academy: ['a school of healers', 'learning'], monument: ['a monument', 'craft'], tombs: ['a deep tomb', 'family'],
+  house: ['a guest house', 'feasting'], tavern: ['a famous tavern', 'song'], academy: ['a school of healers', 'learning'], monument: ['a monument', 'craft'], tombs: ['a deep tomb', 'family'],
 };
 function buildFeature(w, c, s) {
   const r = w.rng, open = Object.keys(FEATURES).filter(k => !s.feats.includes(k));
@@ -245,13 +245,13 @@ function buildFeature(w, c, s) {
   if (k === 'temple') {
     const g = pick(r, c.gods), o = { id: w.orders.length, n: orderName(r), god: g, seat: s.id, y: w.year, civ: c.id };
     w.orders.push(o);
-    record(w, 'faith', `{o${o.id}} raised a temple to {g${g}} in {s${s.id}}.`, rnd(r) < .2 ? 1 : 0);
+    record(w, 'faith', `{o${o.id}} built a temple to {g${g}} in {s${s.id}}.`, rnd(r) < .2 ? 1 : 0);
   } else if (k === 'house') {
     s.house = houseName(r);
-    record(w, 'found', `{s${s.id}} opened ${s.house}, where any honest traveller may eat, read and be mended.`, rnd(r) < .3 ? 1 : 0);
+    record(w, 'found', `{s${s.id}} opened ${s.house}, where every honest traveller can eat, read and be healed.`, rnd(r) < .3 ? 1 : 0);
   } else if (k === 'monument') {
     const f = [...w.figs].reverse().find(q => q.civ === c.id && q.dead !== null && q.role !== 'commoner');
-    record(w, 'culture', f ? `{s${s.id}} raised a monument to {f${f.id}}.` : `{s${s.id}} raised a monument to nobody in particular.`);
+    record(w, 'culture', f ? `{s${s.id}} built a monument to {f${f.id}}.` : `{s${s.id}} built a monument to nobody in particular.`);
   } else record(w, 'found', `{s${s.id}} built ${FEATURES[k][0]}.`);
 }
 
@@ -261,7 +261,7 @@ function folk(w, c) {
   for (const f of livingFigs(w, c)) {
     if (w.year < f.dies || f.curse === 'bloodless' || f.curse === 'hollow') continue;
     kill(w, f, 'died of old age');
-    if (f.role !== 'commoner') record(w, 'death', `{f${f.id}}, ${f.role.toLowerCase()} of {c${c.id}}, died in bed aged ${age(w, f)}.`);
+    if (f.role !== 'commoner') record(w, 'death', `{f${f.id}}, ${f.role.toLowerCase()} of {c${c.id}}, died in bed at the age of ${age(w, f)}.`);
   }
   if (c.live.length < 14 && rnd(r) < .4) addFig(w, c.id, { role: rnd(r) < .35 ? 'champion' : 'commoner' });
   for (const f of livingFigs(w, c)) {
@@ -314,16 +314,16 @@ function makeRelic(w, c, f, s) {
   const r = w.rng, a = { id: w.relics.length, n: relicName(r), type: relicType(r), maker: f.id, made: w.year, at: s.id, state: 'held at' };
   w.relics.push(a);
   if (f.role === 'commoner') f.role = 'relic-maker';
-  if (c.p === 'mole') record(w, 'relic', `{f${f.id}} heard the Hum, shut the door for ${ri(r, 3, 40)} days, and emerged with {a${a.id}}, ${an(a.type)}.`, rnd(r) < .15 ? 1 : 0);
-  else record(w, 'relic', `{f${f.id}} presented {a${a.id}}, ${an(a.type)}, to {s${s.id}}.`);
+  if (c.p === 'mole') record(w, 'relic', `{f${f.id}} had a strange and wonderful idea, worked behind a locked door for ${ri(r, 3, 40)} days, and came out with {a${a.id}}, ${an(a.type)}.`, rnd(r) < .15 ? 1 : 0);
+  else record(w, 'relic', `{f${f.id}} made {a${a.id}}, ${an(a.type)}, and gave it to {s${s.id}}.`);
 }
 function preach(w, c, f) {
   const r = w.rng, g = pick(r, w.gods);
   f.role = 'prophet';
   if (!c.gods.includes(g.id)) {
     c.gods.push(g.id);
-    record(w, 'faith', `{f${f.id}} dreamed of {g${g.id}} and turned many in {c${c.id}} to a new faith.`, rnd(r) < .15 ? 1 : 0);
-  } else record(w, 'faith', `{f${f.id}} spoke for {g${g.id}} in the streets of {s${f.site}}.`);
+    record(w, 'faith', `{f${f.id}} dreamed of {g${g.id}} and led many in {c${c.id}} to a new faith.`, rnd(r) < .15 ? 1 : 0);
+  } else record(w, 'faith', `{f${f.id}} preached about {g${g.id}} in the streets of {s${f.site}}.`);
 }
 function murder(w, c, f) {
   const r = w.rng, v = livingFigs(w, c).find(o => o !== f && o.site === f.site && adult(w, o)) || livingFigs(w, c).find(o => o !== f && adult(w, o));
@@ -332,9 +332,9 @@ function murder(w, c, f) {
   oathAgainst(w, v, f);
   const why = pick(r, ['over a card game', 'for an inheritance', 'over a borrowed ladder', 'in a jealous rage', 'and would not say why']);
   if (rnd(r) < .6) {
-    record(w, 'crime', `{f${f.id}} murdered {f${v.id}} ${why}, and was driven out of {c${c.id}}.`, v.role === PEOPLES[c.p].title ? 1 : 0);
+    record(w, 'crime', `{f${f.id}} murdered {f${v.id}} ${why}, and was thrown out of {c${c.id}}.`, v.role === PEOPLES[c.p].title ? 1 : 0);
     exile(w, c, f);
-  } else record(w, 'crime', `{f${v.id}} was found dead in {s${v.site ?? c.sites[0]}}. Nobody was ever blamed.`);
+  } else record(w, 'crime', `{f${v.id}} was found dead in {s${v.site ?? c.sites[0]}}. Nobody ever found out who did it.`);
 }
 function exile(w, c, f) {
   const r = w.rng;
@@ -344,7 +344,7 @@ function exile(w, c, f) {
     const at = nearLand(w, home, 9);
     b = { id: w.bands.length, n: bandName(r), leader: f.id, at, size: ri(r, 4, 12), alive: true, y: w.year, robberies: 0 };
     w.bands.push(b);
-    record(w, 'crime', `{f${f.id}} gathered the outlaws of {r${w.region[at]}} and called them {m${b.id}}.`);
+    record(w, 'crime', `{f${f.id}} formed a gang of outlaws in {r${w.region[at]}}. They called themselves {m${b.id}}.`);
   } else b.size++;
   f.role = 'outlaw'; f.band = b.id;
 }
@@ -362,8 +362,8 @@ function nearLand(w, at, d) {
 function defile(w, c, f) {
   const r = w.rng, o = pick(r, w.orders);
   f.curse = rnd(r) < .5 ? 'moonbitten' : 'bloodless';
-  const tail = f.curse === 'moonbitten' ? 'From then on {F} changed at every full moon into something that did not know its own name.' : 'From then on {F} cast no shadow, did not age, and was thirsty.';
-  record(w, 'curse', `{f${f.id}} drank the lamp oil in the temple of {o${o.id}}, and {g${o.god}} laid a curse. ${tail.replace('{F}', 'the wretch')}`, 1);
+  const tail = f.curse === 'moonbitten' ? 'From then on, they turned into a wild beast at every full moon.' : 'From then on, they were a vampire. They had no shadow, did not grow old, and drank blood.';
+  record(w, 'curse', `{f${f.id}} drank the holy lamp oil in the temple of {o${o.id}}, and {g${o.god}} put a curse on them. ${tail}`, 1);
 }
 function curseYear(w, c, f) {
   const r = w.rng, S = liveSites(w, c);
@@ -371,21 +371,21 @@ function curseYear(w, c, f) {
   if (f.curse === 'moonbitten' && rnd(r) < .22) {
     const s = pick(r, S), k = lose(w, s, ri(r, 1, 9));
     f.kills += k;
-    if (rnd(r) < .14) { kill(w, f, 'killed in beast shape'); record(w, 'curse', `The beast that troubled {s${s.id}} was killed at last. By morning it was {f${f.id}}.`, 1); } else record(w, 'curse', `A moon-beast came to {s${s.id}} and killed ${k}.`);
+    if (rnd(r) < .14) { kill(w, f, 'killed in the shape of a beast'); record(w, 'curse', `The beast that attacked {s${s.id}} was killed at last. In the morning, the body was that of {f${f.id}}.`, 1); } else record(w, 'curse', `A moon-beast came to {s${s.id}} at the full moon and killed ${k}.`);
   } else if (f.curse === 'bloodless' && rnd(r) < .25) {
     const s = pick(r, S), k = lose(w, s, ri(r, 1, 5));
     f.kills += k; f.site = s.id;
-    if (rnd(r) < .05) { kill(w, f, 'unmasked and burned'); record(w, 'curse', `{f${f.id}} was unmasked in {s${s.id}} after ${f.kills} quiet deaths, and burned at dawn.`, 1); } else if (rnd(r) < .3) record(w, 'curse', `${cap(['one', 'two', 'three', 'four', 'five'][k - 1] || 'some')} in {s${s.id}} ${k === 1 ? 'was' : 'were'} found pale and drained.`);
+    if (rnd(r) < .05) { kill(w, f, 'burned as a vampire'); record(w, 'curse', `{f${f.id}} was caught in {s${s.id}} and burned at dawn. The vampire had killed ${f.kills} in secret.`, 1); } else if (rnd(r) < .3) record(w, 'curse', `${cap(['one', 'two', 'three', 'four', 'five'][k - 1] || 'some')} ${k === 1 ? 'inhabitant' : 'inhabitants'} of {s${s.id}} ${k === 1 ? 'was' : 'were'} found dead, with no blood left.`);
   }
 }
 function hollowPact(w, c, f) {
   const r = w.rng, at = nearLand(w, w.sites[f.site ?? c.sites[0]].at, 12);
-  f.curse = 'hollow'; f.role = 'hollow scholar';
+  f.curse = 'hollow'; f.role = 'undead scholar';
   if (w.siteAt[at] !== undefined) return;
   const s = { id: w.sites.length, n: `the ${pick(r, ['Black', 'Silent', 'Bone', 'Leaning', 'Cold', 'Ninth'])} Spire`, civ: c.id, p: c.p, at, pop: 0, peak: 0, founded: w.year, kind: 'spire', ruin: null, feats: ['library'], wealth: 0, husks: ri(r, 5, 15), master: f.id };
   for (let k = 2; w.sites.some(q => q.n === s.n); k++) s.n = `${s.n.replace(/ \d+$/, '')} ${k}`;
   w.sites.push(s); w.siteAt[at] = s.id; f.site = s.id;
-  record(w, 'curse', `{f${f.id}}, afraid of death, read what should not be read and learned how to go on without a heartbeat. They raised {s${s.id}} in {r${w.region[at]}}.`, 1);
+  record(w, 'curse', `{f${f.id}} was afraid of death and used forbidden magic to go on without a heartbeat. They built {s${s.id}}, a tower of the walking dead, in {r${w.region[at]}}.`, 1);
 }
 function spires(w) {
   const r = w.rng;
@@ -399,16 +399,16 @@ function spires(w) {
     if (strength > defence) {
       const k = lose(w, t, t.pop * (.2 + rnd(r) * .5));
       s.husks += Math.round(k * .5);
-      record(w, 'curse', `The husks of {s${s.id}} walked on {s${t.id}}. ${k} died, and half of them got up again.`, 1);
-      if (t.pop < 15) ruin(w, t, 'emptied by husks');
+      record(w, 'curse', `The walking dead of {s${s.id}} attacked {s${t.id}}. ${k} died, and half of them rose again as husks.`, 1);
+      if (t.pop < 15) ruin(w, t, 'emptied by the walking dead');
     } else {
       const k = lose(w, t, ri(r, 2, 14));
       s.husks = Math.round(s.husks * .4);
       if (rnd(r) < .3) {
         s.ruin = w.year; s.how = 'torn down';
-        kill(w, m, 'dragged into the sunlight');
-        record(w, 'curse', `{s${t.id}} beat back the husks at a cost of ${k}, then marched on {s${s.id}} and pulled it down on {f${m.id}}.`, 1);
-      } else record(w, 'curse', `{s${t.id}} beat back the husks of {s${s.id}}. ${k} were lost.`);
+        kill(w, m, 'killed when their tower was torn down');
+        record(w, 'curse', `{s${t.id}} lost ${k} in a fight with the walking dead, but won. Then they marched to {s${s.id}} and tore down the tower of {f${m.id}}.`, 1);
+      } else record(w, 'curse', `{s${t.id}} drove away the walking dead of {s${s.id}}. ${k} died.`);
     }
   }
 }
@@ -424,10 +424,10 @@ function bands(w) {
       b.alive = false;
       const L = w.figs[b.leader];
       if (L.dead === null) kill(w, L, 'hanged as an outlaw');
-      record(w, 'crime', `{s${s.id}} hunted down {m${b.id}} and hanged {f${L.id}}.`);
+      record(w, 'crime', `{s${s.id}} caught {m${b.id}} and hanged their leader, {f${L.id}}.`);
     } else if (rnd(r) < .35) {
       const a = w.relics.find(q => q.at === s.id && q.state === 'held at');
-      if (a) { a.state = 'stolen by'; a.at = null; a.band = b.id; record(w, 'crime', `{m${b.id}} crept into {s${s.id}} and stole {a${a.id}}.`, 1); } else record(w, 'crime', `{m${b.id}} robbed the road to {s${s.id}}.`);
+      if (a) { a.state = 'stolen by'; a.at = null; a.band = b.id; record(w, 'crime', `{m${b.id}} crept into {s${s.id}} and stole {a${a.id}}.`, 1); } else record(w, 'crime', `{m${b.id}} robbed travellers on the road to {s${s.id}}.`);
       b.size += ri(r, 0, 2);
     }
   }
@@ -449,11 +449,11 @@ function raiseHorde(w) {
   const S = liveSites(w, c)[0], h = { id: w.hordes.length, n, leader: f.id, civ: c.id, at: S.at, size: ri(r, 80, 200) + Math.round(civPop(w, c) * .15), start: w.year, end: null, burned: 0 };
   w.hordes.push(h);
   f.role = 'warlord of the horde';
-  record(w, 'war', `{f${f.id}} drank from a skull, or said so, and vermin from every ditch in {r${w.region[S.at]}} came to the banner of {h${h.id}}.`, 1);
+  record(w, 'war', `{f${f.id}} called for war, and raiders from every ditch in {r${w.region[S.at]}} came to join {h${h.id}}.`, 1);
 }
 function march(w, h) {
   const r = w.rng, f = w.figs[h.leader];
-  if (f.dead !== null) { h.end = w.year; record(w, 'war', `Without {f${f.id}}, {h${h.id}} fell to quarrelling and melted away.`); return; }
+  if (f.dead !== null) { h.end = w.year; record(w, 'war', `{f${f.id}} was dead. Without a leader, {h${h.id}} quarrelled and broke up.`); return; }
   if (rnd(r) > .6) return;
   const t = w.live.filter(s => s.pop > 0 && !PEOPLES[w.civs[s.civ].p].foe).sort((a, b) => wdist(a.at, h.at) - wdist(b.at, h.at))[ri(r, 0, 2)];
   if (!t) return;
@@ -464,11 +464,11 @@ function march(w, h) {
   if (t.house) guard *= 1.3;
   if (hero && rnd(r) < .1 + hero.brave * .22) {
     const blade = w.relics.find(a => a.state === 'held at' && a.at !== null && w.sites[a.at]?.civ === c.id && ['spear', 'maul', 'shield'].includes(a.type));
-    kill(w, f, `slain by ${hero.n}`); hero.kills++; hero.role = 'hero'; h.end = w.year;
+    kill(w, f, `killed by ${hero.n}`); hero.kills++; hero.role = 'hero'; h.end = w.year;
     fame(w, hero, 3); oathAgainst(w, f, hero);
     const k = lose(w, t, ri(r, 5, 30));
-    x.win = c.id; x.lb = k; x.la = Math.round(h.size * .4); x.notes.push(`{f${hero.id}} slew {f${f.id}} in the gateway.`);
-    record(w, 'war', `{h${h.id}} came to {s${t.id}}, and {x${x.id}} began. When the gate gave way, {f${hero.id}} walked out alone${blade ? ` with {a${blade.id}}` : ` with ${pick(r, ['a bell-rope', 'a hay fork', 'a borrowed sword', 'nothing but a lantern'])}`} and slew {f${f.id}}. The horde broke by nightfall. ${k} are buried there.`, 1);
+    x.win = c.id; x.lb = k; x.la = Math.round(h.size * .4); x.notes.push(`{f${hero.id}} killed {f${f.id}} at the gate.`);
+    record(w, 'war', `{h${h.id}} came to {s${t.id}}, and {x${x.id}} began. When the gate broke, {f${hero.id}} walked out alone${blade ? ` with {a${blade.id}}` : ` with ${pick(r, ['a bell-rope', 'a hay fork', 'a borrowed sword', 'nothing but a lantern'])}`} and killed {f${f.id}}. By nightfall, the horde had run away. ${k} defenders died.`, 1);
     const a = { id: w.arts.length, n: `“The Ballad of ${hero.n.split(' ')[0]} at the Gate”`, kind: 'ballad', mood: 'rousing', by: hero.id, y: w.year };
     w.arts.push(a);
     record(w, 'culture', `{t${a.id}} was sung for the first time, in {s${t.id}}.`);
@@ -485,9 +485,9 @@ function march(w, h) {
   } else {
     x.win = c.id; x.la = ri(r, 20, 70); x.lb = lose(w, t, ri(r, 2, 14));
     h.size -= x.la;
-    record(w, 'war', `{s${t.id}} barred its gates and {h${h.id}} broke its teeth on them at {x${x.id}}.`);
+    record(w, 'war', `{s${t.id}} shut its gates, and {h${h.id}} could not break in at {x${x.id}}.`);
   }
-  if (h.size < 40) { h.end = w.year; f.role = 'outlaw'; record(w, 'war', `{h${h.id}} was scattered, and {f${f.id}} fled with a handful of followers.`, 1); }
+  if (h.size < 40) { h.end = w.year; f.role = 'outlaw'; record(w, 'war', `{h${h.id}} was beaten and broken up, and {f${f.id}} fled with a few followers.`, 1); }
 }
 // Relics are hidden behind riddles, and sometimes found by the young and stubborn.
 function riddles(w) {
@@ -498,7 +498,7 @@ function riddles(w) {
     const s = pick(r, w.live.filter(q => q.pop > 0)), c = s && w.civs[s.civ], f = c && livingFigs(w, c).find(q => age(w, q) > 9 && q.clever > .5);
     if (!f) return;
     lost.state = 'held at'; lost.at = s.id; f.role = f.role === 'commoner' ? 'finder' : f.role;
-    record(w, 'relic', `{f${f.id}} solved the riddle “${lost.riddle}” and brought {a${lost.id}} home to {s${s.id}}.`, 1);
+    record(w, 'relic', `{f${f.id}} solved the riddle “${lost.riddle}” and brought {a${lost.id}} back to {s${s.id}}.`, 1);
     return;
   }
   const a = w.relics.find(q => q.state === 'held at' && rnd(r) < .1);
@@ -506,7 +506,7 @@ function riddles(w) {
   const s = w.sites[a.at], f = livingFigs(w, w.civs[s.civ]).find(q => adult(w, q));
   if (!f) return;
   a.state = 'hidden'; a.at = null; a.riddle = pick(r, RIDDLES);
-  record(w, 'relic', `Fearing thieves, {f${f.id}} hid {a${a.id}} and left only a riddle: “${a.riddle}.”`);
+  record(w, 'relic', `{f${f.id}} was afraid of thieves, hid {a${a.id}} and left only a riddle: “${a.riddle}.”`);
 }
 
 // ---------- rulers ----------
@@ -518,7 +518,7 @@ function offices(w, c) {
     const n = heir || (adults.length ? pick(r, adults) : addFig(w, c.id));
     n.role = P.title; c.leader = n.id;
     if (heir) { if (c.regent !== heir.id && adult(w, heir)) record(w, 'rule', `{f${n.id}} inherited the leadership of {c${c.id}} from {f${old.id}}.`); }
-    else if (P.elect) record(w, 'rule', `{f${n.id}} was elected Elder of {c${c.id}}, promising ${pick(r, ['wider tunnels', 'cheaper stout', 'a ban on whistling', 'no more beet soup', 'peace', 'better hats', 'dry cellars', 'fewer meetings'])}.`);
+    else if (P.elect) record(w, 'rule', `{f${n.id}} was elected leader of {c${c.id}} and promised ${pick(r, ['wider tunnels', 'cheaper beer', 'a ban on whistling', 'no more beet soup', 'peace', 'better hats', 'dry cellars', 'fewer meetings'])}.`);
     else record(w, 'rule', `{f${n.id}} ${pick(r, ['seized', 'talked their way into', 'bought', 'won'])} the leadership of {c${c.id}}.`);
   }
   regency(w, c);
@@ -544,7 +544,7 @@ function civilStrife(w, c) {
   c.live.splice(c.live.indexOf(rebel.id), 1);
   d.live.push(rebel.id); rebel.civ = id; rebel.role = PEOPLES[c.p].title; rebel.site = far.id;
   for (const s of S) if (s === far || (s !== S[0] && wdist(s.at, far.at) < 7)) { s.civ = id; d.sites.push(s.id); }
-  record(w, 'rule', `{f${rebel.id}} led {s${far.id}} out of {c${c.id}} ${pick(r, ['over taxes', 'over a heresy', 'after an unforgivable banquet', 'in the name of liberty'])}, and founded {c${id}}.`, 1);
+  record(w, 'rule', `{f${rebel.id}} led {s${far.id}} out of {c${c.id}} ${pick(r, ['because of the taxes', 'after a quarrel about the gods', 'after a terrible banquet', 'in the name of freedom'])}, and founded {c${id}}.`, 1);
 }
 
 function expand(w, c, S) {
@@ -601,8 +601,8 @@ function diplomacy(w, c) {
   if (rel >= 4) return undefined;
   c.rel[o.id] = o.rel[c.id] = rel + 1;
   if (rel < 2 && w.roads.length < 160 && road(w, g.pair[0], g.pair[1])) record(w, 'trade', `{c${c.id}} and {c${o.id}} opened a trade road between {s${g.pair[0].id}} and {s${g.pair[1].id}}.`);
-  else if (rel === 3) record(w, 'trade', `{c${c.id}} and {c${o.id}} swore to stand together in any war.`, 1);
-  else record(w, 'trade', `{c${c.id}} and {c${o.id}} ${pick(r, ['signed an accord', 'exchanged gifts of cheese', 'agreed on the price of salt', 'held a joint festival', 'settled an old quarrel over fishing'])}.`);
+  else if (rel === 3) record(w, 'trade', `{c${c.id}} and {c${o.id}} promised to help each other in every war.`, 1);
+  else record(w, 'trade', `{c${c.id}} and {c${o.id}} ${pick(r, ['signed an agreement', 'exchanged gifts of cheese', 'agreed on the price of salt', 'held a joint festival', 'settled an old quarrel over fishing'])}.`);
   return undefined;
 }
 function kidnap(w, foe, prey) {
@@ -611,7 +611,7 @@ function kidnap(w, foe, prey) {
   prey.live.splice(prey.live.indexOf(pup.id), 1);
   foe.live.push(pup.id);
   pup.civ = foe.id; pup.stolen = w.year; pup.role = 'champion'; pup.site = foe.sites[0];
-  record(w, 'crime', `{c${foe.id}} snatched {f${pup.id}} from their bed, and raised the child as one of their own.`, 1);
+  record(w, 'crime', `{c${foe.id}} stole {f${pup.id}} from bed at night, and brought the child up as one of their own.`, 1);
 }
 export function startWar(w, a, b, g, cause) {
   const r = w.rng;
@@ -621,13 +621,13 @@ export function startWar(w, a, b, g, cause) {
   w.wars.push(v);
   a.rel[b.id] = b.rel[a.id] = -2;
   const relic = w.relics.find(q => q.state === 'held at' && q.at !== null && w.sites[q.at].civ === b.id && w.figs[q.maker]?.civ === a.id);
-  let why = pick(r, ['a disputed bridge', 'an insult at a wedding', 'grazing rights', 'hunger', 'nothing anyone can remember', 'a badly translated letter']);
+  let why = pick(r, ['a bridge that both sides wanted', 'an insult at a wedding', 'grazing land', 'hunger', 'something that nobody can remember', 'a badly translated letter']);
   if (cause) why = cause;
-  else if (relic) why = `the return of {a${relic.id}}`;
-  else if (g.d < 6) why = `the crowded country around {s${g.pair[1].id}}`;
-  else if (!a.gods.some(q => b.gods.includes(q)) && rnd(r) < .3) why = `the worship of {g${b.gods[0]}}`;
-  record(w, 'war', `{c${a.id}} marched on {c${b.id}} over ${why}. So began {w${v.id}}.`, 1);
-  for (const o of w.civs) if (o.alive && o !== a && o !== b && (o.rel[b.id] || 0) >= 4 && !atWar(w, o.id, a.id)) { v.allies.push(o.id); record(w, 'war', `{c${o.id}} kept their oath and joined {c${b.id}}.`); }
+  else if (relic) why = `{a${relic.id}}, a treasure that they wanted back`;
+  else if (g.d < 6) why = `the crowded land around {s${g.pair[1].id}}`;
+  else if (!a.gods.some(q => b.gods.includes(q)) && rnd(r) < .3) why = `faith in {g${b.gods[0]}}`;
+  record(w, 'war', `{c${a.id}} attacked {c${b.id}} because of ${why}. This was the start of {w${v.id}}.`, 1);
+  for (const o of w.civs) if (o.alive && o !== a && o !== b && (o.rel[b.id] || 0) >= 4 && !atWar(w, o.id, a.id)) { v.allies.push(o.id); record(w, 'war', `{c${o.id}} kept their promise and joined the war on the side of {c${b.id}}.`); }
 }
 function campaign(w, v) {
   if (!warYear(w, v)) { endWar(w, v); return; }
@@ -639,9 +639,9 @@ function endWar(w, v) {
   if (v.siege) { w.battles[v.siege.x].end = w.year; v.siege = null; }
   const X = w.civs[v.a], Y = w.civs[v.b], until = w.year + ri(r, 5, 25);
   X.truce = { ...X.truce, [Y.id]: until }; Y.truce = { ...Y.truce, [X.id]: until };
-  if (v.sa === v.sb) { record(w, 'war', `{w${v.id}} ended in a weary truce after ${v.dead} deaths.`, 1); return; }
+  if (v.sa === v.sb) { record(w, 'war', `{w${v.id}} ended without a winner. ${v.dead || 'Nobody'} died.`, 1); return; }
   const win = v.sa > v.sb ? v.a : v.b, los = v.sa > v.sb ? v.b : v.a, L = w.civs[los];
-  if (L.alive && w.civs[win].alive && rnd(r) < .3) { L.tribute = win; record(w, 'war', `{w${v.id}} ended. {c${los}} agreed to pay tribute to {c${win}}. ${v.dead} dead.`, 1); } else if (L.alive && rnd(r) < .4) record(w, 'war', `{w${v.id}} ended. By treaty, {c${los}} gave {c${win}} ${pick(r, ['the fishing of one river', 'forty carts of timber', 'a written apology', 'two bridges and a mill', 'the right to hold a market', 'a promise of twenty quiet years'])}. ${v.dead} dead.`, 1); else record(w, 'war', `{w${v.id}} ended. {c${win}} had the better of it. ${v.dead} dead.`, 1);
+  if (L.alive && w.civs[win].alive && rnd(r) < .3) { L.tribute = win; record(w, 'war', `{w${v.id}} ended. {c${los}} lost, and had to pay {c${win}} every year. ${v.dead || 'Nobody'} died.`, 1); } else if (L.alive && rnd(r) < .4) record(w, 'war', `{w${v.id}} ended. {c${los}} lost, and gave {c${win}} ${pick(r, ['the right to fish in one river', 'forty carts of timber', 'a written apology', 'two bridges and a mill', 'the right to hold a market', 'a promise of twenty years of peace'])}. ${v.dead || 'Nobody'} died.`, 1); else record(w, 'war', `{w${v.id}} ended. {c${win}} won. ${v.dead || 'Nobody'} died.`, 1);
 }
 // ---------- beasts ----------
 function beasts(w) {
@@ -665,14 +665,14 @@ function rampage(w, b, s) {
   if (def && rnd(r) < (great ? .2 : .5)) {
     b.alive = false; b.died = w.year; b.slayer = def.id; def.kills++;
     fame(w, def, great ? 3 : 1);
-    if (def.role === 'champion') def.role = great ? 'dread-slayer' : 'champion';
-    record(w, 'beast', `{b${b.id}} fell upon {s${s.id}}, killing ${k}, until {f${def.id}} struck it down with a ${pick(r, ['maul', 'spear', 'soup ladle', 'broken stool', 'borrowed shovel', 'bread knife'])}.`, great ? 1 : 0);
+    if (def.role === 'champion') def.role = great ? 'monster-slayer' : 'champion';
+    record(w, 'beast', `{b${b.id}} attacked {s${s.id}} and killed ${k}, until {f${def.id}} killed it with a ${pick(r, ['maul', 'spear', 'soup ladle', 'broken stool', 'borrowed shovel', 'bread knife'])}.`, great ? 1 : 0);
     return;
   }
   let tail = '';
-  if (def && rnd(r) < .4) { kill(w, def, `slain by ${b.n}`); tail += `, {f${def.id}} among them`; }
+  if (def && rnd(r) < .4) { kill(w, def, `killed by ${b.n}`); tail += `. {f${def.id}} was one of the dead`; }
   const a = w.relics.find(q => q.at === s.id && q.state === 'held at');
-  if (great && a && rnd(r) < .5) { a.state = 'hoarded by'; a.at = null; a.beast = b.id; tail += `, and carried off {a${a.id}}`; }
+  if (great && a && rnd(r) < .5) { a.state = 'hoarded by'; a.at = null; a.beast = b.id; tail += `. It carried off {a${a.id}}`; }
   record(w, 'beast', `{b${b.id}} came to {s${s.id}} and killed ${k}${tail}.`, great ? 1 : 0);
   if (s.pop < 12) { record(w, 'fall', `{s${s.id}} was left in ruins.`); ruin(w, s, `destroyed by ${b.n}`); }
 }
@@ -682,15 +682,15 @@ function hunt(w, c, f) {
   const b = w.beasts.filter(q => q.alive).sort((p, q) => wdist(p.at, from.at) - wdist(q.at, from.at))[0];
   if (!b) return;
   if (rnd(r) > (b.rank === 'dread' ? .16 : .4) + f.brave * .2) {
-    b.kills++; kill(w, f, `slain hunting ${b.n}`);
-    record(w, 'beast', `{f${f.id}} went looking for {b${b.id}}, and found it.`);
+    b.kills++; kill(w, f, `killed while hunting ${b.n}`);
+    record(w, 'beast', `{f${f.id}} went to hunt {b${b.id}}, and did not come back.`);
     return;
   }
   b.alive = false; b.died = w.year; b.slayer = f.id; f.kills++; fame(w, f, b.rank === 'dread' ? 3 : 1);
-  if (b.rank === 'dread') f.role = 'dread-slayer';
+  if (b.rank === 'dread') f.role = 'monster-slayer';
   const a = w.relics.find(q => q.beast === b.id && q.state === 'hoarded by');
   if (a) { a.state = 'held at'; a.at = from.id; }
-  record(w, 'beast', `{f${f.id}} tracked {b${b.id}} to its lair and killed it${a ? `, bringing home {a${a.id}}` : ''}.`, b.rank === 'dread' ? 1 : 0);
+  record(w, 'beast', `{f${f.id}} tracked {b${b.id}} to its lair and killed it.${a ? ` They brought home {a${a.id}}.` : ''}`, b.rank === 'dread' ? 1 : 0);
 }
 
 // ---------- ages ----------
@@ -708,6 +708,6 @@ function setAge(w) {
   const n = ageOf(w), last = w.ages[w.ages.length - 1];
   if (last && last.n === n) return;
   w.ages.push({ n, y: w.year });
-  if (last) record(w, 'age', `${cap(last.n)} gave way to ${n}.`, 1);
+  if (last) record(w, 'age', `${cap(last.n)} ended, and ${n} began.`, 1);
 }
 export const ageName = w => (w.ages.length ? w.ages[w.ages.length - 1].n : 'the First Morning');

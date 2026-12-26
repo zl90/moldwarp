@@ -19,9 +19,9 @@ const partList = m => Object.entries(m).map(([t, n]) => many(n, partName(t))).jo
 // ---------- the list in the Build menu ----------
 export function planList() {
   const G = G_(), l = G.works.filter(w => w.kind !== 'run' || !w.done);
-  return `${l.length ? `<h3>Great works</h3>${l.map(workRow).join('')}<h3>New plans</h3>` : ''}<p>Set down a whole building at once. The folk with the Building labour raise it storey by storey.</p>
-  ${Object.entries(PLANS).map(([k, p]) => btn(`${pic(`k:${k}`, 'model')}<span class="grow"><b>${esc(p.n)}</b><small>${esc(p.d)}</small><small>${num(bill(draft(k, firstSizes(k))).any)} stones, blocks or logs</small></span>`, 'plan', { k, cls: 'li' })).join('')}
-  <p class="dim">A boulder makes one tile. A stonecutter cuts it into four blocks, and each block makes one tile too. So cut blocks first.</p>`;
+  return `${l.length ? `<h3>Your building projects</h3>${l.map(workRow).join('')}<h3>Start a new one</h3>` : ''}<p>Place a whole building at once. Moles with the Building job build it floor by floor.</p>
+  ${Object.entries(PLANS).map(([k, p]) => btn(`${pic(`k:${k}`, 'model')}<span class="grow"><b>${esc(p.n)}</b><small>${esc(p.d)}</small><small>Needs ${num(bill(draft(k, firstSizes(k))).any)} stones, blocks or logs</small></span>`, 'plan', { k, cls: 'li' })).join('')}
+  <p class="dim">Cut your boulders into blocks first. One boulder builds only one tile. A stonecutter cuts it into four blocks, and they build four tiles.</p>`;
 }
 function workRow(w) {
   const p = progress(G_(), w);
@@ -29,10 +29,10 @@ function workRow(w) {
 }
 function stateOf(G, w, p) {
   if (w.done) return p.n < p.all ? `Damaged: ${many(p.all - p.n, 'tile')} missing` : 'Finished';
-  const pct = `${Math.floor(p.n / Math.max(1, p.all) * 100)}% raised`;
+  const pct = `${Math.floor(p.n / Math.max(1, p.all) * 100)}% built`;
   if (w.paused) return `${pct}, paused`;
-  if (w.up) return `The walls stand. ${many(p.fit, 'thing')} still to fit`;
-  return w.stuck ? `${pct}, stopped` : pct;
+  if (w.up) return `The walls are done. ${many(p.fit, 'item')} still to add`;
+  return w.stuck ? `${pct}, stuck` : pct;
 }
 
 // ---------- setting a plan down ----------
@@ -75,10 +75,10 @@ function start(k) {
 const step = (t, k, r, n) => `<span class="lab">${n}</span>${btn(ic('minus'), 'psize', { k, v: -1, aria: `${n}, less`, off: t.o[k] <= r[0] })}<b class="n">${t.o[k]}</b>${btn(ic('plus'), 'psize', { k, v: 1, aria: `${n}, more`, off: t.o[k] >= r[1] })}`;
 export function planPanel(t, matWord) {
   const p = PLANS[t.kind], P = draft(t.kind, sizes(t)), b = bill(P), have = inStore(G_(), t.mat), why = t.s && t.s.why;
-  return `<div class="planned">${pic(`k:${t.kind}:${[t.o.a, t.o.b, t.o.f, t.o.turn, t.o.pave].join()}`, 'model')}<p class="hint"><b>${esc(p.n)}</b> Takes ${num(b.any)} ${esc(stuffWord(t.mat))}. You have ${num(have)}. <span class="${why ? 'ill' : 'good'}">${why ? esc(why) : 'It fits here.'}</span></p></div>
-  <div class="row scroll steps">${p.a ? step(t, 'a', [p.a[1], p.a[2]], p.a[0]) : ''}${p.b ? step(t, 'b', [p.b[1], p.b[2]], p.b[0]) : ''}${p.f ? step(t, 'f', p.f, p.fn ? `${p.fn} storeys` : 'Storeys') : ''}</div>
-  <div class="row gap">${btn('Turn', 'pturn')}${btn('Find room', 'pfind')}${btn(esc(matWord(t.mat)), 'tmat')}${btn(t.o.pave ? 'Paved' : 'Bare ground', 'ppave', { cls: t.o.pave ? 'on' : '' })}</div>
-  <div class="row gap">${btn(`${ic('left')} Others`, 'plans')}<span class="grow"></span>${btn('Cancel', 'tdone')}${btn('Build here', 'pbuild', { cls: 'pri', off: !!why })}</div>`;
+  return `<div class="planned">${pic(`k:${t.kind}:${[t.o.a, t.o.b, t.o.f, t.o.turn, t.o.pave].join()}`, 'model')}<p class="hint"><b>${esc(p.n)}</b> Needs ${num(b.any)} ${esc(stuffWord(t.mat))}. You have ${num(have)}. <span class="${why ? 'ill' : 'good'}">${why ? esc(why) : 'It fits here.'}</span></p></div>
+  <div class="row scroll steps">${p.a ? step(t, 'a', [p.a[1], p.a[2]], p.a[0]) : ''}${p.b ? step(t, 'b', [p.b[1], p.b[2]], p.b[0]) : ''}${p.f ? step(t, 'f', p.f, p.fn ? `Floors (${p.fn.toLowerCase()})` : 'Floors') : ''}</div>
+  <div class="row gap">${btn('Turn', 'pturn')}${btn('Find a spot', 'pfind')}${btn(esc(matWord(t.mat)), 'tmat')}${btn(t.o.pave ? 'Floor: yes' : 'Floor: no', 'ppave', { cls: t.o.pave ? 'on' : '' })}</div>
+  <div class="row gap">${btn(`${ic('left')} Back`, 'plans')}<span class="grow"></span>${btn('Cancel', 'tdone')}${btn('Build here', 'pbuild', { cls: 'pri', off: !!why })}</div>`;
 }
 // One finger moves the plan. A drag that starts on it keeps hold of the same spot, and a tap brings the middle there.
 export function planDrag(t, a, b) {
@@ -95,48 +95,48 @@ export function planDrop(t, a, b) {
 
 // ---------- the same part on many tiles ----------
 export const RUNS = new Set(['wall', 'support', 'slit', 'stair', 'battlement']);
-export const runRow = t => (RUNS.has(t.type) ? `${t.type === 'battlement' ? '' : `<span class="lab">Height</span>${btn(ic('minus'), 'thigh', { k: -1, aria: 'Less height', off: (t.high || 1) < 2 })}<b class="n">${t.high || 1}</b>${btn(ic('plus'), 'thigh', { k: 1, aria: 'More height', off: t.high > 7 })}`}${t.type === 'stair' ? '' : btn(t.ring ? 'Outline only' : 'Whole area', 'tring', { cls: t.ring ? 'on' : '' })}` : '');
+export const runRow = t => (RUNS.has(t.type) ? `${t.type === 'battlement' ? '' : `<span class="lab">Height</span>${btn(ic('minus'), 'thigh', { k: -1, aria: 'Lower', off: (t.high || 1) < 2 })}<b class="n">${t.high || 1}</b>${btn(ic('plus'), 'thigh', { k: 1, aria: 'Higher', off: t.high > 7 })}`}${t.type === 'stair' ? '' : btn(t.ring ? 'Shape: outline' : 'Shape: filled', 'tring', { cls: t.ring ? 'on' : '' })}` : '');
 export function layRun(t, r) {
   const high = t.high || 1;
   act('run', { type: t.type, r, z: V.z, high, ring: t.ring ? 1 : 0, mat: t.mat }, o => {
-    if (o.why) toast(o.why); else if (high > 1) toast(`${BUILD[t.type].n} marked, ${high} levels high. The folk start at the bottom.`);
+    if (o.why) toast(o.why); else if (high > 1) toast(`${BUILD[t.type].n} planned, ${high} levels high. The builders start at the bottom.`);
   });
 }
 
 // ---------- one great work ----------
 function workSheet(id) {
   const w = workOf(G_(), id);
-  if (!w) { toast('That work is finished.'); return; }
-  sheet(cap(w.name), () => { const q = workOf(G_(), id); return q ? workBody(G_(), q) : '<p>It is finished.</p>'; }, { live: 1, tall: 1, back: 'plans' });
+  if (!w) { toast('This building is finished.'); return; }
+  sheet(cap(w.name), () => { const q = workOf(G_(), id); return q ? workBody(G_(), q) : '<p>This building is finished.</p>'; }, { live: 1, tall: 1, back: 'plans' });
 }
 function workBody(G, w) {
   const p = progress(G, w), broken = w.done && p.n < p.all, run = w.kind === 'run', need = missing(G, w), lack = w.done ? [] : shortOf(G, w), left = p.all - p.n, have = inStore(G, w.mat);
   const level = Math.max(1, Math.min(w.size[5], Math.floor(w.stage / 8)));
-  let h = `${pic(`w:${w.id}:${p.n + p.fit}`, 'big model')}${meter(p.n / Math.max(1, p.all) * 100, 'var(--gold)')}<p><b>${esc(stateOf(G, w, p))}.</b> ${num(p.n)} of ${num(p.all)} tiles stand.</p>`;
-  if (!w.done && !w.up) h += kv([['At work on', w.stage < 8 ? 'the ground' : `level ${level} of ${w.size[5]}`], ['Built from', esc(stuffWord(w.mat))], ['In store', num(have), have < Math.min(20, left) ? 'ill' : '']]);
-  if (w.block && !w.done && !w.paused) h += `<h3>In the way</h3><p>${esc(cap(w.block.why.replace(/\.$/, '')))}.</p><div class="row wrap">${btn('Show on map', 'goto', { k: w.block.i })}${btn('Leave this tile out', 'wskip', { k: w.id, i: w.block.i })}</div>`;
-  if (!w.done && !w.paused && !w.up && left > have) h += `<h3>Materials</h3><p>It still takes ${num(left)}, and you have ${num(have)}. ${w.mat === 'wood' ? 'Fell more trees.' : 'Dig more stone, and cut it into blocks. One boulder makes four.'}</p>${w.mat === 'wood' ? '' : btn('Order blocks', 'worder', { k: w.id, t: 'block', n: Math.min(200, left - have) })}`;
-  if (Object.keys(need).length && !w.done) h += `<h3>Still to fit</h3><p>${esc(cap(partList(need)))}.</p>${lack.length ? `<p class="dim">The stores lack ${esc(lack.map(([k, n]) => `${KIND[k] || k} (${n})`).join(', '))}.</p><div class="row wrap">${lack.map(([k, n]) => btn(`Order ${esc(KIND[k] || k)}`, 'worder', { k: w.id, t: k, n })).join('')}</div>` : ''}`;
-  if (broken) h += `<p class="ill">${many(left, 'tile')} of it ${left === 1 ? 'is' : 'are'} gone.</p>${btn('Mend it', 'wmend', { k: w.id, cls: 'pri' })}`;
-  if (!w.done) h += `<h3>How many hands</h3>${chips(HANDS.map(([n], k) => [k, n]), 'whands', w.hands ?? 1, { w: w.id })}<p class="dim">Fewer folk build when food or drink runs short.</p>`;
+  let h = `${pic(`w:${w.id}:${p.n + p.fit}`, 'big model')}${meter(p.n / Math.max(1, p.all) * 100, 'var(--gold)')}<p><b>${esc(stateOf(G, w, p))}.</b> ${num(p.n)} of ${num(p.all)} tiles are built.</p>`;
+  if (!w.done && !w.up) h += kv([['Now building', w.stage < 8 ? 'the ground' : `level ${level} of ${w.size[5]}`], ['Material', esc(stuffWord(w.mat))], ['You have', num(have), have < Math.min(20, left) ? 'ill' : '']]);
+  if (w.block && !w.done && !w.paused) h += `<h3>What is wrong</h3><p>${esc(cap(w.block.why.replace(/\.$/, '')))}.</p><div class="row wrap">${btn('Show on map', 'goto', { k: w.block.i })}${btn('Skip this tile', 'wskip', { k: w.id, i: w.block.i })}</div>`;
+  if (!w.done && !w.paused && !w.up && left > have) h += `<h3>Materials</h3><p>It still needs ${num(left)}, and you have ${num(have)}. ${w.mat === 'wood' ? 'Chop more trees.' : 'Dig more stone, and cut it into blocks. One boulder makes four.'}</p>${w.mat === 'wood' ? '' : btn('Order blocks', 'worder', { k: w.id, t: 'block', n: Math.min(200, left - have) })}`;
+  if (Object.keys(need).length && !w.done) h += `<h3>Still to add</h3><p>${esc(cap(partList(need)))}.</p>${lack.length ? `<p class="dim">You still need these goods: ${esc(lack.map(([k, n]) => `${KIND[k] || k} (${n})`).join(', '))}.</p><div class="row wrap">${lack.map(([k, n]) => btn(`Order ${esc(KIND[k] || k)}`, 'worder', { k: w.id, t: k, n })).join('')}</div>` : ''}`;
+  if (broken) h += `<p class="ill">${many(left, 'tile')} ${left === 1 ? 'is' : 'are'} missing.</p>${btn('Repair', 'wmend', { k: w.id, cls: 'pri' })}`;
+  if (!w.done) h += `<h3>How many moles build</h3>${chips(HANDS.map(([n], k) => [k, n]), 'whands', w.hands ?? 1, { w: w.id })}<p class="dim">Fewer moles build when food or drink runs short.</p>`;
   if (!run) h += `<h3>Name</h3><div class="row"><input class="grow" id="wname" maxlength="40" value="${esc(w.name)}" data-change="wname" data-k="${w.id}" aria-label="Name"></div>`;
-  h += `<div class="row wrap gap">${btn('Show on map', 'goto', { k: w.at })}${w.done ? '' : btn(w.paused ? 'Carry on' : 'Pause', 'whold', { k: w.id, cls: w.paused ? 'pri' : '' })}${w.done ? '' : btn('Stop for good', 'wstop', { k: w.id, cls: 'bad' })}</div>`;
+  h += `<div class="row wrap gap">${btn('Show on map', 'goto', { k: w.at })}${w.done ? '' : btn(w.paused ? 'Continue' : 'Pause', 'whold', { k: w.id, cls: w.paused ? 'pri' : '' })}${w.done ? '' : btn('Stop for good', 'wstop', { k: w.id, cls: 'bad' })}</div>`;
   return h;
 }
-const KIND = { glass: 'glass', cloth: 'cloth', gear: 'cogsets', door: 'doors', bed: 'beds', chest: 'chests', cabinet: 'cabinets', table: 'tables', chair: 'stools', altar: 'altars', statue: 'statues', bell: 'a great bell', lantern: 'lanterns', metal: 'metal bars', log: 'logs' };
+const KIND = { glass: 'glass', cloth: 'cloth', gear: 'cogs', door: 'doors', bed: 'beds', chest: 'chests', cabinet: 'cabinets', table: 'tables', chair: 'stools', altar: 'altars', statue: 'statues', bell: 'a great bell', lantern: 'lanterns', metal: 'metal bars', log: 'logs' };
 export const workLink = b => { const w = b.wk && workOf(G_(), b.wk); return w ? btn(`Part of ${esc(w.name)}`, 'work', { k: w.id }) : ''; };
 export function plannedHere(G, i) { // the page of a tile tells which plan wants it
   const l = pending(G, i);
   if (!l) return '';
   const [w, c] = l;
-  return `<h3>Planned</h3><p>${esc(cap(BUILD[c[1]] ? partName(c[1]) : 'clear ground'))}, part of ${esc(w.name)}.</p><div class="row wrap">${btn('See the whole work', 'work', { k: w.id })}${btn('Leave this tile out', 'wskip', { k: w.id, i })}</div>`;
+  return `<h3>Planned</h3><p>${esc(cap(BUILD[c[1]] ? partName(c[1]) : 'clear ground'))}, part of ${esc(w.name)}.</p><div class="row wrap">${btn('Show the whole plan', 'work', { k: w.id })}${btn('Skip this tile', 'wskip', { k: w.id, i })}</div>`;
 }
 const T_ = fn => d => { const t = V.tool; if (t && t.k === 'plan') { fn(t, d); lay(t, t.cx, t.cy); app.look(); } };
 on({
   plan: d => start(d.k),
   psize: T_((t, d) => { const p = PLANS[t.kind], r = d.k === 'f' ? [...p.f.slice(0, 2), 1] : p[d.k].slice(1, 4); t.o[d.k] = Math.max(r[0], Math.min(r[1], t.o[d.k] + d.v * r[2])); }),
   pturn: T_(t => { t.o.turn = (t.o.turn + 1) % 4; }), ppave: T_(t => { t.o.pave = t.o.pave ? 0 : 1; }),
-  pfind: () => { const t = V.tool; if (!find(t)) toast('There is no room for it on this map. Try a smaller size.'); show(t); app.look(); },
+  pfind: () => { const t = V.tool; if (!find(t)) toast('There is no room for it on this map. Choose a smaller size.'); show(t); app.look(); },
   pbuild: () => {
     const t = V.tool;
     act('work', { plan: t.kind, o: sizes(t), x0: t.s.x0, y0: t.s.y0 }, r => {
@@ -144,7 +144,7 @@ on({
       if (r.why) { toast(r.why); return; }
       t.built = 1;
       if (V.tool === t) app.setTool(null);
-      toast('The plan is down. Follow it under Build, then Plans.');
+      toast('Your moles will build it now. Tap Build, then Plans, to see how far they are.');
     });
   },
   thigh: d => { V.tool.high = Math.max(1, Math.min(8, (V.tool.high || 1) + +d.k)); app.look(); }, tring: () => { V.tool.ring = V.tool.ring ? 0 : 1; app.look(); },
@@ -152,6 +152,6 @@ on({
   whands: d => act('whands', { k: +d.w, n: +d.k }),
   worder: d => act('worder', { t: d.t, n: +d.n }, r => { toast(r.shop ? `Ordered at the ${BUILD[r.shop].n.toLowerCase()}.` : r.why); redraw(); }),
   wname: (d, el) => { if (el.value && el.value.trim()) act('wname', { k: +d.k, n: el.value.trim() }, () => workSheet(+d.k)); },
-  wstop: d => { const w = workOf(G_(), d.k); if (w) sheet('Stop this work?', () => `<p>${esc(w.name)} will stay as it is now. Nobody will finish it, and you cannot take it up again.</p><div class="row gap">${btn('Yes, stop', 'wdrop', { k: w.id, cls: 'bad' })}${btn('No', 'work', { k: w.id })}</div>`, { back: 'work', backData: { k: w.id } }); },
+  wstop: d => { const w = workOf(G_(), d.k); if (w) sheet('Stop building it?', () => `<p>${esc(w.name)} will stay as it is now. Nobody will finish it, and you cannot start it again.</p><div class="row gap">${btn('Yes, stop', 'wdrop', { k: w.id, cls: 'bad' })}${btn('Keep building', 'work', { k: w.id })}</div>`, { back: 'work', backData: { k: w.id } }); },
   wdrop: d => { hideSheet(); act('wdrop', { k: +d.k }); },
 });

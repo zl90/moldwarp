@@ -18,10 +18,10 @@ export const SWORN = 40;
 const REST = TPD * 7;
 // The four companies. Their names and captains are drawn from the site, so every burrow has its own neighbors.
 export const COMPANY = {
-  otter: { n: ['the Reedwater Crew', 'the Millrace Spears', 'the Low Ferry Hands'], seat: 'a bend in the river', arm: 'spear', skill: 'spear', way: 'They fight with spears, side by side.' },
-  squirrel: { n: ['the High Bough Archers', 'the Pinecone Volley', 'the Crow’s Nest Watch'], seat: 'the tall trees', arm: 'bow', skill: 'shot', way: 'They shoot from a distance and seldom miss.' },
-  hare: { n: ['the Daybreak Runners', 'the Windrow Blades', 'the Milestone Company'], seat: 'the open downs', arm: 'sword', skill: 'sword', way: 'They run faster than anybody, and arrive hungry.' },
-  badger: { n: ['the Keeper of Cinder Hill', 'the Hermit of the Old Forge', 'the Lone Shield of Greywold'], seat: 'a hill far to the north', arm: 'maul', skill: 'maul', way: 'One badger. That is usually enough.' },
+  otter: { n: ['the Reedwater Crew', 'the Millrace Spears', 'the Low Ferry Crew'], seat: 'a bend in the river', arm: 'spear', skill: 'spear', way: 'They fight with spears, side by side.' },
+  squirrel: { n: ['the High Bough Archers', 'the Pinecone Volley', 'the Crow’s Nest Watch'], seat: 'the tall trees', arm: 'bow', skill: 'shot', way: 'They shoot crossbows from a distance and rarely miss.' },
+  hare: { n: ['the Daybreak Runners', 'the Windrow Blades', 'the Milestone Company'], seat: 'the open hills', arm: 'sword', skill: 'sword', way: 'They fight with swords, and they arrive first.' },
+  badger: { n: ['the Keeper of Cinder Hill', 'the Hermit of the Old Forge', 'the Lone Shield of Greywold'], seat: 'a hill far to the north', arm: 'maul', skill: 'maul', way: 'One badger with a huge hammer and strong armour. That is usually enough.' },
 };
 export function pactsOf(G) {
   if (G.pacts) return G.pacts;
@@ -36,9 +36,9 @@ export function befriend(G, n, k) {
     p.trust = Math.max(0, Math.min(100, p.trust + n));
     if (p.trust >= SWORN && !p.sworn) {
       p.sworn = 1;
-      say(G, `${p.n} ${has(p)} sworn an oath of friendship. ${builts(G, 'bell').length ? 'They will come when the bell calls.' : 'Hang a great bell, and they will come when it calls.'}`, 1, -1, 'folk');
+      say(G, `${p.n} ${has(p)} become your ${p.k === 'badger' ? 'ally' : 'allies'}! ${builts(G, 'bell').length ? 'Help will come when your great bell rings during a raid.' : 'Build a great bell. Help will come when it rings during a raid.'}`, 1, -1, 'folk');
       chronicle(G, `${p.n[0].toUpperCase()}${p.n.slice(1)} swore an oath of friendship to {s${G.home}}.`);
-    } else if (p.trust < SWORN - 15 && p.sworn) { p.sworn = 0; say(G, `${p.n} no longer ${p.k === 'badger' ? 'feels' : 'feel'} bound by the oath.`, 1, -1, 'folk'); }
+    } else if (p.trust < SWORN - 15 && p.sworn) { p.sworn = 0; say(G, `${p.n} ${p.k === 'badger' ? 'is' : 'are'} no longer your ${p.k === 'badger' ? 'ally' : 'allies'}, because trust fell too low. Send food to win it back.`, 1, -1, 'folk'); }
   }
 }
 // ---- a hamper for the neighbors ----
@@ -46,8 +46,8 @@ const HAMPER = [['meal', 6], ['drink', 6]];
 const stock = (G, t) => { let n = 0; for (const it of ofType(G, t)) if (free(it)) n += it.n; return n; };
 export function hamperBar(G, k) {
   const p = pactsOf(G).find(q => q.k === k);
-  if (p.gift > G.tick) return `They are still eating the last one. Wait ${Math.ceil((p.gift - G.tick) / TPD)} more day${p.gift - G.tick > TPD ? 's' : ''}.`;
-  if (HAMPER.some(([t, n]) => stock(G, t) < n + folk(G).length)) return 'The stores cannot spare 6 meals and 6 drinks.';
+  if (p.gift > G.tick) return `They are still eating your last gift. Wait ${Math.ceil((p.gift - G.tick) / TPD)} more day${p.gift - G.tick > TPD ? 's' : ''}.`;
+  if (HAMPER.some(([t, n]) => stock(G, t) < n + folk(G).length)) return `You need at least ${6 + folk(G).length} hot meals and ${6 + folk(G).length} drinks. Then you can send 6 of each, and enough stays for everyone at home.`;
   return '';
 }
 export function sendHamper(G, k) {
@@ -55,7 +55,7 @@ export function sendHamper(G, k) {
   const p = pactsOf(G).find(q => q.k === k);
   for (const [t, n] of HAMPER) { let left = n; while (left-- > 0) { const it = [...ofType(G, t)].filter(free).sort((a, b) => a.n - b.n || a.id - b.id)[0]; takeOne(G, it, it.i); } }
   p.gift = G.tick + TPD * 4;
-  say(G, `A hamper is on its way to ${p.n}.`, 0, -1, 'folk');
+  say(G, `You sent 6 hot meals and 6 drinks to ${p.n}. Their trust grows by 12.`, 0, -1, 'folk');
   befriend(G, 12, k);
   return true;
 }
@@ -78,28 +78,28 @@ const RING = {
   danger(G, b) {
     for (const u of folk(G)) if (u.squad && u.asleep) { release(G, u); u.asleep = false; }
     const l = pactsOf(G).filter(p => p.sworn && p.rest <= G.tick && !G.coming.some(c => c.k === p.k));
-    if (!G.raid) { say(G, 'The great bell rings a warning!', 1, mid(b), 'fight'); return; }
+    if (!G.raid) { say(G, 'The great bell rings: enemies are near!', 1, mid(b), 'fight'); return; }
     for (const p of l) G.coming.push({ k: p.k, t: G.tick + 160 - (b.q || 0) * 12 + (p.k === 'hare' ? -50 : 0) });
-    say(G, l.length ? `The great bell calls for help. ${l.map(p => p.n).join(' and ')} will hear it.` : 'The great bell rings, but nobody beyond the hills has sworn to answer it.', 1, mid(b), 'fight');
+    say(G, l.length ? `The great bell calls for help. ${l.map(p => p.n).join(' and ')} will come to fight for you.` : 'The great bell rings, but no ally is ready to come. See More, then Allies.', 1, mid(b), 'fight');
     const L = G.lord;
     if (L && G.raid.lord && L.trait === 'superstitious' && !G.raid.bell) {
       G.raid.bell = 1;
       let n = 0;
       for (const f of G.units) if (f.raid && !f.lord && !f.gone && f.until > G.tick && rnd(G.rng) < .35) { f.until = G.tick; n++; }
-      if (n) say(G, `${L.n} fears the sound of bells, and so does the horde. ${n} of them run for the hills!`, 1, mid(b), 'fight');
+      if (n) say(G, `The great bell scared off ${n} raider${n > 1 ? 's' : ''} of ${L.n}!`, 1, mid(b), 'fight');
     }
   },
-  feast(G) { for (const u of folk(G)) think(G, u, 'bell', 'heard the bell ring for a feast', 3, 2); invite(G, 1 + (rnd(G.rng) < .5 ? 1 : 0)); },
+  feast(G) { for (const u of folk(G)) think(G, u, 'bell', 'heard the bell ring for the feast', 3, 2); invite(G, 1 + (rnd(G.rng) < .5 ? 1 : 0)); },
   toll(G, b) {
     const d = G.dead[G.dead.length - 1];
     if (!d) return;
     say(G, `The bell tolls for ${d.n}.`, 0, mid(b), 'death');
     for (const u of folk(G)) {
-      think(G, u, 'toll', `heard the bell toll for ${d.n}`, 4, 4);
+      think(G, u, 'toll', `heard the bell ring for ${d.n}, who died`, 4, 4);
       for (const o of u.th) if (o.k === `death${d.id}` && o.v < 0) o.v = Math.round(o.v * .75);
     }
   },
-  joy(G, b, u) { if (G.tick - (G.joyAt || -1e9) > TPD) { G.joyAt = G.tick; for (const m of folk(G)) think(G, m, 'bell', 'heard the great bell ring out', 4, 2); } say(G, `${u ? first(u) : 'Somebody'} rang the great bell, and the hills rang back.`, 0, mid(b)); },
+  joy(G, b, u) { if (G.tick - (G.joyAt || -1e9) > TPD) { G.joyAt = G.tick; for (const m of folk(G)) think(G, m, 'bell', 'heard the great bell ring out', 4, 2); } say(G, `${u ? first(u) : 'Somebody'} rang the great bell. Everybody liked the sound.`, 0, mid(b)); },
 };
 // ---- help on the road ----
 export function helpWatch(G) {
@@ -107,7 +107,7 @@ export function helpWatch(G) {
     const p = pactsOf(G).find(q => q.k === c.k);
     if (G.raid && !G.raid.over && G.tick < c.t) continue;
     G.coming.splice(G.coming.indexOf(c), 1);
-    if (!G.raid || G.raid.over) { say(G, `${p.n} turned back on the road, because the danger is past.`, 0, -1, 'folk'); continue; }
+    if (!G.raid || G.raid.over) { say(G, `${p.n} went back home, because the raid is over.`, 0, -1, 'folk'); continue; }
     muster(G, p);
   }
   for (const p of pactsOf(G)) if (p.here && !G.units.some(u => u.k === 'ally' && u.co === p.k && !u.gone)) homeward(G, p);
@@ -117,7 +117,7 @@ function muster(G, p) {
   if (e < 0) return;
   for (let k = 0; k < n; k++) {
     const u = addFolk(G, e, { peo: p.k, fem: rnd(R) < .5 });
-    Object.assign(u, { k: 'ally', co: p.k, lvl: (lone ? 8 : 4) + y, until: G.tick + TPD * 5, squad: 0, desc: `Of ${p.n}, sworn friends of ${G.name}.` });
+    Object.assign(u, { k: 'ally', co: p.k, lvl: (lone ? 8 : 4) + y, until: G.tick + TPD * 5, squad: 0, desc: `From ${p.n}, here to help ${G.name}.` });
     if (k === 0) u.name = `${p.lead} of ${p.n}`;
     u.sk.fight = u.sk.dodge = xpFor(u.lvl - 1); u.sk[C.skill] = xpFor(u.lvl);
     const give = (t, m, slot = 'weapon') => { const it = addItem(G, t, m, -1, { q: lone ? 3 : 1 }); it.res = it.held = u.id; u.eq[slot] = it.id; };
@@ -127,19 +127,19 @@ function muster(G, p) {
   }
   p.here = 1; p.rest = G.tick + REST; p.helped++;
   sound(G, 'horn');
-  say(G, `Horns on the hill! ${p.n} ${has(p)} answered the bell.`, 1, e, 'fight');
+  say(G, `Help is here! ${p.n} ${has(p)} come to fight for you.`, 1, e, 'fight');
   chronicle(G, `${p.n[0].toUpperCase()}${p.n.slice(1)} answered the bell of {s${G.home}} and stood with its folk.`);
-  for (const m of folk(G)) think(G, m, 'horns', `heard the horns of ${p.n}`, 10, 5);
+  for (const m of folk(G)) think(G, m, 'horns', `saw ${p.n} come to help`, 10, 5);
 }
 function homeward(G, p) {
   p.here = 0;
   befriend(G, -8, p.k);
-  say(G, `${p.n} ${has(p)} gone home, with the thanks of the burrow.`, 0, -1, 'folk');
+  say(G, `${p.n} ${has(p)} gone home. Their trust in you drops by 8, because they risked their lives.`, 0, -1, 'folk');
 }
 export function allyFalls(G, u) {
   const p = pactsOf(G).find(q => q.k === u.co);
   if (p) { p.lost++; befriend(G, -5, p.k); }
-  for (const m of folk(G)) think(G, m, 'allydead', `mourns ${u.name}, who came when the bell rang`, -6, 5);
+  for (const m of folk(G)) think(G, m, 'allydead', `is sad that ${u.name} died while helping us`, -6, 5);
 }
 export function allyTick(G, u) {
   if (u.cd > 0 || u.out > G.tick || downed(G, u)) { if (G.tick > u.until + TPD * 2) u.exit = u.i; if (u.exit === u.i) leave(G, u); return undefined; }
@@ -155,5 +155,5 @@ export function allyTick(G, u) {
   if (!g.length || go(G, u, g) < 0) wander(G, u, .15);
   return undefined;
 }
-export const companyWord = p => { if (p.sworn) return 'sworn friends'; if (p.trust >= 25) return 'good neighbors'; return p.trust >= 12 ? 'nodding acquaintances' : 'strangers'; };
+export const companyWord = p => { if (p.sworn) return 'your allies'; if (p.trust >= 25) return 'good neighbours'; return p.trust >= 12 ? 'neighbours' : 'strangers'; };
 export const captainOf = p => `${p.lead}, ${/^[aeiou]/.test(FOLK[p.k].one) ? 'an' : 'a'} ${FOLK[p.k].one}`;

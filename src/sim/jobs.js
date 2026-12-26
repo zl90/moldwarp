@@ -472,7 +472,7 @@ function damp(G, u, j) {
   G.warned.add(j.at);
   G.desig.delete(j.at);
   jobDone(u);
-  say(G, `${u.name} stopped digging: the ${hot ? 'rock is scorching' : 'stone is damp'}! Mark it again to dig anyway.`, 1, j.at);
+  say(G, `${u.name} stopped digging, because ${hot ? 'the rock is hot. There is lava' : 'the stone is wet. There is water'} close by! Mark the tile again to dig anyway.`, 1, j.at);
   return true;
 }
 
@@ -488,9 +488,9 @@ const FINISH = {
     delItem(G, it);
     const d = G.dead.find(q => q.id === b.uid);
     if (d) d.rest = 1;
-    for (const g of G.units) if (g.k === 'ghost' && g.of === b.uid) { g.gone = true; say(G, `The ghost of ${b.who} is at peace.`, 1, j.at); }
-    say(G, `${b.who} has been laid to rest.`, 0, j.at);
-    for (const m of folk(G)) { m.th = m.th.filter(t => t.k !== 'unburied'); think(G, m, 'rite', 'attended a decent burial', 4, 3); }
+    for (const g of G.units) if (g.k === 'ghost' && g.of === b.uid) { g.gone = true; say(G, `The ghost of ${b.who} is gone, and will not come back.`, 1, j.at); }
+    say(G, `${b.who} was buried.`, 0, j.at);
+    for (const m of folk(G)) { m.th = m.th.filter(t => t.k !== 'unburied'); think(G, m, 'rite', 'went to a good funeral', 4, 3); }
   },
   build(G, u, j, b) {
     const its = carried(G, u), lead = its.find(it => ITEMS[it.t].cat === 'furn') || its[0];
@@ -510,7 +510,7 @@ const FINISH = {
     unshow(G, b);
     moveItem(G, it, -1); it.held = it.res = b.id; b.show = it.id;
     G.roomCache.clear();
-    say(G, `${itemName(it)} is now on show.`, 0, j.at);
+    say(G, `${itemName(it)} is now on display.`, 0, j.at);
   },
   undo(G, u, j, b) { b.w = 0; jobDone(u); removeBuilding(G, b, true); },
   reload(G, u, j, b) { carried(G, u).forEach(it => delItem(G, it)); b.sprung = false; b.w = 0; jobDone(u); },
@@ -521,7 +521,7 @@ const FINISH = {
     b.w = 0; b.tame = 0; jobDone(u);
     const a = G.held.find(q => q.id === b.holds);
     if (!a) return;
-    if (rnd(G.rng) > .4 + skill(u, 'train') * .06) { b.tame = 1; say(G, `${first(u)} made some progress with ${a.name}.`); return; }
+    if (rnd(G.rng) > .4 + skill(u, 'train') * .06) { b.tame = 1; say(G, `${first(u)} is taming ${a.name}. It needs more time.`); return; }
     a.tamed = 1; a.name = `a tame ${UNITS[a.k].n}`;
     say(G, `${u.name} has tamed ${a.name}!`, 0, j.at);
   },
@@ -551,7 +551,7 @@ const FINISH = {
     if (st.k === 'clean') { st.w.clean = 1; if (its.length) st.w.inf = Math.max(0, st.w.inf - 25 - s * 3); else st.w.inf = Math.max(0, st.w.inf - 5); }
     if (st.k === 'done') { st.w.done = 1; st.w.ease = .6; st.w.inf = Math.min(st.w.inf, 19); if (!careStep(p)) p.diag = 0; }
     refresh(p);
-    think(G, p, 'tend', 'was looked after kindly', 6, 3);
+    think(G, p, 'tend', 'got good medical care', 6, 3);
     meet(u, 'help');
   },
   feed(G, u, j) {
@@ -562,7 +562,7 @@ const FINISH = {
     if (!p) { if (it) moveItem(G, it, u.i); return; }
     if (!it || it.t === 'drink') p.th2 = Math.max(0, p.th2 - 85); else p.hu = Math.max(0, p.hu - 80);
     if (it) consume(G, it, u.i);
-    think(G, p, 'fed', 'was brought something by a kind neighbour', 5, 2);
+    think(G, p, 'fed', 'was brought food or drink in bed', 5, 2);
   },
   fish(G, u) { if (rnd(G.rng) < .5 + skill(u, 'fish') * .04) addItem(G, 'fish', G.flag[u.i] & F.OUTSIDE ? 'brook trout' : 'cave eel', u.i, { n: ri(G.rng, 1, 3) }); jobDone(u); },
   clean(G, u, j) { G.flag[j.at] &= ~F.BLOOD; if (G.flag[j.at] & F.SMOOTH) G.flag[j.at] &= ~F.MUD; G.dirty = G.dirty.filter(i => i !== j.at); jobDone(u); },
@@ -576,7 +576,7 @@ const FINISH = {
     if (!t.length) { a.penWait = G.tick + 400; a.handler = 0; jobDone(u); return; }
     u.job = { type: 'lead', who: a.id, at: pick(G.rng, t), items: [], f: 0, p: 0 };
   },
-  drill(G, u, j) { const a = G.unitById.get(j.who); jobDone(u); if (!a) return; a.handler = 0; if (rnd(G.rng) < .5 + skill(u, 'train') * .05) { a.drill = 0; a.warBeast = 1; a.lvl = 5; a.name = a.name.replace(/^an? /, 'a war '); say(G, `${u.name} has finished training ${a.name}.`, 0, u.i); } },
+  drill(G, u, j) { const a = G.unitById.get(j.who); jobDone(u); if (!a) return; a.handler = 0; if (rnd(G.rng) < .5 + skill(u, 'train') * .05) { a.drill = 0; a.warBeast = 1; a.lvl = 5; a.name = a.name.replace(/^an? /, 'a war '); say(G, `${u.name} trained ${a.name}. It will now fight for you.`, 0, u.i); } },
 };
 SPECIAL.lead = (G, u, j) => {
   const a = G.unitById.get(j.who);
@@ -646,7 +646,7 @@ function fireEngine(G, u, j, b) {
   its.forEach(it => delItem(G, it));
   G.shots.push({ a: at, b: f.i, t: G.tick, n: 4 + dist(at, f.i) / 4, ch: bolt ? '→' : '●' });
   sound(G, 'gate');
-  if (rnd(G.rng) > .4 + s * .05) { line(G, `${u.name} fires the ${b.type}, and misses.`, u, f); if (!bolt) addItem(G, 'boulder', m, f.i); return; }
+  if (rnd(G.rng) > .4 + s * .05) { line(G, `${u.name} fires the ${b.type} and misses.`, u, f); if (!bolt) addItem(G, 'boulder', m, f.i); return; }
   line(G, `${u.name} fires the ${b.type} at ${f.name}!`, u, f);
   const hit = bolt ? G.foes.filter(q => dist(q.i, f.i) < 2) : [f];
   for (const q of hit) strike(G, q, pickPart(G, q, 0), bolt ? 30 : 26, bolt ? 'pierce' : 'blunt', u, `was struck by a ${b.type}`);
@@ -664,7 +664,7 @@ function spoil(G, u, i, t, m) {
   if (G.flag[i] & F.AQUIFER || near4(i).some(j => G.tile[j] === T.WALL && G.flag[j] & F.AQUIFER)) G.seeps.push(i);
   G.flag[i] &= ~F.AQUIFER;
   if (m.n === 'heartsilver ore') G.deepAt = i;
-  else if (m.k === 'ore' && !G.found[m.n]) { G.found[m.n] = 1; say(G, `${u.name} struck ${m.n}!`, 1, i); }
+  else if (m.k === 'ore' && !G.found[m.n]) { G.found[m.n] = 1; say(G, `${u.name} found ${m.n}! You can smelt it into metal.`, 1, i); }
 }
 const DONE = {
   dig(G, u, i, t, m) { if (t !== T.WALL) return; setTile(G, i, T.FLOOR); spoil(G, u, i, t, m); if (i + L < N && G.tile[i + L] === T.WALL) settle(G, i, crush); },
@@ -711,7 +711,7 @@ const DONE = {
   engrave(G, u, i) {
     const R = G.rng, ev = pick(R, G.world.events), q = qualityRoll(G, skill(u, 'engrave'));
     G.flag[i] |= F.ENGRAVED;
-    const own = pick(R, ['a creature admiring a pebble', 'an enormous beet', 'three weasels falling down a shaft', 'a door, slightly ajar', 'the moon as moles imagine it', 'a very good sandwich', 'a feast with one empty chair', 'two friends mending a boat']);
+    const own = pick(R, ['a creature admiring a pebble', 'an enormous beet', 'three weasels falling down a hole', 'a door, slightly ajar', 'the moon as moles imagine it', 'a very good sandwich', 'a feast with one empty chair', 'two friends mending a boat']);
     G.engr.set(i, `${QUAL[q] ? `A ${QUAL[q]}`.replace('A e', 'An e') : 'A plain'} engraving by ${u.name}. ${rnd(R) < .75 ? `It shows this scene from the year ${ev.y}: ${plain(G.world, ev.t)}` : `It shows ${own}.`}`);
     meet(u, 'craft');
     G.roomCache.clear();
@@ -729,6 +729,6 @@ function finishMark(G, u, j) {
   const broke = reveal(G, i);
   if (broke > 25 && !(G.flag[i] & F.OUTSIDE)) {
     const n = (G.caves = (G.caves || 0) + 1);
-    if (n <= 3) { say(G, 'You have broken into a vast cavern! Something moves in the dark.', 2, i); chronicle(G, `{s${G.home}} broke into the caverns below.`); }
+    if (n <= 3) { say(G, 'You broke into a huge cave! Dangerous animals can come out of it. Wall up the hole, or keep a squad near it.', 2, i); chronicle(G, `{s${G.home}} broke into the caverns below.`); }
   }
 }

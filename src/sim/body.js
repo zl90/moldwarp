@@ -122,22 +122,22 @@ function scar(G, u, w) {
 }
 const isBone = (u, w) => partsOf(u)[w.p].bone && !partsOf(u)[w.p].f.includes('c');
 export const canUse = u => u.paws === undefined || u.paws > 0;
-const MARK = { cut: 'a long scar', pierce: 'a puckered scar', blunt: 'a crooked, mended bone', heat: 'a burn scar' };
-export const scarText = (u, s) => `${MARK[s.how] || 'a scar'} on the ${partsOf(u)[s.p].n}${s.by ? `, from ${s.by}` : ''}${s.nerve ? '. All feeling is gone from it' : ''}`;
+const MARK = { cut: 'a long scar', pierce: 'a round scar', blunt: 'a badly healed bone', heat: 'a burn scar' };
+export const scarText = (u, s) => `${MARK[s.how] || 'a scar'} on the ${partsOf(u)[s.p].n}${s.by ? `, from ${s.by}` : ''}${s.nerve ? '. It has no feeling left' : ''}`;
 const RUIN = { eye: 'put out', eyes: 'put out', teeth: 'knocked out', fangs: 'knocked out' };
 function state(P, w) {
   if (w.lv === 5) return RUIN[P.n.split(' ').pop()] || 'gone';
   if (w.how === 'heat') return ['', 'singed', 'burned', 'badly burned', 'charred'][w.lv];
   if (w.lv === 4 && !P.bone) return w.how === 'blunt' ? 'crushed' : 'ruined';
   if (w.lv === 2 && w.how === 'blunt') return 'split';
-  if (w.lv === 3 && !P.bone) return { cut: 'cut deep', pierce: 'pierced', blunt: 'badly bruised' }[w.how] || LEVEL[3];
-  if (w.lv === 3) return { cut: 'cut to the muscle', pierce: 'run through', blunt: 'mashed' }[w.how] || LEVEL[3];
+  if (w.lv === 3 && !P.bone) return { cut: 'deeply cut', pierce: 'pierced', blunt: 'badly bruised' }[w.how] || LEVEL[3];
+  if (w.lv === 3) return { cut: 'cut to the muscle', pierce: 'stabbed right through', blunt: 'badly crushed' }[w.how] || LEVEL[3];
   return LEVEL[w.lv];
 }
 export function describe(u) {
   return u.wo.filter(w => w.lv > 0).sort((a, b) => b.lv - a.lv).map(w => {
     const P = partsOf(u)[w.p], x = w.x || 0;
-    const tags = [x & ARTERY && w.bl > .01 && 'an artery is open', x & LAMED && 'tendon cut', x & NUMBED && 'nerve cut', x & LODGED && 'a point is lodged in it', w.bl > .02 && (P.f.includes('o') ? 'bleeding within' : 'bleeding'), w.inf > 20 && 'infected', w.sut && 'stitched', w.set && 'splinted', w.done && 'dressed'].filter(Boolean);
+    const tags = [x & ARTERY && w.bl > .01 && 'artery cut', x & LAMED && 'tendon cut', x & NUMBED && 'nerve cut', x & LODGED && 'a sharp piece is stuck in it', w.bl > .02 && (P.f.includes('o') ? 'bleeding inside' : 'bleeding'), w.inf > 20 && 'infected', w.sut && 'stitched', w.set && 'splinted', w.done && 'bandaged'].filter(Boolean);
     return { p: w.p, txt: `${P.n} ${state(P, w)}${tags.length ? ` (${tags.join(', ')})` : ''}`, bad: w.lv > 2 || w.inf > 20 || w.bl > .02 };
   });
 }

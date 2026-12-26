@@ -124,15 +124,15 @@ export async function serve(o = {}) {
       let r, pass;
       if (m.token) r = players.known(m.token);
       else {
-        if (tries.over(ip)) { no('Too many tries. Wait a minute.'); return; }
-        if (!trust) { if (at) await ask(at); if (!trust) { no('This server has not found its directory yet. Try again in a moment.'); return; } }
+        if (tries.over(ip)) { no('Too many tries. Wait a minute, then try again.'); return; }
+        if (!trust) { if (at) await ask(at); if (!trust) { no('This server is still starting. Try again in a moment.'); return; } }
         r = readTicket(m.ticket, trust.key, world.id, used);
         if (!r.why) { const w = players.welcome(r); r = { player: w.player }; pass = w.pass; }
       }
       if (r.why) { no(r.why); return; }
       const same = [...all].filter(q => q !== s && q.player === r.player), dead = same.filter(q => q.quiet > LIMIT.still); // these missed a ping, so their lines are gone
       if (same.length >= LIMIT.devices) for (const q of dead) q.ws.terminate();
-      if (same.length - dead.length >= LIMIT.devices) { no(`You play on ${LIMIT.devices} devices already.`); return; }
+      if (same.length - dead.length >= LIMIT.devices) { no(`You are already playing on ${LIMIT.devices} devices. Close the game on one of them first.`); return; }
       const full = noRoom(r.player);
       if (full) { s.send({ k: 'auth', why: full, full: 1 }); return; }
       part(s);

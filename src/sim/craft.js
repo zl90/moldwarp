@@ -75,7 +75,7 @@ const SPECIAL = {
   dye(G, u, r, its) { const c = its[0]; c.dyed = 1; delItem(G, its[1]); c.keep = 1; },
   smelt(G, u, r, its, at) { for (let k = 0; k < 2; k++) addItem(G, 'bar', MATS[its[0].m].bar, at); useAll(G, its, at); },
   melt(G, u, r, its, at) { addItem(G, 'bar', its[0].m, at); useAll(G, its, at); },
-  deco(G, u, r, its) { const [g, x] = its; x.deco = MATS[g.m].n; x.decoV = itemValue(g) * 2; delItem(G, g); x.keep = 1; think(G, u, 'deco', 'set a gem just so', 4, 2); },
+  deco(G, u, r, its) { const [g, x] = its; x.deco = MATS[g.m].n; x.decoV = itemValue(g) * 2; delItem(G, g); x.keep = 1; think(G, u, 'deco', 'set a gem perfectly', 4, 2); },
   web(G, u, r, its, at) { const i = [...webs(G)][0]; if (i === undefined) return; G.flag[i] &= ~F.WEB; addItem(G, 'thread', 'web silk', at); },
   sand(G, u, r, its, at) { delItem(G, its[0]); addItem(G, 'sand', 'sand', at); },
   clay(G, u, r, its, at) { addItem(G, 'clay', 'red clay', at); },
@@ -134,7 +134,7 @@ function closeOrder(G, b, id, r) {
   if (o.mode === 'n') {
     o.n--;
     if (o.from) { const w = G.work.find(q => q.id === o.from); if (w) w.done = (w.done || 0) + 1; }
-    if (o.n <= 0) { b.orders.splice(b.orders.indexOf(o), 1); if (!o.from) say(G, `${r.n}: order finished.`, 0, mid(b)); return; }
+    if (o.n <= 0) { b.orders.splice(b.orders.indexOf(o), 1); if (!o.from) say(G, `Order finished: ${r.n}.`, 0, mid(b)); return; }
   }
   if (b.orders.length > 1) { b.orders.splice(b.orders.indexOf(o), 1); b.orders.push(o); }
 }
@@ -150,14 +150,14 @@ export function makeRelic(G, u, j, b) {
   const id = w.relics.length;
   w.relics.push({ id, n: name, type, maker: null, made: w.year, at: G.home, state: 'held at', desc });
   it.rid = id;
-  chronicle(G, `${u.name} heard the Hum and made {a${id}}, ${an(type)}, at {s${G.home}}.`);
+  chronicle(G, `${u.name} had a great idea and made {a${id}}, ${an(type)}, at {s${G.home}}.`);
   say(G, `${u.name} has created ${name}, ${an(type)}!`, 2, at);
   u.hum = null; b.hum = 0; b.w = 0; u.relic = 2;
   train(G, u, j.lab, u.humKind === 'borrowed' ? 0 : 1800);
-  think(G, u, 'relic', 'made a relic and is deeply content', 45, 60);
+  think(G, u, 'relic', 'made a relic and is very happy', 45, 60);
   dreamed(G, u, 'relic');
   u.stress = Math.min(u.stress, -20);
-  for (const m of folk(G)) think(G, m, 'arel', 'marvelled at a new relic', 8, 6);
+  for (const m of folk(G)) think(G, m, 'arel', 'admired a new relic', 8, 6);
   fx(G, at, '✶', '#ffe080', 40);
   jobDone(u);
 }

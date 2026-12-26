@@ -18,7 +18,7 @@ const BARK = {
   birch: { face: '#e4e2de', slit: '70,52,46', ink: '#2b2321', peel: ['#c99468', '#a8714a'], faint: .1 },
   alder: { face: '#242b2c', slit: '190,214,206', ink: '#e8e6dd', peel: ['#8a5638', '#5e3a28'], faint: .06 },
 };
-export const BARKS = [['birch', 'Birch, light'], ['alder', 'Alder, dark'], ['auto', 'As the phone']];
+export const BARKS = [['birch', 'Light'], ['alder', 'Dark'], ['auto', 'Same as phone']];
 const night = window.matchMedia('(prefers-color-scheme: dark)');
 export const barkNow = () => { if (V.bark === 'auto') return night.matches ? 'alder' : 'birch'; return BARK[V.bark] ? V.bark : 'birch'; };
 export function wearBark() {

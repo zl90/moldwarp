@@ -26,8 +26,8 @@ export class Directory {
     try {
       const r = await fetch(`${this.base}dir${what ? `/${what}` : ''}`, { method: get ? 'GET' : 'POST', headers: h, body: get ? undefined : JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(10000) });
       const o = await r.json();
-      return r.ok || o.why ? { ...o, code: r.status } : { why: 'The directory did not understand that.', code: r.status };
-    } catch { return { why: 'The directory cannot be reached. Look at your connection and try again.', code: 0 }; }
+      return r.ok || o.why ? { ...o, code: r.status } : { why: 'Something went wrong. Reload the page and try again.', code: r.status };
+    } catch { return { why: 'Cannot reach the game server. Check your connection and try again.', code: 0 }; }
   }
   // Is there a directory at this address?
   async find() { const r = await this.ask(''); if (r.moldwarp !== 1 || r.kind !== 'directory') return false; this.about = r; return true; }

@@ -55,7 +55,7 @@ export async function direct(o = {}) {
     try {
       const s = await fetchJson(`${e.inside}/status`), id = word(s.id, 40);
       if (s.moldwarp !== 1 || !/^[\w-]{1,40}$/.test(id) || (e.id && e.id !== id)) throw new Error('this is another server');
-      e.s = { id, name: word(s.name, 40) || 'A server without a name', about: word(s.about, 160), version: word(s.version, 12), pvp: !!s.pvp, online: count(s.online), cap: count(s.cap), taken: count(s.taken), burrows: count(s.burrows), dir: word(s.dir, 12) };
+      e.s = { id, name: word(s.name, 40) || 'Server without a name', about: word(s.about, 160), version: word(s.version, 12), pvp: !!s.pvp, online: count(s.online), cap: count(s.cap), taken: count(s.taken), burrows: count(s.burrows), dir: word(s.dir, 12) };
       if (!e.up) log(`${e.s.name} answers at ${e.inside}`);
       e.up = true;
     } catch (x) { if (e.up) log(`${e.s.name} does not answer: ${x.message}`); e.up = false; }
@@ -80,7 +80,7 @@ export async function direct(o = {}) {
     if (at !== e.address && (/\/\/127\./.test(e.address) || !e.up)) { e.address = e.inside = at; look(e); } // an address that phones can reach is better than one inside this machine
   }
   const row = (e, a) => {
-    if (!e.s) return { name: e.name || 'A server that sleeps', up: 0, address: e.address };
+    if (!e.s) return { name: e.name || 'Offline server', up: 0, address: e.address };
     const { dir, taken, ...s } = e.s, mine = a.homes[s.id];
     return { ...s, name: e.name || s.name, address: e.address, up: e.up ? 1 : 0, full: taken >= s.cap && !mine ? 1 : 0, other: dir && dir !== mark ? 1 : 0, mine: mine || '' };
   };
@@ -91,12 +91,12 @@ export async function direct(o = {}) {
   const signed = q => accounts.known(String(q.headers.authorization || '').replace(/^Bearer /, ''));
   const pass = async (r, t) => (t.why ? answer(r, { why: t.why }, 403) : answer(r, { name: t.account.n, token: t.token }));
   const DO = {
-    async make(q, r, m) { if (tries.over(ipOf(q))) { answer(r, { why: 'Too many tries. Wait a minute.' }, 429); return; } await pass(r, await accounts.make(m.name, m.pass)); },
-    async enter(q, r, m) { if (tries.over(ipOf(q))) { answer(r, { why: 'Too many tries. Wait a minute.' }, 429); return; } await pass(r, await accounts.enter(m.name, m.pass)); },
+    async make(q, r, m) { if (tries.over(ipOf(q))) { answer(r, { why: 'Too many tries. Wait a minute, then try again.' }, 429); return; } await pass(r, await accounts.make(m.name, m.pass)); },
+    async enter(q, r, m) { if (tries.over(ipOf(q))) { answer(r, { why: 'Too many tries. Wait a minute, then try again.' }, 429); return; } await pass(r, await accounts.enter(m.name, m.pass)); },
     async out(q, r) { await accounts.forget(String(q.headers.authorization || '').replace(/^Bearer /, '')); answer(r, { ok: 1 }); },
     ticket(q, r, m, a) {
       const e = everyone().get(m.server);
-      if (!e) { answer(r, { why: 'That server is not on the list any more.' }, 404); return; }
+      if (!e) { answer(r, { why: 'That server is not on the list any more. Choose another server.' }, 404); return; }
       if (!e.up) { answer(r, { why: 'That server does not answer. Try again in a moment.' }, 503); return; }
       answer(r, { ticket: writeTicket(keys.secret, { id: a.id, name: a.n, server: m.server }), address: e.address, name: e.name || e.s.name });
     },
@@ -116,13 +116,13 @@ export async function direct(o = {}) {
   });
   async function talk(q, r, what) {
     if (q.method === 'OPTIONS') { r.writeHead(204, { ...CORS, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '86400' }); r.end(); return; }
-    if (asks.over(ipOf(q))) { answer(r, { why: 'That was too much at once. Wait a minute.' }, 429); return; }
+    if (asks.over(ipOf(q))) { answer(r, { why: 'Too many requests at once. Wait a minute, then try again.' }, 429); return; }
     if (what === '' && q.method === 'GET') { answer(r, about()); return; }
     const a = signed(q);
     if (what === 'servers' && q.method === 'GET') { answer(r, a.why ? { why: a.why } : { name: a.account.n, version: VERSION, ...list(a.account) }, a.why ? 401 : 200); return; }
-    if (q.method !== 'POST' || !Object.hasOwn(DO, what)) { answer(r, { why: 'There is no such thing here.' }, 404); return; }
+    if (q.method !== 'POST' || !Object.hasOwn(DO, what)) { answer(r, { why: 'The server does not know this request. Reload the page and try again.' }, 404); return; }
     let m;
-    try { m = await bodyOf(q); } catch { if (r.socket && !r.socket.destroyed) answer(r, { why: 'That was not understood.' }, 400); return; }
+    try { m = await bodyOf(q); } catch { if (r.socket && !r.socket.destroyed) answer(r, { why: 'The server did not understand this. Reload the page and try again.' }, 400); return; }
     if (a.why && !['make', 'enter', 'out'].includes(what)) { answer(r, { why: a.why }, 401); return; }
     await DO[what](q, r, m, a.account);
   }
@@ -135,7 +135,7 @@ export async function direct(o = {}) {
       const b = await readFile(join(ROOT, normalize(p))).catch(() => null);
       if (!b) { r.writeHead(404); r.end('not found'); return; }
       r.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }); r.end(b);
-    } catch (e) { log(`${path}: ${e.stack}`); if (!r.headersSent) answer(r, { why: 'Something went wrong in the directory.' }, 500); }
+    } catch (e) { log(`${path}: ${e.stack}`); if (!r.headersSent) answer(r, { why: 'Something went wrong on the server. Try again in a moment.' }, 500); }
   });
   const port = await listen(web, o.port ?? (Number(process.env.PORT) || 8700), o.host).catch(async e => { await unlock(); throw e; });
   const ear = lan ? beacon({ say: () => ({ kind: 'directory', port }), hear: heard, port: o.beacon, log }) : null;

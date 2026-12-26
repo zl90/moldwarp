@@ -58,6 +58,7 @@ These checks need Chrome. The first three also need `npm run pages` in a second 
 | `npm run e2e` | Builds a burrow through touches on an emulated phone |
 | `npm run audit` | Opens every screen at ten layouts and reports layout faults |
 | `npm run war` | Plays a march, a battle and a raid. With `-- --server`, `-- --guild` or `-- --allies`, several people play on a real server |
+| `npm run player` | Plays the war with taps alone: visits, trips home, attacks and small errands. It starts its own server |
 | `npm run four` | Opens one window with four players who fight over one square. It needs Firefox and WebKit from `npx playwright install firefox webkit` |
 
 These longer checks look for rare faults. Each one names its arguments at the top of its file.
@@ -79,18 +80,21 @@ When you push to `main`, GitHub Actions runs the lint and the tests, then deploy
 
 ## The shared war
 
-Each server runs one world map with many burrows on it. Each player runs a burrow, and sends squads over the map as hosts. Warlords hold the great towns of the vermin.
+Each server runs one world map with many burrows on it. Each player runs a burrow, and sends squads over the map as war parties. Warlords hold the great towns of the vermin.
 
-- Hosts can cross every square, and each square has its own ground. When enemies meet, they fight there at once, blow by blow.
-- You command the bands of your host during the battle. You can hold a line, take a hill, attack one enemy or fall back.
+- The button War map stays at the bottom left of the burrow. It opens the map at once.
+- To send squads, tap a place on the map and choose what to do there. One button on the war party brings it home.
+- War parties can cross every square, and each square has its own ground. When enemies meet, they fight there at once, blow by blow.
+- You command the squads of your war party during the battle. You can hold a line, take a hill, attack one enemy or fall back.
 - Land and captured towns send goods home. Score decides who stands first when the last warlord falls.
-- In a realm of rivals, players can besiege each other. The assault runs inside the real halls of the defender. Attackers who lose half of their fighters run.
+- In a world of rivals, players can attack the burrows of each other. The assault runs inside the real halls of the defender. Attackers who lose half of their fighters run.
 - Players can found a guild. The members of a guild never fight each other, and they hear at once when an enemy comes to one of them.
 - The members of a guild can build in one burrow at the same time, each with their own account. The owner decides who can do that.
 - A new friend needs only the link or the code of the guild. They can help in a burrow without a burrow of their own.
 - Names and colored marks show who is on the map, where they look and what they just marked.
-- A host in camp at the burrow of a friend guards its gates. It goes in to help when raiders are already inside.
-- A burrow sleeps while its player is away. A besieger must then wait for hours, so nobody loses a war overnight.
+- Squads can visit the burrow of another player. The visitor walks them around inside, and can look at everything but change nothing. The owner can ask them to leave.
+- Visiting squads help the owner when raiders come.
+- A burrow sleeps while its player is away. An attacker must then wait for hours, so nobody loses a war overnight.
 
 ## Accounts and servers
 

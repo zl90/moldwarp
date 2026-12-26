@@ -13,24 +13,24 @@ const OPEN = [T.FLOOR, T.AIR, T.RAMP, T.SHRUB];
 export const sizeOfB = (type, turn) => { const B = BUILD[type]; return turn && B.turn ? [B.h, B.w] : [B.w, B.h]; };
 export function whyNot(G, type, i) {
   const B = BUILD[type], t = G.tile[i];
-  if (!G.seen[i]) return 'Unseen ground.';
-  if (G.bAt[i]) return 'Something is already there.';
-  if (G.flag[i] & F.ICE) return 'The ice will not hold it.';
+  if (!G.seen[i]) return 'Nobody has seen this place yet. Dig your way there first.';
+  if (G.bAt[i]) return 'Something is already built here.';
+  if (G.flag[i] & F.ICE) return 'You cannot build on ice.';
   if (B.cons) {
     if (type === 'floor' || type === 'roof') return layable(G, t, i);
-    return OPEN.includes(t) ? '' : 'The way is blocked.';
+    return OPEN.includes(t) ? '' : 'Something is in the way. Dig or chop it away first.';
   }
-  if (t === T.AIR) return B.overAir || B.mach ? '' : 'There is no floor there.';
+  if (t === T.AIR) return B.overAir || B.mach ? '' : 'There is no floor here. Build a floor first.';
   if (type === 'hatch' && t === T.STAIR) return '';
-  if (type === 'well') return 'A well needs a pit under it.';
-  if (t !== T.FLOOR && t !== T.SHRUB) return 'Needs open floor.';
-  return G.water[i] > 3 ? 'It is flooded.' : '';
+  if (type === 'well') return 'A well goes over a pit. Dig a pit here first.';
+  if (t !== T.FLOOR && t !== T.SHRUB) return 'This needs a flat, empty floor.';
+  return G.water[i] > 3 ? 'The water is too deep here.' : '';
 }
 function layable(G, t, i) { // a floor closes a gap, or goes on top of ground that has none yet
   if (t === T.AIR || t === T.RAMP) return '';
-  if (t !== T.FLOOR && t !== T.SHRUB) return 'The way is blocked.';
-  if (G.flag[i] & F.BUILT) return 'There is a built floor already.';
-  return G.water[i] > 3 ? 'It is flooded.' : '';
+  if (t !== T.FLOOR && t !== T.SHRUB) return 'Something is in the way. Dig or chop it away first.';
+  if (G.flag[i] & F.BUILT) return 'There is already a floor here.';
+  return G.water[i] > 3 ? 'The water is too deep here.' : '';
 }
 export function footprint(type, x, y, z, turn) {
   const [w, h] = sizeOfB(type, turn), o = [];
@@ -40,12 +40,12 @@ export function footprint(type, x, y, z, turn) {
 }
 export function canPlace(G, type, x, y, z, turn) {
   const tiles = footprint(type, x, y, z, turn);
-  if (!tiles) return { why: 'Too near the edge.' };
+  if (!tiles) return { why: 'This is too close to the edge of the map.' };
   for (const i of tiles) { const why = whyNot(G, type, i); if (why) return { why }; }
   const under = tiles.filter(i => G.tile[i] === T.AIR);
-  if (type === 'drawbridge' && under.length === tiles.length && !near4(tiles[0]).concat(near4(tiles[tiles.length - 1])).some(j => G.walk[j])) return { why: 'One end must touch solid ground.' };
-  if (type === 'waterwheel' && !tiles.some(i => wetBy(G, i))) return { why: 'Needs water beside or below it.' };
-  if (type === 'windmill' && !tiles.every(i => G.flag[i] & F.OUTSIDE)) return { why: 'Needs open sky.' };
+  if (type === 'drawbridge' && under.length === tiles.length && !near4(tiles[0]).concat(near4(tiles[tiles.length - 1])).some(j => G.walk[j])) return { why: 'One end of the bridge must touch solid ground.' };
+  if (type === 'waterwheel' && !tiles.some(i => wetBy(G, i))) return { why: 'A water wheel needs water beside or below it.' };
+  if (type === 'windmill' && !tiles.every(i => G.flag[i] & F.OUTSIDE)) return { why: 'A windmill needs open sky above it.' };
   return { tiles };
 }
 const wetBy = (G, i) => G.water[i - L] > 2 || near4(i).some(j => G.water[j] > 2 || (j >= L && G.tile[j] === T.AIR && G.water[j - L] > 2));
@@ -74,7 +74,7 @@ export function complete(G, b) {
   for (const t of b.tiles) { if (G.tile[t] === T.SHRUB) setTile(G, t, T.FLOOR); refreshWalk(G, t); }
   if (B.shop) {
     b.hot = B.hot && hotNear(G, mid(b)) ? 1 : 0;
-    say(G, `${B.n} is ready.${b.hot ? ' The emberflow keeps it hot, so it needs no fuel!' : ''}`, 0, mid(b));
+    say(G, `${B.n} is ready.${b.hot ? ' It is close to lava, so it needs no fuel.' : ''}`, 0, mid(b));
   }
   if (B.mach) G.powerDirty = true;
   if (b.type === 'slab') honour(G, b);
@@ -164,7 +164,7 @@ export function honour(G, b, d = unrested(G)[0]) {
   if (!d) return;
   b.who = d.n; b.uid = d.id; d.rest = 1;
   for (const g of G.units) if (g.k === 'ghost' && g.of === d.id) g.gone = true;
-  say(G, `A slab now stands in memory of ${d.n}.`, 0, b.tiles[0]);
+  say(G, `A memorial slab now honours ${d.n}, who can rest in peace.`, 0, b.tiles[0]);
 }
 export function freeCage(G, b) {
   const u = G.held.find(q => q.id === b.holds);
@@ -189,20 +189,20 @@ export function signal(G, ch, from, loud = true) {
     G.compDirty = true;
   }
   sound(G, 'gate');
-  if (loud) say(G, n ? `A lever is thrown, and ${n} thing${n > 1 ? 's' : ''} moved.` : 'A lever is thrown, but nothing is on its channel.', 0, from.tiles[0]);
+  if (loud) say(G, n ? `A lever was pulled, and it worked ${n} thing${n > 1 ? 's' : ''}.` : 'A lever was pulled, but nothing else has its channel colour.', 0, from.tiles[0]);
 }
 function lift(G, b) {
   b.up = !b.up;
   for (const u of [...G.units]) {
     if (u.gone || !b.tiles.includes(u.i)) continue;
-    if (b.up) { const o = near8(b.tiles[0]).find(j => G.walk[j] === 1 && !b.tiles.includes(j)); harm(G, u, 14, 'was flung from a rising bridge'); if (o !== undefined && G.tile[u.i] !== T.AIR) u.i = u.from = o; }
+    if (b.up) { const o = near8(b.tiles[0]).find(j => G.walk[j] === 1 && !b.tiles.includes(j)); harm(G, u, 14, 'was thrown off a rising bridge'); if (o !== undefined && G.tile[u.i] !== T.AIR) u.i = u.from = o; }
   }
 }
 function spring(G, b) {
   b.upAt = G.tick;
   fx(G, b.tiles[0], '↑', '#e0e8f0', 14);
   const s = b.used && b.used[0], edge = s ? MATS[s.m].edge || .6 : 1;
-  for (const u of [...G.units]) if (!u.gone && u.i === b.tiles[0]) harm(G, u, 12 * edge, 'was impaled on spikes', 'pierce');
+  for (const u of [...G.units]) if (!u.gone && u.i === b.tiles[0]) harm(G, u, 12 * edge, 'was stabbed by spikes', 'pierce');
 }
 export const doorAt = (G, i) => { const b = G.bAt[i] ? G.buildings.get(G.bAt[i]) : null; return b && b.built ? b : null; };
 
@@ -283,7 +283,7 @@ function wallValue(G, j) {
   if (G.flag[j] & F.ENGRAVED) return 6;
   return G.flag[j] & F.SMOOTH ? 1 : 0;
 }
-const WORDS = [[1500, 'a hall fit for legend'], [600, 'a grand chamber'], [250, 'a splendid room'], [100, 'a handsome room'], [30, 'a decent room'], [0, 'a modest room']];
+const WORDS = [[1500, 'a legendary room'], [600, 'a grand room'], [250, 'a splendid room'], [100, 'a nice room'], [30, 'a decent room'], [0, 'a plain room']];
 export const roomWord = v => WORDS.find(w => v >= w[0])[1];
 export function addOrder(G, b, r, mode, n, mat) {
   const o = { id: G.nid++, r, mode, n: n || 1, mat: mat || null, wait: 0 };

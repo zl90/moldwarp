@@ -1,4 +1,5 @@
-// The war map: one world map that everybody in the realm looks at. Send hosts over it, watch battles, and take land.
+// The war map: one world map that everybody on the server looks at. Send war parties over it, go to battles, and take land.
+// The code says host, and the player reads war party. The code says realm, and the player reads world.
 import { $, esc, cap, btn, on, fire, sheet, hideSheet, redraw, toast, pressing } from './dom.js';
 import { app, V, num } from './state.js';
 import { ours } from './act.js';
@@ -12,11 +13,10 @@ import { useWorld, WW, wx, wy } from '../world/dims.js';
 import { BIOMES } from '../data/biomes.js';
 import { PEOPLES } from '../world/peoples.js';
 import { route, lengthOf, apart } from '../realm/map.js';
-import { guardOf } from '../realm/state.js';
-import { menOf } from '../sim/squads.js';
+import { guardOf, landLimit } from '../realm/state.js';
 import { helpBox, callBoxes, openTo, guildLine } from './guild.js';
 
-const st = { sel: -1, layer: 'war', map: null, tab: 'news', html: '', at: 0, squads: new Set(), from: 0 };
+const st = { sel: -1, layer: 'war', map: null, tab: 'news', html: '', at: 0, from: 0, pick: 0, to: -1, goal: '', chosen: new Set(), home: null, walk: null };
 const link = () => app.link, W_ = () => link().world;
 const here = () => !!$('.warscr');
 const count = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
@@ -39,10 +39,12 @@ const placeOf = sq => { const b = seatAt(sq), t = townAt(sq); if (b) return b.n;
 const wayLeft = h => (h.path.length ? h.due - link().now + lengthOf(W_(), h.path[0], h.path.slice(1)) : 0);
 const seated = () => { const m = me(); return !!m && m.seat !== null; };
 const doing = {
-  camp: () => 'in camp', march: h => `on the march to ${placeOf(h.path[h.path.length - 1])}, ${lasts(wayLeft(h))} left`, siege: h => { const g = sieges().find(q => q.hosts.includes(h.id)); return g ? `at the gates. The assault begins in ${lasts(g.due - link().now)}` : 'at the gates'; },
-  field: () => 'in battle', inside: () => 'inside the walls', mustering: () => 'getting ready', guard: () => 'on guard', home: () => 'coming home',
+  camp: h => { if (h.at === (side(h.side) || {}).seat) return 'at your gate, waiting for you to send them somewhere'; return h.stay ? `standing guard outside ${placeOf(h.at)}` : 'in camp'; },
+  march: h => `on the way to ${placeOf(h.path[h.path.length - 1])}, ${lasts(wayLeft(h))} away`,
+  siege: h => { const g = sieges().find(q => q.hosts.includes(h.id)); return g ? `outside the enemy gate. The attack starts in ${lasts(g.due - link().now)}` : 'outside the enemy gate'; },
+  field: () => 'in a battle', inside: h => { const b = seatAt(h.at); return b && friend(h) && me() && b.team === me().team ? `visiting ${b.n}` : `attacking ${b ? b.n : 'a burrow'}`; }, mustering: () => 'getting ready', guard: () => 'guarding the town', home: () => 'going back inside',
 };
-const stateOf = h => (doing[h.k] ? doing[h.k](h) : 'in camp');
+export const stateOf = h => (doing[h.k] ? doing[h.k](h) : 'in camp');
 
 // ---------- the picture ----------
 function under(x, C) { // whose land is whose
@@ -100,31 +102,37 @@ function swords(x, sq, C) {
 const labels = () => sides().filter(s => s.seat !== null && s.seat !== undefined && !(s.kind === 'lord' && s.dead)).map(s => [s.seat, s.n, s.kind === 'lord' ? 30 : 60, s.kind === 'lord' ? '#ff9a88' : s.col]);
 
 // ---------- the screen ----------
-const SHOWN = [['war', 'War'], ...LAYERS.filter(l => ['biome', 'civ', 'el', 'wild', 'rock'].includes(l[0]))];
+const SHOWN = [['war', 'Owners'], ...LAYERS.filter(l => ['biome', 'civ', 'el', 'wild', 'rock'].includes(l[0]))];
 export function show(sq) {
   const L = link();
   if (!L || !L.world) return;
   useWorld(L.world); setLegendWorld(L.world); hideSheet();
   if (V.tool) app.setTool(null);
   hooks.showOnMap = i => { hideSheet(); if (!here()) show(i); else { pickSquare(i); st.map.zoom = Math.max(3, st.map.zoom); st.map.centre(i); } };
-  if (sq !== undefined) st.sel = sq;
-  $('#screen').innerHTML = `<div class="full mapscr warscr"><header>${btn(ic('left'), 'r_back', { aria: 'Back' })}<h2>${esc(L.realm.name[0].toUpperCase() + L.realm.name.slice(1))}</h2>${btn('News', 'r_news')}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${SHOWN.map(([k, n]) => btn(n, 'r_layer', { k, cls: st.layer === k ? 'on' : '' })).join('')}${btn('ASCII', 'r_ascii', { cls: V.ascii ? 'on' : '' })}</div><div id="lkey" class="legend"></div><div class="body" id="below"></div></div>`;
+  if (sq !== undefined) { st.sel = sq; st.pick = 0; }
+  $('#screen').innerHTML = `<div class="full mapscr warscr"><header>${btn(ic('left'), 'r_back', { aria: 'Back' })}<h2>War map</h2>${btn('World', 'r_news')}${seated() ? btn('My burrow', 'r_home', { cls: 'pri' }) : ''}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${SHOWN.map(([k, n]) => btn(n, 'r_layer', { k, cls: st.layer === k ? 'on' : '' })).join('')}${btn('Letters', 'r_ascii', { cls: V.ascii ? 'on' : '' })}</div><div id="lkey" class="legend"></div><div class="body" id="below"></div></div>`;
   const first = !st.map || st.map.w !== L.world, old = st.map, m = st.map = new WorldMap($('#wmap'), L.world);
-  m.under = under; m.over = over; m.more = labels; m.onPick = (x, y) => pickSquare(x + y * WW); m.ascii = V.ascii;
+  $('#wmap').map = m; m.under = under; m.over = over; m.more = labels; m.onPick = (x, y) => pickSquare(x + y * WW); m.ascii = V.ascii;
   if (first) st.sel = sq ?? -1; else { m.zoom = old.zoom; m.x = old.x; m.y = old.y; }
   m.layer = st.layer === 'war' ? 'biome' : st.layer; m.sel = st.sel;
   m.resize();
   if (first || sq !== undefined) { const c = sq ?? (seated() ? me().seat : (W_().ww >> 1) + (W_().wh >> 1) * W_().ww); m.zoom = Math.max(m.zoom, seated() || sq !== undefined ? 3 : 1); m.centre(c); }
   key(); panel(true);
 }
+function overall() { // from the ground: the whole situation, with the place that we come from in the middle
+  const sq = placeNow();
+  st.sel = -1; st.pick = 0; show();
+  if (sq < 0 && !seated()) return;
+  st.map.zoom = Math.max(3, st.map.zoom); st.map.centre(sq >= 0 ? sq : me().seat);
+}
 export const close = () => { if (here()) clearScreen(); };
 app.warMap = sq => show(sq);
 function key() {
-  const l = st.layer === 'war' ? [] : keyOf(W_(), st.layer), e = $('#lkey');
+  const lord = sides().find(s => s.kind === 'lord' && !s.dead), l = st.layer === 'war' ? [...(seated() ? [[me().col, 'your land']] : []), ...(lord ? [[lord.col, 'enemy warlord land']] : []), ['#ffe060', 'battle']] : keyOf(W_(), st.layer), e = $('#lkey');
   e.innerHTML = l.map(([c, n]) => `<span><i style="background:${c}"></i>${esc(cap(n))}</span>`).join(''); e.hidden = !l.length;
 }
-function pickSquare(sq) { st.sel = sq; st.map.sel = sq; st.map.draw(); panel(true); }
-export function refresh() { if (here()) panel(); if ($('#chatlog')) $('#chatlog').innerHTML = chatRows(); }
+function pickSquare(sq) { if (st.pick) { const k = st.pick; st.pick = 0; st.sel = sq; st.map.sel = sq; st.map.draw(); panel(true); sendTo(sq, k); return; } st.sel = sq; st.map.sel = sq; st.map.draw(); panel(true); }
+export function refresh() { followWalk(); if (here()) panel(); if ($('#chatlog')) $('#chatlog').innerHTML = chatRows(); }
 let drawn = 0;
 export function frame(now) { // called for each frame while the war map is open
   if (!here() || now - drawn < 160 || st.map.g) return;
@@ -145,29 +153,30 @@ function panel(fresh) {
 
 // ---------- the panel below: everything of ours ----------
 const dot = c => `<i class="dot" style="background:${esc(c)}"></i>`;
-const hostRow = h => btn(`${dot((side(h.side) || { col: '#a86848' }).col)}<span class="grow"><b>${esc(h.n)}</b><small class="whole">${count(h.c, 'fighter')}, ${esc(stateOf(h))}</small></span>`, 'r_sq', { k: h.at, cls: 'li' });
-const fightRow = f => { const l = f.hosts.map(hostOf).filter(Boolean), s = [...new Set(l.map(h => nameOf(h.side)))]; return btn(`${pic('i:sword:#c8d0dc')}<span class="grow"><b>Battle ${esc(near(f.at))}</b><small class="whole">${esc(s.join(' against '))}</small></span>${l.some(friend) ? '<em class="gold">yours</em>' : ''}`, 'r_sq', { k: f.at, cls: 'li' }); };
+const fightRow = f => { const l = f.hosts.map(hostOf).filter(Boolean), s = [...new Set(l.map(h => nameOf(h.side)))]; return btn(`${pic('i:sword:#c8d0dc')}<span class="grow"><b>Battle ${esc(near(f.at))}</b><small class="whole">${esc(s.join(' against '))}</small></span>${l.some(friend) ? '<em class="gold">your side</em>' : ''}`, 'r_sq', { k: f.at, cls: 'li' }); };
 const near = sq => { const t = townAt(sq), b = seatAt(sq); return b || (t && t.pop > 0) ? `at ${placeOf(sq)}` : `in ${W_().regions[W_().region[sq]].n}`; };
+const mineOut = () => hosts().filter(h => mine(h) && h.k !== 'home');
+const picking = () => `<div class="box"><p><b class="gold">Tap a place on the map.</b> ${st.pick === 'new' ? 'After that, you choose which squads go there.' : `${esc((hostOf(st.pick) || { n: 'The war party' }).n)} will go there.`}</p>${btn('Cancel', 'r_nopick')}</div>`;
 function overview() {
-  const m = me(), lords = sides().filter(s => s.kind === 'lord'), alive = lords.filter(s => !s.dead), down = app.offline() ? '<p class="ill">There is no connection to the server. Trying again…</p>' : '';
+  const m = me(), lords = sides().filter(s => s.kind === 'lord'), alive = lords.filter(s => !s.dead), down = app.offline() ? '<p class="ill">No connection to the server. Trying again…</p>' : '';
   if (!seated()) {
     const help = openTo().length || link().person?.guild ? together() : '';
-    return `${down}${help}${help ? '<h3>Your own burrow</h3>' : ''}<p><b>Choose where seven moles will dig.</b> Tap a square of the map, or let the wind choose a good one.</p><div class="row wrap gap">${btn('Find me a good place', 'r_spot', { cls: 'pri' })}</div><p class="dim">${alive.length === 1 ? 'One warlord holds' : `${alive.length} warlords hold`} parts of this country. The spots of dark red show their land. Stay a few squares away from them at first.</p>${m && m.seat === null && !m.roam ? `<p class="ill">${esc(m.n)} has fallen. You can begin again.</p>` : ''}
+    return `${down}${help}${help ? '<h3>Start your own burrow</h3>' : ''}<p><b>Choose where to start your burrow.</b> Tap a place on the map, or let the game pick a good one.</p><div class="row wrap gap">${btn('Pick a good place for me', 'r_spot', { cls: 'pri' })}</div><p class="dim">${alive.length === 1 ? 'One enemy warlord rules' : `${alive.length} enemy warlords rule`} parts of this map. Their land is dark red or purple. Start far away from it.</p>${m && m.seat === null && !m.roam ? `<p class="ill">${esc(m.n)} is lost, because nobody there survived. You can start a new burrow.</p>` : ''}
     ${help ? '' : together()}`;
   }
-  const own = hosts().filter(mine), foes = hosts().filter(h => !friend(h) && h.path.length && h.path[h.path.length - 1] === m.seat), siege = sieges().find(g => g.side === m.id);
-  return `${down}${helpBox()}${siege ? `<div class="box"><p class="ill"><b>${esc(nameOf(siege.by))} stands before our gates.</b> ${siege.k === 'camp' ? `The assault begins in ${lasts(siege.due - link().now)}.` : 'They are inside!'}</p></div>` : ''}${foes.map(h => `<p class="ill">${esc(h.n)} marches on us, ${h.c} strong. They will be here in ${lasts(wayLeft(h))}.</p>`).join('')}
+  const own = mineOut(), foes = hosts().filter(h => !friend(h) && h.path.length && h.path[h.path.length - 1] === m.seat), siege = sieges().find(g => g.side === m.id);
+  return `${down}${helpBox()}${st.pick ? picking() : ''}${siege ? `<div class="box"><p class="ill"><b>${esc(nameOf(siege.by))} is outside your gate.</b> ${siege.k === 'camp' ? `The attack starts in ${lasts(siege.due - link().now)}.` : 'They are inside your burrow now!'}</p></div>` : ''}${foes.map(h => `<p class="ill">${esc(h.n)} (${count(h.c, 'enemy', 'enemies')}) will attack your burrow in ${lasts(wayLeft(h))}.</p>`).join('')}
   ${callBoxes()}
-  <div class="row wrap">${btn('Go into the burrow', 'r_home', { cls: 'pri' })}${btn('Raise a host', 'r_raise')}${btn('Guild', 'guild')}</div>
-  <p class="dim">${esc(m.n)}: ${count(m.folk, 'mole')}, ${count(m.land.length, 'square')} of land, score ${num(m.score)}.</p>
-  <h3>Your hosts</h3>${own.map(hostRow).join('') || '<p class="dim">None are out. A host is one or more of your squads, on the march. Tap any square to send one there.</p>'}
+  ${st.pick ? '' : `<div class="row wrap">${btn('Send out squads', 'r_raise', { cls: 'pri', off: !!siege })}${btn('Guild', 'guild')}</div>${siege ? '<p class="dim">Nobody can leave while enemies are at your gate.</p>' : ''}`}
+  <h3>Your war parties</h3>${own.map(h => hostCard(h, hosts().filter(q => q.at === h.at), 1)).join('') || '<p class="dim">None are out. A war party is one or more of your squads, sent out to fight, claim land or visit a friend.</p>'}
   ${fights().length ? `<h3>Battles now</h3>${fights().map(fightRow).join('')}` : ''}
-  <h3>Warlords</h3>${lords.map(s => btn(`${pic(`v:${s.lord.sp}`)}<span class="grow"><b>${esc(s.n)}</b><small>${s.dead ? 'dead' : `holds ${esc(s.seat === null ? 'nothing' : placeOf(s.seat))} and ${count(s.land.length, 'square')}`}</small></span>`, 'r_sq', { k: s.seat ?? m.seat, cls: 'li' })).join('')}
-  <div class="row wrap gap">${btn('How the war works', 'r_help')}${btn('Leave the realm', 'r_leave')}</div>`;
+  <h3>Your burrow</h3><p class="dim">${esc(m.n)}: ${count(m.folk, 'mole')}, ${count(m.land.length, 'square')} of land, score ${num(m.score)}. Tap News, then Players, to compare scores.</p>
+  <h3>Enemy warlords</h3>${lords.map(s => btn(`${pic(`v:${s.lord.sp}`)}<span class="grow"><b>${esc(s.n)}</b><small>${s.dead ? 'defeated' : `rules ${esc(s.seat === null ? 'no town' : placeOf(s.seat))} and ${count(s.land.length, 'square')} of land`}</small></span>`, 'r_sq', { k: s.seat ?? m.seat, cls: 'li' })).join('')}
+  <div class="row wrap gap">${btn('How war works', 'r_help')}${btn('Quit to title', 'r_leave')}</div>`;
 }
 
 function together() { // for those who have no burrow: help somebody, or join a guild
-  return `${callBoxes()}<h3>Build with a friend</h3>${openTo().map(s => btn(`${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)} lets you build here</small></span>${ic('right')}`, 'g_play', { k: s.id, cls: 'li' })).join('')}<p class="dim">You need no burrow of your own for that. Join the guild of your friend, and they can let you build in theirs.</p><div class="row wrap gap">${btn('Guild', 'guild')}</div>`;
+  return `${callBoxes()}<h3>Or build with a friend</h3>${openTo().map(s => btn(`${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)} lets you build here</small></span>${ic('right')}`, 'g_play', { k: s.id, cls: 'li' })).join('')}<p class="dim">You do not need your own burrow to play. You can also build in the burrow of a friend. Join their guild first, then ask them to let you build.</p><div class="row wrap gap">${btn('Guild', 'guild')}</div>`;
 }
 
 // ---------- the panel below: one square ----------
@@ -179,90 +188,186 @@ function wayTo(h, sq) { // how long this host needs to that square
   if (!ways.has(k)) { if (ways.size > 300) ways.clear(); ways.set(k, lengthOf(W_(), h.at, route(W_(), h.at, sq))); }
   return ways.get(k);
 }
-const free = h => !['mustering', 'home', 'field', 'inside'].includes(h.k);
+const visiting = h => h.k === 'inside' && !!seatAt(h.at) && friend(h) && !sieges().some(g => g.hosts.includes(h.id)) && seatAt(h.at).team === (side(h.side) || {}).team;
+const free = h => visiting(h) || !['mustering', 'home', 'field', 'inside'].includes(h.k);
 function squareBody(sq) {
   const w = W_(), s = infoOf(sq), m = me(), town = townAt(sq), b = seatAt(sq), owner = landMap().get(sq), f = fights().find(q => q.at === sq), l = hosts().filter(h => h.at === sq && h.k !== 'mustering' && h.k !== 'home'), g = sieges().find(q => q.at === sq);
   const mark = town && town.pop > 0 ? `${cap(town.s.n)}` : regionOf(sq);
-  let h = `<div class="row"><h3 class="grow h0">${esc(b ? b.n : mark)}</h3>${btn('Overview', 'r_all')}</div><p class="dim">${esc(BIOMES[w.biome[sq]].n)}. ${owner ? `${dot(owner.col)} Land of ${esc(owner.n)}.` : 'Nobody holds this land.'}</p>`;
-  if (f) h += `<div class="box"><p><b class="gold">A battle is going on here.</b> ${esc([...new Set(f.hosts.map(hostOf).filter(Boolean).map(q => nameOf(q.side)))].join(' against '))}.</p>${l.some(friend) ? btn('Go to the battle', 'r_watch', { k: sq, cls: 'pri' }) : '<p class="dim">You have nobody there to see it.</p>'}</div>`;
+  let h = `<div class="row"><h3 class="grow h0">${esc(b ? b.n : mark)}</h3>${btn('Close', 'r_all')}</div><p class="dim">${esc(BIOMES[w.biome[sq]].n)}. ${owner ? `${dot(owner.col)} This land belongs to ${esc(owner.n)}.` : 'Nobody owns this land.'}</p>`;
+  if (f) h += `<div class="box"><p><b class="gold">There is a battle here now.</b> ${esc([...new Set(f.hosts.map(hostOf).filter(Boolean).map(q => nameOf(q.side)))].join(' against '))}.</p>${l.some(friend) ? btn('Go to the battle', 'r_watch', { k: sq, cls: 'pri' }) : '<p class="dim">To watch or fight, send squads here.</p>'}</div>`;
   if (b) h += burrowBody(b, m, g, l);
   if (town && town.pop > 0) h += townBody(town, m);
-  if (l.length) h += `<h3>Hosts here</h3>${l.map(q => hostCard(q, sq, l)).join('')}`;
-  if (seated()) h += sendBody(sq, town, b, m); else if (!b && !(town && town.pop > 0)) h += settleBody(sq, s, owner);
-  return h + `<h3>The land</h3>${factsOf(w, s)}`;
+  const cards = l.length ? `<h3>War parties here</h3>${l.map(q => hostCard(q, l)).join('')}` : '';
+  const tail = b && !(m && b.id === m.id && !link().helping) ? guildLine(b) : '';
+  if (seated()) h += l.some(mine) ? cards + sendBody(sq, town, b, m, f) : sendBody(sq, town, b, m, f) + cards; else h += (!b && !(town && town.pop > 0) ? settleBody(sq, s, owner) : '') + (b && m && b.team === m.team && b.id !== m.id && peek(b) ? `<div class="row wrap gap">${peek(b)}</div>` : '') + cards;
+  return h + tail + `<h3>About this place</h3>${factsOf(w, s)}`;
 }
 function settleBody(sq, s, owner) {
   const why = spotBar(sq, s, owner);
-  return why ? `<p class="ill">${why}</p>` : btn('Settle here', 'r_settle', { k: sq, cls: 'pri wide' });
+  return why ? `<p class="ill">${why}</p>` : btn('Start my burrow here', 'r_settle', { k: sq, cls: 'pri wide' });
 }
 function spotBar(sq, s, owner) { // the same rules as in the core, told before the player packs the cart
   const w = W_();
-  if (!s.ok) return 'Moles cannot settle here. Try open land.';
-  if (owner && owner.kind === 'player') return 'Somebody else holds this land.';
-  if (sides().some(q => q.kind === 'player' && q.seat !== null && apart(w, q.seat, sq) < 3)) return 'Another burrow is too near.';
-  if (sides().some(q => q.kind === 'lord' && !q.dead && q.seat !== null && apart(w, q.seat, sq) < 4)) return 'That is on the doorstep of a warlord.';
-  return hosts().some(h => h.at === sq) ? 'A host is camped here.' : '';
+  if (!s.ok) return 'You cannot start a burrow here. Choose open land.';
+  if (owner && owner.kind === 'player') return 'This land belongs to another player. Choose another place.';
+  if (sides().some(q => q.kind === 'player' && q.seat !== null && apart(w, q.seat, sq) < 3)) return 'Another burrow is too close. Choose a place at least 3 squares away from it.';
+  if (sides().some(q => q.kind === 'lord' && !q.dead && q.seat !== null && apart(w, q.seat, sq) < 4)) return 'This is too close to an enemy warlord. Choose a place at least 4 squares away.';
+  return hosts().some(h => h.at === sq) ? 'A war party is camping here. Choose another place.' : '';
 }
 function burrowBody(b, m, g, l) {
-  if (m && b.id === m.id && !link().helping) return `<p>This is your burrow.</p>${btn('Go inside', 'r_home', { cls: 'pri' })}${guildLine(b)}`;
-  let h = `<p>Home of ${esc(b.who)}. ${count(b.folk, 'mole')}, ${count(b.guard, 'guard')}, score ${num(b.score)}.${b.awake ? ' Awake.' : ' Asleep.'}${b.young ? ' Young, so nobody may attack it yet.' : ''}${m && (b.truce.includes(m.id) || m.truce.includes(b.id)) ? ' There is a truce between you.' : ''}</p>`;
-  if (g) h += `<p class="ill">${esc(nameOf(g.by))} lays siege to it. ${g.k === 'camp' ? `The assault begins in ${lasts(g.due - link().now)}.` : 'They are inside.'}</p>`;
-  if (l.some(q => mine(q) && q.k === 'inside')) h += btn(g ? 'Go to the assault' : 'Go to the fight', 'r_watch', { k: b.seat, cls: 'pri' });
-  return h + guildLine(b);
+  if (m && b.id === m.id && !link().helping) return `<p>This is your burrow.</p><div class="row wrap gap">${btn('Send out squads', 'r_raise', { cls: 'pri' })}</div>${guildLine(b)}`;
+  const ally = !!m && b.team === m.team;
+  let h = `<p>${esc(b.who)} plays here. ${count(b.folk, 'mole')}, ${count(b.guard, 'fighter')}, score ${num(b.score)}. ${b.awake ? 'Online now.' : 'Offline, so the burrow is paused.'}</p>`;
+  if (g) h += `<p class="ill">${esc(nameOf(g.by))} is attacking it. ${g.k === 'camp' ? `The fight starts in ${lasts(g.due - link().now)}.` : 'They are inside.'}</p>`;
+  if (!ally && l.some(q => mine(q) && q.k === 'inside')) h += btn('Go to the fight', 'r_watch', { k: b.seat, cls: 'pri' });
+  return h;
 }
 const townLord = t => { const s = t.side && side(t.side); return s && s.kind === 'lord' ? s : null; };
 const foul = t => (t.side ? !!side(t.side) && !!me() && side(t.side).team !== me().team : !!PEOPLES[W_().civs[t.s.civ].p].foe);
 const kind = k => (k === 'warrens' ? 'the warrens' : `a ${k}`);
 function townBody(t) {
-  const P = PEOPLES[W_().civs[t.s.civ].p], o = t.side ? side(t.side) : null, lord = townLord(t);
-  let who = foul(t) ? `${kind(t.s.kind)} of ${P.n}` : `a peaceful ${t.s.kind} of ${P.n}`;
-  if (o && o.id === link().side) who = 'yours. It sends goods every week';
-  else if (o) who = `held by ${o.n}`;
-  return `<p>${count(t.pop, 'soul')}, ${esc(who)}.${foul(t) && !(o && o.kind === 'player') ? ` About ${guardOf(t.pop, lord && !lord.dead)} fighters guard it${lord && !lord.dead ? `, and ${esc(lord.n)} leads them when at home` : ''}.` : ''}</p>`;
+  const P = PEOPLES[W_().civs[t.s.civ].p], o = t.side ? side(t.side) : null, lord = townLord(t), pop = count(t.pop, 'inhabitant');
+  if (o && o.id === link().side) return `<p>${pop}. This town is yours. It sends you goods every 7 days.</p>`;
+  if (!foul(t)) return `<p>${pop}. ${o ? `It belongs to ${esc(o.n)}, your ally.` : `It is ${kind(t.s.kind)} of ${P.n}. They are peaceful, and you cannot attack them.`}</p>`;
+  const who = o ? `It belongs to ${esc(o.n)}.` : `It is ${kind(t.s.kind)} of hostile ${P.n}.`;
+  return `<p>${pop}. ${who}${o && o.kind === 'player' ? '' : ` About ${guardOf(t.pop, lord && !lord.dead)} fighters defend it${lord && !lord.dead ? `, led by ${esc(lord.n)}` : ''}. Win the battle, and the town is yours.`}</p>`;
 }
-function hostCard(h, sq, l) {
-  const o = side(h.side), can = mine(h) && free(h), mate = can && l.find(q => q !== h && mine(q) && free(q) && q.k === 'camp' && h.k === 'camp');
-  return `<div class="box"><div class="row">${dot(o ? o.col : '#a86848')}<b class="grow">${esc(h.n)}</b><em>${count(h.c, 'fighter')}</em></div><p class="dim">${o && !mine(h) ? `${esc(o.n)}. ` : ''}${esc(cap(stateOf(h)))}. Strength ${num(h.m)}${h.hurt ? `, ${h.hurt} hurt` : ''}${h.loot ? `, carries ${count(h.loot, 'piece', 'pieces')} of loot` : ''}.</p>${mine(h) ? `<p class="dim">${esc(h.bands.map(([n, c]) => `${n} (${c})`).join(', '))}</p>` : ''}
-  ${can ? `<div class="row wrap gap">${h.k === 'march' ? btn('Halt', 'r_halt', { k: h.id }) : ''}${h.k === 'camp' ? btn('Look at the ground', 'r_watch', { k: sq }) : ''}${seated() && h.at !== me().seat ? btn('Go home', 'r_send', { k: h.id, to: me().seat }) : ''}${mate ? btn(`Join ${esc(mate.n)}`, 'r_merge', { k: mate.id, w: h.id }) : ''}${btn('Rename', 'r_name', { k: h.id })}</div>` : ''}</div>`;
+// One war party, with everything that its player can do with it now. short: the list of all parties, where a tap on the name finds it on the map.
+function hostCard(h, l, short) {
+  const o = side(h.side), own = mine(h), can = own && free(h), away = seated() && h.at !== me().seat, inn = visiting(h), host = seatAt(h.at), pal = own && host && host.id !== h.side && host.team === me().team;
+  const mate = own && h.k === 'camp' && l.find(q => q !== h && mine(q) && q.k === 'camp'), b = [];
+  if (own && h.k === 'field') b.push(btn('Go to the battle', 'r_watch', { k: h.at, cls: 'pri' }));
+  if (own && h.k === 'inside' && !inn) b.push(btn('Go to the fight', 'r_watch', { k: h.at, cls: 'pri' }));
+  if (own && (inn || (h.k === 'camp' && away && !h.stay))) b.push(btn('Go to them', 'r_watch', { k: h.at, cls: 'pri' }));
+  if (can && !away && h.k === 'camp') b.push(btn('Back into the burrow', 'r_send', { k: h.id, to: h.at, cls: 'pri' }));
+  if (pal && h.k === 'camp' && h.stay) b.push(btn('Go inside', 'r_visit', { k: h.id, cls: 'pri' }));
+  if (can && away && h.path[h.path.length - 1] !== me().seat) b.push(btn('Bring home', 'r_send', { k: h.id, to: me().seat }));
+  if (can) b.push(btn('Send elsewhere', 'r_where', { k: h.id }));
+  if (own && h.k === 'march') b.push(btn('Stop and camp', 'r_halt', { k: h.id }));
+  if (pal && h.loot && (inn || h.k === 'camp')) b.push(btn(`Give the loot to ${esc(host.who)}`, 'r_gift', { k: h.id }));
+  if (own && inn) b.push(btn('Wait outside', 'r_visit', { k: h.id, out: 1 }));
+  if (mate) b.push(btn(`Merge with ${esc(mate.n)}`, 'r_merge', { k: mate.id, w: h.id }));
+  if (can) b.push(btn('Rename', 'r_name', { k: h.id }));
+  if (!own && host && host.id === link().side && inn) b.push(btn('Ask them to leave', 'r_shoo', { k: h.id }));
+  const head = `${dot(o ? o.col : '#a86848')}<b class="grow">${esc(h.n)}</b><em>${count(h.c, 'fighter')}</em>`;
+  return `<div class="box">${short ? btn(`${head}${ic('find')}`, 'r_sq', { k: h.at, cls: 'li slim', aria: `Show ${h.n} on the map` }) : `<div class="row">${head}</div>`}<p class="dim">${o && !own ? `${o.kind === 'wild' ? 'Enemy raiders' : `They fight for ${esc(o.n)}`}. ` : ''}${esc(cap(stateOf(h)))}. Strength ${num(h.m)}${h.hurt ? `, ${h.hurt} wounded` : ''}${h.loot ? `, carrying ${count(h.loot, 'item')} of loot` : ''}.</p>${own && !short ? `<p class="dim">Squads: ${esc(h.bands.map(([n, c]) => `${n} (${c})`).join(', '))}</p>` : ''}${b.length ? `<div class="row wrap gap">${b.join('')}</div>` : ''}</div>`;
 }
-function sendBody(sq, town, b, m) {
-  const l = hosts().filter(h => mine(h) && free(h) && h.at !== sq), at = hosts().filter(h => mine(h) && free(h) && h.at === sq && h.k !== 'siege'), pvp = link().realm.rules.pvp;
-  const storm = town && town.pop > 0 && foul(town), siege = b && b.id !== m.id && pvp && b.team !== m.team;
-  let act = 'Send', goal = '';
-  if (storm) { act = 'Storm it with'; goal = 'storm'; } else if (siege) { act = 'Lay siege with'; goal = 'siege'; }
-  const rows = [...(goal ? at : []), ...l].map(h => { const t = wayTo(h, sq); return btn(`<span class="grow"><b>${act} ${esc(h.n)}</b><small>${count(h.c, 'fighter')}, strength ${num(h.m)}. ${t ? `There in ${lasts(t)}` : 'Already here'}</small></span>${ic('right')}`, 'r_send', { k: h.id, to: sq, g: goal, cls: 'li' }); });
-  if (goal === 'siege' && l.length) rows.push(...l.map(h => btn(`<span class="grow">Send ${esc(h.n)} here without a siege</span>`, 'r_send', { k: h.id, to: sq, g: '', cls: 'li' })));
-  if (goal === 'storm' && l.length) rows.push(...l.map(h => btn(`<span class="grow">Send ${esc(h.n)} to camp beside it</span>`, 'r_send', { k: h.id, to: sq, g: '', cls: 'li' })));
-  return `<h3>Orders</h3>${rows.join('')}${rows.length ? '' : '<p class="dim">None of your hosts can be sent here now.</p>'}<div class="row wrap gap">${btn('Raise a host', 'r_raise')}</div>`;
+const canStorm = town => !!town && town.pop > 0 && foul(town), canSiege = (b, m) => !!b && b.id !== m.id && b.team !== m.team && link().realm.rules.pvp;
+// Why this burrow cannot be attacked now. The server has the same rules, and the player reads them before choosing anybody.
+function barred(b, m) {
+  if (b.young) return 'You cannot attack this burrow yet, because it is new or small.';
+  if (m.young) { const r = link().realm.rules; return `You cannot attack players yet. Your own burrow must be ${r.shieldDays} days old (a day is a minute) and have ${r.shieldFolk} moles.`; }
+  return b.truce.includes(m.id) || m.truce.includes(b.id) ? 'You cannot attack this burrow now, because you have a truce.' : '';
+}
+const mayHit = (town, b, m) => canStorm(town) || (canSiege(b, m) && !barred(b, m));
+const peek = b => (link().person?.guild && link().person.guild === b.guild ? '' : btn('Look inside', 'r_watch', { k: b.seat })); // in a guild, the line about the guild has this button
+function sendBody(sq, town, b, m, f) {
+  if (sq === m.seat) return '';
+  const fight = mayHit(town, b, m), pal = b && b.team === m.team, bar = !fight && canSiege(b, m) ? barred(b, m) : '';
+  let word = 'Send squads here';
+  if (pal) word = 'Visit with squads';
+  else if (fight) word = 'Attack with squads';
+  else if (f) word = 'Send squads to the battle';
+  if (bar) return `<p class="dim">${bar}</p><div class="row wrap gap">${btn('Camp nearby', 'r_to', { k: sq })}</div>`;
+  return `<div class="row wrap gap">${btn(word, 'r_to', { k: sq, cls: 'pri' })}${pal ? peek(b) : ''}</div>`;
 }
 
-// ---------- raising a host ----------
-async function raise() {
+// ---------- sending squads and war parties ----------
+// One page for all of it: where, what for, and who. Whoever is chosen goes at once.
+function sendTo(sq, first) {
   if (!seated()) return;
-  if (!ours() || !app.G) { if (!await app.goTo('home')) return; show(); }
-  if (!app.G || !ours()) return;
-  st.squads.clear();
-  sheet('Raise a host', () => {
-    const G = app.G, l = G.squads.map(s => [s, menOf(G, s)]);
-    return `<p>Choose the squads that march. They take their weapons, armor and wounds with them, and they are away until the host comes home.</p>${l.map(([s, m]) => btn(`<span class="grow"><b>${esc(s.n)}</b><small>${m.length ? `${count(m.length, 'fighter')}, ${m.filter(u => u.eq.weapon).length} armed` : 'nobody is here'}</small></span><span class="tick ${st.squads.has(s.id) ? 'on' : ''}">${st.squads.has(s.id) ? ic('check') : ''}</span>`, 'r_tick', { k: s.id, cls: 'li', off: !m.length })).join('') || '<p class="ill">You have no squads. Go into the burrow, and raise one under Folk, then Squads.</p>'}
-    ${l.length ? `<div class="row gap"><input id="hostn" class="grow" maxlength="28" value="" placeholder="Name of the host" aria-label="Name of the host">${btn('March out', 'r_go', { cls: 'pri' })}</div>` : ''}<p class="dim">Keep somebody at home to guard the doors.</p>`;
-  }, { tall: 1 });
+  if (sq === me().seat) { toast(first && first !== 'new' ? 'They are coming home.' : 'This is your own burrow. Choose another place.'); if (first && first !== 'new') send({ k: first, to: sq }); return; }
+  const town = townAt(sq), b = seatAt(sq), fight = mayHit(town, b, me());
+  st.to = sq; st.home = null; st.chosen.clear();
+  if (first && first !== 'new') st.chosen.add(`h${first}`);
+  st.goal = '';
+  if (fight) st.goal = canStorm(town) ? 'storm' : 'siege';
+  sheet(`${fight ? 'Attack' : 'Send squads to'} ${placeOf(sq)}`, sendPage, { tall: 1, live: 1 });
+  link().ask('squads').then(r => { st.home = r.why ? { why: r.why } : r.l; redraw(); });
+}
+const kept = (o, m) => o.kind === 'player' && (o.team === m.team || !!o.young || o.truce.includes(m.id) || m.truce.includes(o.id)); // land that nobody can take from its owner now
+function campWord(sq, town, m) { // what comes of a camp on that square
+  const o = landMap().get(sq);
+  if (o === m) return 'They camp there and guard your land.';
+  if (town && town.pop > 0) return 'They camp outside the town. You cannot take a peaceful town.';
+  if (o && kept(o, m)) return `They camp there. The land still belongs to ${esc(o.n)}, and you cannot take it now.`;
+  if (m.land.length >= landLimit(m)) return `They camp there. You cannot take this land, because you already own ${count(m.land.length, 'square')}, and that is your limit. Each new mole in your burrow raises it by 1.`;
+  return `They camp there. After 15 seconds, the land becomes yours. You own ${m.land.length} of the ${count(landLimit(m), 'square')} that you can have.`;
+}
+function aim() { // what will happen there
+  const sq = st.to, town = townAt(sq), b = seatAt(sq), m = me();
+  if (mayHit(town, b, m)) {
+    const g = canStorm(town) ? 'storm' : 'siege', lord = town && townLord(town);
+    const say = { storm: town && town.side && !lord ? 'This town has no guards. If no war party camps there, it is yours as soon as you arrive.' : `About ${town ? guardOf(town.pop, lord && !lord.dead) : 0} fighters defend it. If you win, the town is yours.`, siege: `The other player gets a warning. The fight starts ${lasts(b && !b.awake ? link().realm.rules.window : link().realm.rules.warn)} after your squads arrive${b && !b.awake ? ', or sooner if the player comes online' : ''}. If you win, you take some of their goods.` }[g];
+    return `<div class="chips">${btn('Attack', 'r_goal', { k: g, cls: st.goal ? 'on' : '' })}${btn('Only camp nearby', 'r_goal', { k: '', cls: st.goal ? '' : 'on' })}</div><p class="dim">${st.goal ? say : 'They camp outside the town or burrow and do not attack.'}</p>`;
+  }
+  if (b && b.team !== m.team) return '<p class="dim">They camp outside the burrow and do not attack.</p>';
+  if (b) return `<p class="dim">They walk into the burrow of ${esc(b.who)}. You can move them around inside, and they help if enemies attack it.</p>`;
+  return `<p class="dim">${campWord(sq, town, m)} You can go to them and move them around.</p>`;
+}
+const tickRow = (key, name, small, off) => btn(`<span class="grow"><b>${esc(name)}</b><small class="whole">${small}</small></span><span class="tick ${st.chosen.has(key) ? 'on' : ''}">${st.chosen.has(key) ? ic('check') : ''}</span>`, 'r_tick', { k: key, cls: 'li', off });
+const total = () => [...st.chosen].reduce((n, k) => { const h = k[0] === 'h' ? hostOf(+k.slice(1)) : null, s = k[0] === 's' && Array.isArray(st.home) ? st.home.find(q => q.id === +k.slice(1)) : null; return n + (h ? h.c : 0) + (s ? s.men : 0); }, 0);
+function sendPage() {
+  const out = mineOut().filter(h => free(h) && (h.at !== st.to || st.goal)), most = link().realm.rules.hosts, full = mineOut().length >= most, home = wayTo({ at: me().seat }, st.to), n = total();
+  const time = t => (t ? `Gets there in ${lasts(t)}` : 'Already there');
+  let squads = '<p class="dim">Loading your squads…</p>';
+  if (st.home && st.home.why) squads = `<p class="ill">${esc(st.home.why)}</p>`;
+  else if (st.home && !st.home.length) squads = `<p>You have no squads yet. Make one in your burrow: tap Folk, then Squads.</p><div class="row">${btn('Make a squad', 'r_squads', { cls: 'pri' })}</div>`;
+  else if (st.home) squads = `${full ? `<p class="ill">You already have ${most} war parties out, and that is the limit. Bring one home first, or choose one from the list below.</p>` : ''}${st.home.map(s => tickRow(`s${s.id}`, s.n, s.men ? `${count(s.men, 'fighter')}, ${s.armed} with a weapon. ${time(home)}` : 'Nobody in this squad is at home', !s.men || full)).join('')}`;
+  return `${aim()}<h3>Squads at home</h3>${squads}${out.length ? `<h3>War parties already out</h3>${out.map(h => tickRow(`h${h.id}`, h.n, `${count(h.c, 'fighter')}, ${esc(stateOf(h))}. ${time(wayTo(h, st.to))}`)).join('')}` : ''}
+  <div class="row gap foot">${btn(n ? `${st.goal ? 'Attack with' : 'Send'} ${count(n, 'fighter')}` : 'Choose who goes', 'r_go', { cls: 'pri wide', off: !n })}</div><p class="dim">Keep some fighters at home to defend your burrow.</p>`;
 }
 async function goOut() {
-  const e = $('#hostn'), name = e ? e.value.trim() : '';
-  if (!st.squads.size) { toast('Choose at least one squad.'); return; }
-  const r = await link().ask('raise', { squads: [...st.squads], name });
-  if (r.why) { toast(r.why, 1); return; }
-  st.from = r.host;
-  hideSheet(); show(st.sel >= 0 && st.sel !== me().seat ? undefined : me().seat);
-  toast('The host stands outside the gates. Tap a square of the map to send it there.', 1);
+  const sq = st.to, goal = st.goal, l = [...st.chosen], squads = l.filter(k => k[0] === 's').map(k => +k.slice(1)), ids = l.filter(k => k[0] === 'h').map(k => +k.slice(1));
+  if (!l.length || st.busy) return;
+  st.busy = true;
+  try {
+    if (squads.length) {
+      const r = await link().ask('raise', { squads });
+      if (r.why) toast(r.why, 1); else ids.push(r.host);
+    }
+    let n = 0;
+    for (const h of ids) if (await send({ k: h, to: sq, g: goal }, true)) n++;
+    if (!n) return;
+    hideSheet(); show(sq);
+    toast('They are on the way.', 1);
+  } finally { st.busy = false; }
 }
-async function send(d) {
-  const r = await link().ask('march', { h: +d.k, to: +d.to, goal: d.g || undefined });
-  if (r.why) { toast(r.why, 1); return; }
-  const h = hostOf(+d.k);
+async function send(d, quiet) {
+  const was = hostOf(+d.k), need = was ? wayTo(was, +d.to) : 0, r = await link().ask('march', { h: +d.k, to: +d.to, goal: d.g || undefined }), home = seated() && +d.to === me().seat;
+  if (r.why) { toast(r.why, 1); return false; }
   st.from = +d.k;
-  toast(h ? `${h.n} is on the way. It takes ${lasts(wayTo(h, +d.to))}.` : 'They are on the way.');
+  if (quiet) return true;
+  if (home) toast(need > 0 ? `They are coming home. They arrive in ${lasts(need)}.` : 'They are back in the burrow.', 1);
+  else toast('They are on the way.');
+  return true;
+}
+// Everybody of ours on the map under the view goes home, or walks on to the next square. A walk is followed: the view opens again where they arrive.
+export async function sendHere(to, follow) {
+  const at = placeNow(), l = hosts().filter(h => mine(h) && h.at === at && free(h));
+  if (!l.length) { toast('Your squads here cannot leave now. If they are in a battle, tap Retreat first.'); return; }
+  const need = Math.max(...l.map(h => wayTo(h, to)));
+  let n = 0;
+  for (const h of l) if (await send({ k: h.id, to }, true)) n++;
+  if (!n) return;
+  if (!here()) show(to);
+  st.walk = follow ? { h: l[0].id, to } : null;
+  toast(need > 0 ? `${to === me().seat ? 'They are coming home' : 'They walk on'}. They arrive in ${lasts(need)}.` : 'They are back in the burrow.', 1);
+}
+export function placeNow() { const r = link() && link().room; if (!r) return -1; if (r.fight) return r.fight.at; return (side(r.side) || { seat: -1 }).seat; }
+export const nextTo = (sq, dx, dy) => { const w = W_(), x = sq % w.ww + dx, y = Math.floor(sq / w.ww) + dy; return x < 0 || y < 0 || x >= w.ww || y >= w.wh ? -1 : x + y * w.ww; };
+export const nameAt = sq => (seatAt(sq) || (townAt(sq) && townAt(sq).pop > 0) ? placeOf(sq) : regionOf(sq));
+export const timeTo = (from, to) => lasts(wayTo({ at: from }, to));
+export const survivors = at => (link() ? hosts().filter(h => mine(h) && h.at === at && h.k === 'camp') : []);
+export const partiesOut = () => (link() && me() ? mineOut() : []);
+function followWalk() {
+  const w = st.walk, h = w && hostOf(w.h);
+  if (!w) return;
+  if (!here()) { st.walk = null; return; } // the player went elsewhere
+  if (!h) { st.walk = null; if (seated() && w.to === me().seat) app.goTo('home'); return; }
+  if (h.at !== w.to || !['camp', 'inside'].includes(h.k)) { if (h.k === 'field') { st.walk = null; app.goTo({ at: h.at }); } return; }
+  st.walk = null;
+  app.goTo({ at: w.to });
 }
 async function ask(k, o, good) { const r = await link().ask(k, o); if (r.why) toast(r.why, 1); else if (good) toast(good); return !r.why; }
 function findSpot() { // a safe place with water, not too far from the middle of things
@@ -273,42 +378,47 @@ function findSpot() { // a safe place with water, not too far from the middle of
     const lord = Math.min(...sides().filter(q => q.kind === 'lord' && !q.dead && q.seat !== null).map(q => apart(w, q.seat, sq)), 99);
     l.push([(s.brook ? 1 : 0) + (s.metal === 'Rich' ? 1.2 : 0) + (s.metal === 'Fair' ? .7 : 0) - s.risk * 1.4 - Math.abs(lord - 11) * .12 + Math.random() * 1.5 + (s.temp > .35 && s.temp < .7 ? .8 : 0), sq]);
   }
-  if (!l.length) { toast('There is no room left in this realm.', 1); return; }
+  if (!l.length) { toast('There is no free place left on this map. Try another server.', 1); return; }
   pickSquare(l.sort((a, b) => b[0] - a[0])[0][1]);
   st.map.zoom = Math.max(4, st.map.zoom); st.map.centre(st.sel);
 }
 
 // ---------- news, burrows, chat ----------
-const TABS = [['news', 'News'], ['rank', 'Burrows'], ['chat', 'Chat']];
-function news() { sheet('The realm', () => BODY[st.tab](), { live: 1, tall: 1, tabs: TABS.map(([k, n]) => btn(n, 'r_tab', { k, cls: k === st.tab ? 'on' : '' })).join('') }); }
+const TABS = [['news', 'News'], ['rank', 'Players'], ['chat', 'Chat']];
+function news() { sheet('World news', () => BODY[st.tab](), { live: 1, tall: 1, tabs: TABS.map(([k, n]) => btn(n, 'r_tab', { k, cls: k === st.tab ? 'on' : '' })).join('') }); }
 const dayOf = t => Math.floor(t / 60) + 1;
-const chatRows = () => (link().map.get('chat') || []).slice().reverse().map(c => `<div class="ev"><b>${dot(c.col)} ${esc(c.who)}</b>${esc(c.txt)}</div>`).join('') || '<p class="dim">Nobody has said anything yet.</p>';
+const chatRows = () => (link().map.get('chat') || []).slice().reverse().map(c => `<div class="ev"><b>${dot(c.col)} ${esc(c.who)}</b>${esc(c.txt)}</div>`).join('') || '<p class="dim">No messages yet. Write the first one.</p>';
 const BODY = {
   news: () => (link().map.get('news') || []).slice().reverse().map(n => `<div class="ev l${n.lvl > 2 ? 2 : n.lvl}"><b>Day ${dayOf(n.t)}</b>${esc(n.txt)}</div>`).join('') || '<p class="dim">Nothing has happened yet.</p>',
-  rank: () => `<p class="dim">A square of land counts 1, a town 10, a burrow that pays you tribute 15, and a dead warlord 25.</p>${sides().filter(s => s.kind === 'player' && !s.roam).sort((a, b) => b.score - a.score || b.folk - a.folk).map((s, k) => btn(`<b class="n">${k + 1}</b>${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)}${link().map.get(`u${s.guild}`) ? ` of ${esc(link().map.get(`u${s.guild}`).n)}` : ''}. ${s.seat === null ? 'Fallen' : `${count(s.folk, 'mole')}, ${count(s.land.length, 'square')}, ${count(s.slain, 'foe')} slain`}</small></span><em>${num(s.score)}</em>`, 'r_see', { k: s.seat ?? -1, cls: 'li', off: s.seat === null })).join('') || '<p class="dim">No burrows yet.</p>'}`,
-  chat: () => `<div class="row"><input id="say" class="grow" maxlength="200" placeholder="Say something to everybody" autocomplete="off" aria-label="Message">${btn('Send', 'r_say', { cls: 'pri' })}</div><div id="chatlog" class="gap">${chatRows()}</div>`,
+  rank: () => `<p class="dim">The score counts 1 point for each square of land, 10 for a town, 15 for each player who surrendered to you in the last 28 days of the game, and 25 for each warlord that you defeated.</p>${sides().filter(s => s.kind === 'player' && !s.roam).sort((a, b) => b.score - a.score || b.folk - a.folk).map((s, k) => btn(`<b class="n">${k + 1}</b>${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)}${link().map.get(`u${s.guild}`) ? ` of ${esc(link().map.get(`u${s.guild}`).n)}` : ''}. ${s.seat === null ? 'Burrow lost' : `${count(s.folk, 'mole')}, ${count(s.land.length, 'square')} of land, ${count(s.slain, 'enemy', 'enemies')} defeated`}</small></span><em>${num(s.score)}</em>`, 'r_see', { k: s.seat ?? -1, cls: 'li', off: s.seat === null })).join('') || '<p class="dim">Nobody has a burrow on this server yet.</p>'}`,
+  chat: () => `<div class="row"><input id="say" class="grow" maxlength="200" placeholder="Message to all players" autocomplete="off" aria-label="Message">${btn('Send', 'r_say', { cls: 'pri' })}</div><div id="chatlog" class="gap">${chatRows()}</div>`,
 };
 async function say() { const e = $('#say'), t = e ? e.value.trim() : ''; if (!t) return; const r = await link().ask('chat', { t }); if (r.why) toast(r.why); else { const q = $('#say'); if (q) q.value = ''; } }
 
 // ---------- the guide ----------
 const HOW = [
-  ['The map', ['Every square of the map can be crossed and fought over, even hills, marshes, lakes and the sea. Roads are quick, and mountains are slow.', 'Colored land belongs to a burrow or a warlord. Your burrow holds its own square and the squares around it.', 'A larger burrow can hold more land. The land and the towns that you hold send goods every week.']],
-  ['Hosts', ['A host is one or more of your squads on the march. Raise it here, then tap a square and send it there.', 'A host that rests on a square for a quarter of a minute claims it. Resting in camp also heals wounds slowly.', 'The fighters are the same folk who live in your burrow. If they die in the field, your burrow buries an empty coffin.']],
-  ['Battles', ['When two enemies meet on a square they fight there, at once and in real time, on the ground of that very square. Go to the battle and give orders while it lasts.', 'Choose a band or all of them. Tap the ground to send them there, and tap an enemy to attack it. Hold keeps them in a line. Fall back takes them off the field.', 'If you are not there, they fight as well as they can. Archers shoot from a distance, and high ground and walls help them.']],
-  ['Towns and warlords', ['Send a host to storm a town of the vermin. Beat its guard and the town is yours.', 'Each warlord sits in a large town. They send companies against your land and hordes against your doors. They march over the map, so you can see them coming and meet them on the way.', 'Kill a warlord and the horde breaks. When all of them are dead the age ends, and some time later a new one begins.']],
-  ['Guilds', ['A guild is a group of players who stand together. Its members never fight each other. They see it at once when an enemy comes to one of them.', 'Open Guild on this map to found one. Send your friend the link or the code, and they are in. The leader can name captains, who also let players in.', 'Members may look into each other’s burrows at any time.']],
-  ['Building together', ['Several players can build in one burrow at the same time, each with their own account. Open Guild, then Build together, and choose who may build in yours. Whoever may only look can also ask you.', 'A friend who builds with you can do all that you can do, also when you are away. They can use your goods and lead your squads. Only you can give in to an enemy. You can take the right back at any time.', 'Your friend needs no burrow of their own. If they have one, it sleeps safely while they are with you.', 'The names over the map show who is here. Tap a name to go where that player looks. What they mark glows in their color.', 'A burrow stays awake while anybody builds in it, so raiders can come then.']],
-  ['Other players', ['In a realm of rivals you can lay siege to another burrow. They get a warning first. Then the assault runs inside their real halls, against their real doors and traps.', 'The defenders win if half of your fighters fall, because the rest then run. They lose if too many of them fall, if you hold their hall, or if they give in. The victors take a share of the goods and a truce follows, so nobody can lose a whole burrow in one night.', 'Young and small burrows cannot be attacked, and the members of a guild never attack each other.', 'A host that camps at the burrow of a friend guards it. It meets every enemy at the gates, and goes in to help when the enemy is already inside.']],
+  ['The basics', ['Send your squads out on the war map to fight, take land, or visit a friend. Squads that are out together are called a war party.', 'Tap a place on the map, tap the blue button, choose who goes, and send them. You can have 3 war parties out at the same time.', 'Your fighters are the same moles who live in your burrow. While they are out, they cannot work or defend it. If they die, they do not come back.']],
+  ['Moving a war party', ['Tap Go to them to see your war party on the ground. Tap the ground to walk there. Walk to the edge of the map to travel on to the next place.', 'Tap Bring home at any time, on the war map or beside your squads. When they reach your burrow, they go in by themselves.', 'Roads are fast. Mountains, marshes and water are slow. Wounded fighters heal slowly while they camp.', 'Strength shows how dangerous a war party is. It counts the fighters, their skills, their weapons and their wounds.']],
+  ['Land', ['Coloured squares belong to a player or a warlord. Camp on a square for 15 seconds to make it yours.', 'While you are online, your land and towns send you goods every 7 days in the game. One day in the game is one minute.', 'You can own 10 squares of land, and 1 more for each mole in your burrow.']],
+  ['Battles', ['When enemies meet on a square, they fight there in real time. Tap Go to the battle to give orders.', 'Tap a squad to choose it, or choose Everybody. Tap the ground to move them, or tap an enemy to attack it.', 'Fight: they attack whoever is nearest. Hold position: they stay together and wait. Retreat: they leave the battle.', 'If you do not go there, they fight by themselves.']],
+  ['Towns and warlords', ['You can attack towns of hostile animals. Beat the defenders and the town is yours.', 'Warlords live in the largest hostile towns. They attack your land and your burrow. You can see them coming on the map, and you can stop them on the way. They leave your burrow alone while you are offline.', 'When you defeat a warlord, their army breaks up. When all of them are defeated, all players win this round. After 10 days in the game, new warlords appear.']],
+  ['Visiting friends', ['Send squads to the burrow of a friend and they walk right in. Move them around, look at everything, and give your loot as a present.', 'If enemies attack while your squads are inside, they fight for your friend.', 'If your friend is offline, you walk through a copy of their burrow. You cannot change anything there.']],
+  ['Guilds', ['A guild is a team of players. Members cannot attack each other, and they can chat in private.', 'Tap Guild to create one. Then send your friends the link or the code.', 'Members can also build in the same burrow at the same time. Tap Guild, then Share burrow, to choose who can build in yours.']],
+  ['Attacking other players', ['This is only possible on PvP servers. The other player gets a warning, and the fight starts one minute later. It happens inside their real burrow, with their real traps and doors.', 'You can also be attacked while you are offline. Then the fight starts after 8 hours, or 2 minutes after you come back.', 'The attackers lose if half of them fall. The defenders lose if too many of them fall, if the attackers hold the meeting hall, or if they surrender.', 'If the attackers win, they take some goods. After the fight, the two players cannot attack each other for 12 hours.', 'A burrow is protected from other players until it is 28 days old in the game and has 12 moles. Until then, it cannot attack other players.']],
 ];
-const guide = () => sheet('How the war works', () => HOW.map(([t, l]) => `<h3>${t}</h3><ul>${l.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`).join(''), { tall: 1 });
+const guide = () => sheet('How war works', () => HOW.map(([t, l]) => `<h3>${t}</h3><ul>${l.map(p => `<li>${esc(p)}</li>`).join('')}</ul>`).join(''), { tall: 1 });
 
 on({
-  r_back: () => { if (st.sel >= 0) { st.sel = -1; st.map.sel = -1; st.map.draw(); panel(true); } else if (app.G && app.link.room) close(); else fire({ dataset: {} }, 'r_leave'); },
+  r_back: () => { st.pick = 0; if (app.G && app.link.room) app.closeMap(); else if (st.sel >= 0) { st.sel = -1; st.map.sel = -1; st.map.draw(); panel(true); } else fire({ dataset: {} }, 'r_leave'); },
   r_all: () => { st.sel = -1; st.map.sel = -1; st.map.draw(); panel(true); }, r_sq: d => { pickSquare(+d.k); st.map.zoom = Math.max(3, st.map.zoom); st.map.centre(+d.k); }, r_see: d => { hideSheet(); if (+d.k >= 0) show(+d.k); },
   r_layer: d => { st.layer = d.k; st.map.layer = d.k === 'war' ? 'biome' : d.k; st.map.draw(); key(); document.querySelectorAll('[data-a=r_layer]').forEach(e => e.classList.toggle('on', e.dataset.k === d.k)); }, r_ascii: (d, el) => { V.ascii = !V.ascii; st.map.ascii = V.ascii; el.classList.toggle('on', V.ascii); st.map.draw(); app.savePrefs(); paintAll($('#below')); },
-  r_home: async () => { if (ours() && app.G && app.link.room) close(); else await app.goTo('home'); }, r_watch: d => app.goTo({ at: +d.k }),
-  r_raise: raise, r_tick: d => { if (st.squads.has(+d.k)) st.squads.delete(+d.k); else st.squads.add(+d.k); const e = $('#hostn'), n = e ? e.value : ''; redraw(); if (e) $('#hostn').value = n; }, r_go: goOut, r_send: send, r_halt: d => ask('halt', { h: +d.k }), r_merge: d => ask('merge', { a: +d.k, b: +d.w }, 'The two hosts are one now.'),
-  r_name: d => { const h = hostOf(+d.k); if (h) sheet('Name the host', () => `<div class="row"><input id="nn" class="grow" maxlength="28" value="${esc(h.n)}" aria-label="Name of the host">${btn('Save', 'r_named', { k: h.id, cls: 'pri' })}</div>`); }, r_named: async d => { const v = $('#nn').value.trim(); hideSheet(); if (v) await ask('rename', { h: +d.k, name: v }); },
+  r_home: async () => { st.walk = null; hideSheet(); if (ours() && app.G && app.link.room) app.closeMap(); else await app.goTo('home'); }, r_watch: d => { hideSheet(); app.goTo({ at: +d.k }); },
+  r_raise: () => { hideSheet(); if (!here()) show(); st.sel = -1; st.map.sel = -1; st.pick = 'new'; st.map.draw(); panel(true); }, r_where: d => { hideSheet(); if (!here()) show(); st.sel = -1; st.map.sel = -1; st.pick = +d.k; st.map.draw(); panel(true); }, r_nopick: () => { st.pick = 0; panel(true); }, r_to: d => sendTo(+d.k),
+  r_goal: d => { st.goal = d.k; redraw(); }, r_tick: d => { if (st.chosen.has(d.k)) st.chosen.delete(d.k); else st.chosen.add(d.k); redraw(); }, r_go: goOut,
+  r_squads: async () => { hideSheet(); if (ours() && app.G && app.link.room) app.closeMap(); else if (!await app.goTo('home')) return; fire({ dataset: { k: 'squads' } }, 'fopen'); },
+  r_visit: d => ask('visit', { h: +d.k, out: d.out ? 1 : 0 }), r_gift: d => ask('gift', { h: +d.k }, 'You gave them the loot.'), r_shoo: d => ask('sendout', { h: +d.k }, 'They wait outside now.'),
+  r_send: d => { send(d); }, r_halt: d => ask('halt', { h: +d.k }, 'They stopped and made a camp.'), r_merge: d => ask('merge', { a: +d.k, b: +d.w }, 'They are one war party now.'),
+  r_name: d => { const h = hostOf(+d.k); if (h) sheet('Rename the war party', () => `<div class="row"><input id="nn" class="grow" maxlength="28" value="${esc(h.n)}" aria-label="Name of the war party">${btn('Save', 'r_named', { k: h.id, cls: 'pri' })}</div>`); }, r_named: async d => { const v = $('#nn').value.trim(); hideSheet(); if (v) await ask('rename', { h: +d.k, name: v }); },
   r_spot: findSpot, r_settle: d => { setup.world = W_(); setup.site = infoOf(+d.k); st.sel = +d.k; fire({ dataset: {} }, 'pick'); },
-  r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: () => { show(); }, r_map: () => show(),
+  r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: overall, r_map: () => { hideSheet(); overall(); },
 });

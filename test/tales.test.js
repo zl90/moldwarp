@@ -206,7 +206,7 @@ test('the bell tolls for the dead, and a still bell does not', () => {
 test('a hamper costs food and wins trust', () => {
   const G = game(5);
   for (const t of ['meal', 'drink']) for (const it of [...C.ofType(G, t)]) C.delItem(G, it);
-  assert.match(hamperBar(G, 'otter'), /cannot spare/);
+  assert.match(hamperBar(G, 'otter'), /You need at least/);
   give(G, 'meal', M.nothing, 5, { n: 5 }); give(G, 'drink', M.gloomcap, 5, { n: 5 });
   const t0 = pactsOf(G).map(p => p.trust);
   assert.ok(sendHamper(G, 'otter'));

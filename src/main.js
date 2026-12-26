@@ -192,6 +192,7 @@ app.showRoom = (G, again) => {
   if (same) { tickHud(true); return; }
   fresh();
   V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = V.plan = null;
+  document.querySelectorAll('#toasts .go').forEach(e => e.remove());
   setLegendWorld(G.world); Setup.clearScreen(); hideSheet(); forget();
   $('#hud').hidden = false;
   drawHud(); size();
@@ -203,20 +204,22 @@ app.showRoom = (G, again) => {
 app.dressMap = () => { if (V.tool && V.tool.done) V.tool.done(); V.tool = V.rect = V.plan = null; V.zones = !!V.keepZones; V.zone = 0; hideSheet(); drawHud(); };
 app.closeMap = () => { War.close(); $('#hud').hidden = false; app.dressMap(); size(); };
 // The realm shut the map that we were looking at.
+const AGAIN = new Set(['awake', 'asleep', 'more']); // the same place opens as another map, so the view follows our squads there
 app.closeRoom = (m, was) => {
-  const G = app.G;
+  const G = app.G, seat = was.kind === 'burrow' ? (app.link.sideOf(was.side) || {}).seat : null, sq = was.fight ? was.fight.at : seat;
   V.tool = null; V.rect = V.plan = null;
   const guest = was.kind === 'burrow' && was.side !== app.link.side && m.why === 'gates';
-  if ((guest || (was.kind === 'field' && !was.fight.look)) && G && !$('.warscr')) { drawDock(); aftermath(G, app.lastNote || WHY[m.why] || m.why); app.lastNote = ''; return; }
+  if ((guest || (was.kind === 'field' && !was.fight.look)) && G && !$('.warscr')) { drawDock(); aftermath(G, app.lastNote || WHY[m.why] || m.why, sq); app.lastNote = ''; return; }
   app.G = null; $('#hud').hidden = true;
-  if (m.why === 'fallen') { War.show(); toast('Nobody is left in the burrow. The lamps burn down one by one.', 2); return; }
-  War.show(was.fight ? was.fight.at : undefined);
-  toast(WHY[m.why] || m.why, 1);
+  if (AGAIN.has(m.why) && !$('.warscr')) { app.goTo({ at: sq }).then(ok => { if (!ok && app.link && !app.G) War.show(sq); }); return; }
+  if (m.why === 'fallen') { War.show(); toast('Nobody in the burrow survived. You can start a new one.', 2); return; }
+  if (!$('.warscr')) { War.show(was.fight ? sq : undefined); if (!AGAIN.has(m.why) && m.why) toast(WHY[m.why] || m.why, 1); }
 };
-const WHY = { gates: 'The assault is over, and the gates are shut behind us.', asleep: 'The burrow has gone to sleep.', fault: 'Something went wrong on that map, and the realm closed it.' };
+const WHY = { gates: 'The attack is over. Your squads left the burrow.', asleep: 'This player went offline, so their burrow is paused now.', fault: 'Something went wrong here, and the server closed this map. Try to open it again.' };
 app.tell = n => {
   if (n.end) { app.lastNote = n.txt; if (!ours() && !$('.warscr')) return; }
   let tap = n.at === undefined ? null : () => War.show(n.at);
+  if (n.go) tap = () => { hideSheet(); app.goTo({ at: n.at }); };
   if (n.page) tap = () => guildPage(n.page === 'guild' ? 'mine' : n.page);
   if (n.play) tap = () => play(n.play);
   toast(n.txt, n.lvl, -1, n.home ? () => app.goTo('home') : tap);
@@ -233,7 +236,7 @@ app.leaveGame = () => {
   $('#hud').hidden = true; $('#hud').innerHTML = '';
   ctx.fillStyle = '#1c1613'; ctx.fillRect(0, 0, cv.width, cv.height);
 };
-app.rich = l => l.map(e => `<div class="ev"><b>${e.y}</b>${rich(app.G.world, e.t)}</div>`).join('') || '<p class="dim">Your story has yet to begin.</p>';
+app.rich = l => l.map(e => `<div class="ev"><b>${e.y}</b>${rich(app.G.world, e.t)}</div>`).join('') || '<p class="dim">Nothing has happened yet.</p>';
 on({
   begin: () => { hideSheet(); tickHud(true); },
   legend: () => { legends(app.G.world, 'more'); }, openref: d => { legends(app.G.world, 'more'); fire({ dataset: { a: 'ref', k: d.k } }); },

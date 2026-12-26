@@ -13,17 +13,17 @@ export class Accounts {
   save() { return this.folder.saveJson('accounts.json', this.all); }
   async make(name, pass) {
     const n = (typeof name === 'string' ? name : '').trim(), k = n.toLowerCase();
-    if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]{1,18}[\p{L}\p{N}]$/u.test(n)) return { why: 'A name has 3 to 20 letters or digits.' };
-    if (typeof pass !== 'string' || pass.length < 8 || pass.length > 200) return { why: 'A password has at least 8 characters.' };
-    if (this.all[k]) return { why: 'That name is taken.' };
+    if (!/^[\p{L}\p{N}][\p{L}\p{N} _-]{1,18}[\p{L}\p{N}]$/u.test(n)) return { why: 'Your name needs 3 to 20 letters or numbers.' };
+    if (typeof pass !== 'string' || pass.length < 8 || pass.length > 200) return { why: 'Your password needs at least 8 characters.' };
+    if (this.all[k]) return { why: 'That name is taken. Choose another name. If it is yours, tap Sign in.' };
     const salt = randomBytes(16).toString('hex'), hash = (await derive(pass, salt, 32)).toString('hex');
-    if (this.all[k]) return { why: 'That name is taken.' };
+    if (this.all[k]) return { why: 'That name is taken. Choose another name. If it is yours, tap Sign in.' };
     this.all[k] = { id: randomBytes(9).toString('base64url'), n, salt, hash, tokens: [], homes: {}, made: new Date().toISOString().slice(0, 10) };
     return this.token(k);
   }
   async enter(name, pass) {
     const k = (typeof name === 'string' ? name : '').trim().toLowerCase(), a = this.all[k], salt = a ? a.salt : '00', got = await derive((typeof pass === 'string' ? pass : '').slice(0, 200), salt, 32);
-    if (!a || !timingSafeEqual(got, Buffer.from(a.hash, 'hex'))) return { why: 'The name or the password is wrong.' };
+    if (!a || !timingSafeEqual(got, Buffer.from(a.hash, 'hex'))) return { why: 'The name or the password is wrong. If you are new here, tap Create account.' };
     return this.token(k);
   }
   async token(k) {

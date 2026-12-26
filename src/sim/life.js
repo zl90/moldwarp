@@ -14,8 +14,8 @@ import { mend, partsOf, lost } from './body.js';
 
 // ---- offices ----
 export const OFFICES = {
-  elder: { n: 'Elder', d: 'Speaks for the burrow. Chosen by the folk.', sk: 'leader', elect: 1, at: 1 }, steward: { n: 'Steward', d: 'Turns your work orders into workshop tasks.', sk: 'organise', at: 1 }, ledger: { n: 'Ledger-keeper', d: 'Counts the stores. Without one, stock counts are guesses.', sk: 'ledger', at: 1 }, broker: { n: 'Broker', d: 'Gets better prices from caravans.', sk: 'appraise', at: 1 },
-  physician: { n: 'Chief physician', d: 'Tracks the health of all. The hurt heal faster.', sk: 'diagnose', at: 1 }, captain: { n: 'Captain of the Watch', d: 'Leads the squads and steadies them.', sk: 'fight', at: 1 }, sheriff: { n: 'Sheriff', d: 'Brings the guilty to the lock-up.', sk: 'judge', at: 20 }, reeve: { n: 'Reeve', d: 'A noble. Makes demands and expects fine rooms.', sk: 'social', at: 45, noble: 1 },
+  elder: { n: 'Elder', d: 'Speaks for the burrow. Your moles choose the elder themselves.', sk: 'leader', elect: 1, at: 1 }, steward: { n: 'Manager', d: 'Gives your work orders to the workshops.', sk: 'organise', at: 1 }, ledger: { n: 'Bookkeeper', d: 'Counts your goods. Without one, the numbers are guesses.', sk: 'ledger', at: 1 }, broker: { n: 'Trader', d: 'Gets better prices from visiting traders.', sk: 'appraise', at: 1 },
+  physician: { n: 'Chief doctor', d: 'Makes wounds heal faster for everyone.', sk: 'diagnose', at: 1 }, captain: { n: 'Captain', d: 'Your squads learn faster when they train.', sk: 'fight', at: 1 }, sheriff: { n: 'Sheriff', d: 'Punishes crimes, and puts whoever is guilty in jail.', sk: 'judge', at: 20 }, reeve: { n: 'Noble', d: 'Demands goods and wants a fine bedroom. If your burrow is rich, somebody becomes the noble without asking you.', sk: 'social', at: 45, noble: 1 },
 };
 export const holder = (G, k) => { const u = G.unitById.get(G.offices[k]); return u && !u.gone && u.k === 'mole' ? u : null; };
 export const officesOf = (G, u) => Object.keys(OFFICES).filter(k => G.offices[k] === u.id).map(k => OFFICES[k].n);
@@ -33,7 +33,7 @@ export function officeDay(G) {
     const u = holder(G, k);
     if (!u || n < 20) continue;
     const bed = G.buildings.get(u.bed), v = bed ? roomValue(G, bed.tiles[0]) : 0;
-    if (v < FANCY[k]) think(G, u, 'rooms', 'finds these quarters beneath their station', -7, 1.5); else think(G, u, 'rooms', 'has rooms befitting their office', 7, 3);
+    if (v < FANCY[k]) think(G, u, 'rooms', 'wants a better bedroom, because they are a leader', -7, 1.5); else think(G, u, 'rooms', 'has a bedroom fit for a leader', 7, 3);
   }
 }
 export function appoint(G, k, u) { G.offices[k] = u ? u.id : 0; if (u) dreamed(G, u, 'office'); }
@@ -45,17 +45,17 @@ export function mandateDay(G) {
     if (!u || folk(G).length < 14 || G.mandates.some(m => m.by === k) || rnd(R) > .12) continue;
     const t = pick(R, WANT), n = ri(R, 1, 3);
     G.mandates.push({ by: k, t, n, base: G.made[t] || 0, end: G.tick + TPD * 9 });
-    say(G, `The ${OFFICES[k].n}, ${u.name}, wants ${n} new ${ITEMS[t].n}${n > 1 ? 's' : ''} within nine days.`, 1, u.i);
+    say(G, `The ${OFFICES[k].n}, ${u.name}, wants ${n} new ${ITEMS[t].n}${n > 1 ? 's' : ''} within nine days. See More, then Law.`, 1, u.i);
   }
   for (const m of [...G.mandates]) {
     const u = holder(G, m.by), got = (G.made[m.t] || 0) - m.base >= m.n;
     if (!got && G.tick < m.end && u) continue;
     G.mandates.splice(G.mandates.indexOf(m), 1);
     if (!u) continue;
-    if (got) { say(G, `The ${OFFICES[m.by].n}’s demand is met.`, 1); think(G, u, 'mandate', 'was obeyed', 14, 8); } else {
-      say(G, `The ${OFFICES[m.by].n}’s demand was ignored.`, 1); think(G, u, 'mandate', 'was ignored by everyone', -20, 8);
+    if (got) { say(G, `The ${OFFICES[m.by].n}’s demand was met in time.`, 1); think(G, u, 'mandate', 'got what they demanded', 14, 8); } else {
+      say(G, `The ${OFFICES[m.by].n}’s demand was not met in time, and ${first(u)} is angry.`, 1); think(G, u, 'mandate', 'did not get what they demanded', -20, 8);
       const p = m.by === 'reeve' ? pick(R, folk(G).filter(q => q !== u && !q.child)) : null;
-      if (p) G.crimes.push({ t: G.tick, who: p.id, k: 'mandate', n: 'ignoring the Reeve’s demand', state: 'open' });
+      if (p) G.crimes.push({ t: G.tick, who: p.id, k: 'mandate', n: 'ignoring the Noble’s demand', state: 'open' });
     }
   }
 }
@@ -78,7 +78,7 @@ export function convict(G, c, jail = zonesOf(G, 'jail').length > 0) {
   const u = G.unitById.get(c.who);
   c.state = 'punished';
   if (!u) return;
-  if (jail) { release(G, u); u.jailed = G.tick + TPD * TERM[c.k]; say(G, `${u.name} is locked up for ${c.n}.`, 1, u.i); } else { think(G, u, 'told', 'was given a stern talking-to', -9, 4); say(G, `${u.name} was given a stern talking-to for ${c.n}.`, 0, u.i); }
+  if (jail) { release(G, u); u.jailed = G.tick + TPD * TERM[c.k]; say(G, `${u.name} is in jail for ${c.n}.`, 1, u.i); } else { think(G, u, 'told', 'was told off', -9, 4); say(G, `${u.name} was told off for ${c.n}, because there is no jail.`, 0, u.i); }
 }
 // ---- families ----
 export function familyDay(G) {
@@ -89,7 +89,7 @@ export function familyDay(G) {
     if (u.due && G.tick > u.due) birth(G, u);
     if (ageOf(G, u) > 75 && rnd(R) < .006) { die(G, u, 'died peacefully of old age'); continue; }
     for (const s in u.eq) { const it = G.items.get(u.eq[s]); if (it && ITEMS[it.t].cat === 'dress' && rnd(R) < .02) { it.worn = (it.worn || 0) + 1; if (it.worn > 3) think(G, u, 'rags', 'is dressed in rags', -8, 4); } }
-    if (!u.eq.tunic && year(G) > 0) think(G, u, 'bare', 'has nothing smart to wear', -4, 1.5);
+    if (!u.eq.tunic && year(G) > 0) think(G, u, 'bare', 'has no waistcoat to wear', -4, 1.5);
     if (u.bed && rnd(R) < .1) think(G, u, 'home', 'feels at home here', 5, 5);
     if (!u.lastSun) u.lastSun = G.tick; else if (G.tick - u.lastSun > TPD * 28 && u.peo !== 'mole') think(G, u, 'dark', 'misses the sky', -5, 2);
   }
@@ -116,7 +116,7 @@ export function bloodNight(G) {
   if (!p.length) return;
   const x = pick(G.rng, p);
   v.thirsty = 0; x.blood -= 45 + rnd(G.rng) * 45;
-  if (x.blood <= 0) { die(G, x, 'was found drained of blood'); G.crimes.push({ t: G.tick, who: v.id, k: 'blood', n: `drinking the blood of ${x.name}`, state: 'open', hid: rnd(G.rng) < .6 ? 1 : 0 }); } else think(G, x, 'pale', 'woke pale and cold, with a sore neck', -8, 5);
+  if (x.blood <= 0) { die(G, x, 'was found dead, with no blood left'); G.crimes.push({ t: G.tick, who: v.id, k: 'blood', n: `drinking the blood of ${x.name}`, state: 'open', hid: rnd(G.rng) < .6 ? 1 : 0 }); } else think(G, x, 'pale', 'woke pale and cold, with a sore neck', -8, 5);
 }
 // ---- beasts ----
 export function herdDay(G) {
@@ -127,7 +127,7 @@ export function herdDay(G) {
     if (a.child) continue;
     if (d.eggs && a.fem && season(G) < 3) { const b = near(G, a, nests, q => q.tiles[0]); if (b && dist(a.i, b.tiles[0]) < 30 && itemsOn(G, b.tiles[0]).length < 3 && rnd(R) < .6) { addItem(G, 'egg', 'egg', b.tiles[0], { n: ri(R, 2, 5) }); continue; } }
     const kin = tame.filter(q => q.k === a.k), cap = d.pet ? 8 : 14;
-    if (a.fem && kin.length < cap && kin.some(q => !q.fem && !q.child) && rnd(R) < (d.eggs ? .05 : .025)) { const n = d.eggs || a.k === 'pig' ? 3 : 1; for (let k = 0; k < n; k++) addBeast(G, a.k, a.i, { child: 1, name: `a young ${d.n}`, pen: a.pen }); say(G, `${a.name} has had young.`, 0, a.i); }
+    if (a.fem && kin.length < cap && kin.some(q => !q.fem && !q.child) && rnd(R) < (d.eggs ? .05 : .025)) { const n = d.eggs || a.k === 'pig' ? 3 : 1; for (let k = 0; k < n; k++) addBeast(G, a.k, a.i, { child: 1, name: `a young ${d.n}`, pen: a.pen }); say(G, `${a.name} has had babies.`, 0, a.i); }
     if (d.pet && !a.owner && rnd(R) < .15) { const o = pick(R, folk(G).filter(q => !q.child && !q.pet)); if (o) { o.pet = a.id; a.owner = o.id; a.name = `${pick(R, ['Biscuit', 'Soot', 'Mister Paws', 'Thunder', 'Pudding', 'Socks', 'Lady', 'Gristle', 'Bramble', 'Tuft'])} the ${d.n}`; say(G, `${a.name} has adopted ${o.name}.`, 0, a.i); think(G, o, 'pet', `was adopted by ${a.name}`, 12, 14); } }
   }
   if (season(G) < 3 && day(G) % 4 === 0) for (const b of builts(G, 'hive')) if (itemsOn(G, b.tiles[0]).length < 2) addItem(G, 'honey', 'honey', b.tiles[0], { n: 4 });
@@ -156,10 +156,10 @@ function graze(G, u, d) {
   if (u.hu < 20 || G.tick % 5) return;
   const i = [u.i, ...near8(u.i)].find(j => G.flag[j] & F.GRASS && G.tile[j] === T.FLOOR);
   if (i !== undefined) { u.hu = Math.max(0, u.hu - 28); if (rnd(G.rng) < .35) { G.flag[i] &= ~F.GRASS; G.redraw = true; } return; }
-  if (u.hu > 260) { say(G, `${u.name} is starving. Grazers need a pasture with grass.`, 1, u.i); u.hu = 200; harm(G, u, 14, 'starved'); }
+  if (u.hu > 260) { say(G, `${u.name} is starving. Mark a pasture on grass under Zones.`, 1, u.i); u.hu = 200; harm(G, u, 14, 'starved'); }
 }
 // ---- weather and seasons ----
-const NAMES = { clear: 'Clear', cloud: 'Cloudy', rain: 'Rain', storm: 'Storm', snow: 'Snow', mist: 'Mist', ash: 'Weeping mist' };
+const NAMES = { clear: 'Clear', cloud: 'Cloudy', rain: 'Rain', storm: 'Storm', snow: 'Snow', mist: 'Mist', ash: 'Poison mist' };
 export const weatherName = G => NAMES[G.weather.k];
 export function newWeather(G) {
   const R = G.rng, s = season(G), t = G.site.temp + [.02, .16, 0, -.24][s], wet = G.site.rain;
@@ -167,7 +167,7 @@ export function newWeather(G) {
   const r = rnd(R);
   if (r < wet * .42) k = 'rain'; else if (r < wet * .5) k = 'storm'; else if (r < wet * .8) k = 'cloud'; else if (r > .96) k = 'mist';
   if ((k === 'rain' || k === 'storm') && t < .3) k = 'snow';
-  if (G.site.align === 'blight' && rnd(R) < .08) { k = 'ash'; say(G, 'A weeping mist rolls over the land. Keep folk indoors.', 1); }
+  if (G.site.align === 'blight' && rnd(R) < .08) { k = 'ash'; say(G, 'A poisonous mist covers the land. Everyone who is outside feels worse. Ring the alarm to bring them in.', 1); }
   G.weather = { k, wet: ['rain', 'storm', 'snow'].includes(k), cold: t };
   G.wind = k === 'storm' ? 1 : .1 + rnd(R) * .7;
   freeze(G, t < .16);
@@ -187,7 +187,7 @@ function freeze(G, on) {
     }
   }
   G.compDirty = true; G.shoreDirty = true; G.redraw = true;
-  say(G, on ? 'The water has frozen over.' : 'The ice has broken up.', 0);
+  say(G, on ? 'The water has frozen, and you can walk on it.' : 'The ice has melted.', 0);
 }
 export function landDay(G) { // plants spread, grass returns, trees grow
   const R = G.rng, B = BIOMES[G.biome], s = season(G);
@@ -223,13 +223,13 @@ export function decay(G) {
     if (it.i < 0) continue;
     const age = G.tick - (it.dt || (it.dt = G.tick));
     if (it.t === 'corpse' || it.t === 'limb') {
-      if (it.mole) { if (age > TPD * 2) for (const m of ms) think(G, m, 'unburied', 'is troubled by the unburied dead', -7, 1); if (age > TPD * 1.2) stink(G, ms, it.i); continue; }
+      if (it.mole) { if (age > TPD * 2) for (const m of ms) think(G, m, 'unburied', 'is upset, because the dead are not buried', -7, 1); if (age > TPD * 1.2) stink(G, ms, it.i); continue; }
       if (age > TPD * 1.2) stink(G, ms, it.i);
       if (age > TPD * 3) { const i = it.i, bony = it.t === 'corpse' && UNITS[it.kind] && UNITS[it.kind].meat; delItem(G, it); if (bony) addItem(G, 'bone', 'bone', i); }
     } else if (['meat', 'fish', 'milk', 'skin'].includes(it.t) && !G.zAt[it.i] && age > TPD * 2.5 && !it.res) { stink(G, ms, it.i); delItem(G, it); }
   }
 }
-function stink(G, ms, i) { if (G.flag[i] & F.OUTSIDE) return; for (const m of ms) if (dist(m.i, i) < 5) think(G, m, 'stench', 'was sickened by a foul stench', -6, .5); }
+function stink(G, ms, i) { if (G.flag[i] & F.OUTSIDE) return; for (const m of ms) if (dist(m.i, i) < 5) think(G, m, 'stench', 'felt sick because of a bad smell', -6, .5); }
 export function ghostDay(G) {
   if (!folk(G).length) return;
   for (const d of G.dead) if (!d.rest && !d.ghost && G.tick - d.t > TPD * 9 && rnd(G.rng) < .2) { d.ghost = 1; raiseGhost(G, d); }

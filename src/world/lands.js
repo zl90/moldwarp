@@ -36,12 +36,12 @@ export function plates(w, rng, P) {
 
 // ---- rock ----
 export const ROCKS = {
-  chalk: { n: 'Chalk and limestone', c: '#c8c0a0', top: ['chalk', 'limestone'], low: 'slate', flux: 1, ore: { coal: 1.1, 'lead ore': 1.6, 'zinc ore': 1.4 }, rich: -.1, d: 'an old sea bed, good for soil and steel' },
-  sandstone: { n: 'Sandstone and coal', c: '#b87850', top: ['sandstone', 'sandstone', 'limestone'], low: 'slate', ore: { coal: 2.1, 'iron ore': 1.2, 'copper ore': .8 }, rich: 0, d: 'buried swamp and river sand, thick with coal' },
-  slate: { n: 'Folded slate', c: '#5c6c84', top: ['slate', 'schist'], low: 'schist', ore: { 'tin ore': 1.8, 'copper ore': 1.5, 'silver ore': 1.6 }, rich: .16, d: 'mud squeezed hard between two plates' },
-  marble: { n: 'Marble', c: '#d8d4e4', top: ['limestone', 'marble'], low: 'marble', flux: 1, ore: { 'iron ore': 1.3, 'silver ore': 1.5, 'gold ore': 1.2 }, rich: .12, d: 'chalk that was cooked and pressed' },
-  granite: { n: 'Old granite', c: '#98808c', top: ['granite', 'schist'], low: 'granite', ore: { 'tin ore': 1.5, 'gold ore': 1.5, coal: .4 }, rich: .08, d: 'the hard, ancient heart of a plate' },
-  basalt: { n: 'Black basalt', c: '#4c4c5c', top: ['basalt', 'slate'], low: 'basalt', ore: { 'iron ore': 1.7, 'copper ore': 1.4, coal: .3 }, rich: .1, d: 'old lava, heavy with iron' },
+  chalk: { n: 'Chalk and limestone', c: '#c8c0a0', top: ['chalk', 'limestone'], low: 'slate', flux: 1, ore: { coal: 1.1, 'lead ore': 1.6, 'zinc ore': 1.4 }, rich: -.1, d: 'good soil, and stone that helps to make steel' },
+  sandstone: { n: 'Sandstone and coal', c: '#b87850', top: ['sandstone', 'sandstone', 'limestone'], low: 'slate', ore: { coal: 2.1, 'iron ore': 1.2, 'copper ore': .8 }, rich: 0, d: 'a lot of coal' },
+  slate: { n: 'Folded slate', c: '#5c6c84', top: ['slate', 'schist'], low: 'schist', ore: { 'tin ore': 1.8, 'copper ore': 1.5, 'silver ore': 1.6 }, rich: .16, d: 'often holds tin, copper and silver' },
+  marble: { n: 'Marble', c: '#d8d4e4', top: ['limestone', 'marble'], low: 'marble', flux: 1, ore: { 'iron ore': 1.3, 'silver ore': 1.5, 'gold ore': 1.2 }, rich: .12, d: 'often holds silver, iron and gold' },
+  granite: { n: 'Old granite', c: '#98808c', top: ['granite', 'schist'], low: 'granite', ore: { 'tin ore': 1.5, 'gold ore': 1.5, coal: .4 }, rich: .08, d: 'often holds tin and gold, but little coal' },
+  basalt: { n: 'Black basalt', c: '#4c4c5c', top: ['basalt', 'slate'], low: 'basalt', ore: { 'iron ore': 1.7, 'copper ore': 1.4, coal: .3 }, rich: .1, d: 'old lava with a lot of iron, but little coal' },
 };
 export const ROCK = Object.keys(ROCKS);
 export function geology(w) {
@@ -63,7 +63,7 @@ const A = ['Grey', 'Long', 'Old', 'Cold', 'Merry', 'Black', 'Winding', 'Silver',
 const RIV = [['Wend', 'Thrim', 'Lathe', 'Oss', 'Murr', 'Tarn', 'Ever', 'Sall', 'Brid', 'Hask', 'Ald', 'Pell', 'Quen', 'Dray', 'Yar', 'Lode', 'Ister', 'Nidd', 'Fenn', 'Corr'], ['le', 'er', 'ow', 'en', 'water', 'burn', 'brook', 'ing', 'ey', 'more']];
 const PK = ['Tooth', 'Thumb', 'Hat', 'Crown', 'Elbow', 'Anvil', 'Widow', 'Lantern', 'Shoulder', 'Finger', 'Pudding', 'Saddle', 'Needle', 'Brow', 'Kettle', 'Sentinel'];
 const ODD = { stones: ['Stones', 'Dancers', 'Sisters', 'Watchers'], falls: ['Falls', 'Leap', 'Stair'], spring: ['Baths', 'Kettles', 'Springs'], chasm: ['Chasm', 'Cleft', 'Gullet'], oak: ['Oak', 'Elder Tree', 'Crowned Oak'], cave: ['Hollow', 'Caves', 'Mouth'] };
-export const MARK = { river: 'river', peak: 'mountain', volcano: 'fire-mountain', lake: 'lake', isle: 'island', stones: 'ring of standing stones', falls: 'waterfall', spring: 'hot spring', chasm: 'chasm', oak: 'ancient tree', cave: 'great cave' };
+export const MARK = { river: 'river', peak: 'mountain', volcano: 'volcano', lake: 'lake', isle: 'island', stones: 'ring of standing stones', falls: 'waterfall', spring: 'hot spring', chasm: 'deep crack in the ground', oak: 'ancient tree', cave: 'great cave' };
 export function landmarks(w, rng) {
   const L = w.marks = [], used = new Set();
   const add = (k, at, make, o = {}) => {

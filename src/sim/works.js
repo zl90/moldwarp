@@ -23,7 +23,7 @@ function groundOf(G, c) { // the highest level of a column with anything in it
   while (z > 0 && G.tile[c + z * L] === T.AIR && !(G.bAt[c + z * L] && G.walk[c + z * L])) z--;
   return z;
 }
-const BAD = { edge: 'Too near the edge of the map.', sky: 'The sky is too low here for so many storeys.', wet: 'There is water in the way.', built: 'Something is built there already.', farm: 'There is a farm here. Remove that area first.', taken: 'Another plan needs this ground.', steep: 'The ground is too uneven here.', shaft: 'A wall would close a shaft here.', front: 'Something stands before the door here.', door: 'A door would open onto a cliff here.' };
+const BAD = { edge: 'This is too close to the edge of the map.', sky: 'The building is too high for this spot. Choose fewer floors, or build on lower ground.', wet: 'There is water in the way.', built: 'Something is already built here.', farm: 'There is a farm plot here. Erase that zone first.', taken: 'Another plan already uses this ground.', steep: 'The ground is too uneven here. Try a flatter spot.', shaft: 'There are stairs here, and a wall would block them.', front: 'Something blocks the way to the door here.', door: 'The door would open onto a cliff here.' };
 function faultAt(G, i, z, base, part) {
   if (G.farm.has(i) && part !== 'yard') return 'farm';
   if (G.water[i] > 2 || G.flag[i] & (F.SOURCE | F.ICE)) return part === 'yard' ? '' : 'wet';
@@ -144,7 +144,7 @@ export function startWork(G, kind, o, x0, y0) {
   const like = G.works.filter(w => w.kind === kind).length, base = `${G.name} ${PLANS[kind].n}`;
   const rooms = P.rooms.map(r => ({ type: r.type, x0: r.x0 + x0, y0: r.y0 + y0, x1: r.x1 + x0, y1: r.y1 + y0, z: s.z + r.k }));
   const w = open(G, { kind, name: like ? `${base} ${like + 1}` : base, mat: o.mat || null, at: spot(x0 + (P.w >> 1), y0 + (P.h >> 1), s.z), size: [x0, y0, s.z, P.w, P.h, P.top + 1], rooms, porch }, cells.concat(fit));
-  say(G, `Work begins on ${w.name}.`, 0, w.at);
+  say(G, `Your moles start to build ${w.name}.`, 0, w.at);
   return { work: w };
 }
 // The same part on several levels at once, or only round the edge of an area.
@@ -153,14 +153,14 @@ export function startRun(G, type, r, z, high, ring, mat) {
   let why = '';
   for (let k = 0; k < high && z + k < D; k++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     if (ring && x > x0 && x < x1 && y > y0 && y < y1) continue;
-    const i = spot(x, y, z + k), no = x < 1 || y < 1 || x > W - 2 || y > H - 2 ? 'Too near the edge.' : whyNot(G, type, i);
+    const i = spot(x, y, z + k), no = x < 1 || y < 1 || x > W - 2 || y > H - 2 ? 'This is too close to the edge of the map.' : whyNot(G, type, i);
     if (no && !k) { why = no; continue; }
     if (no || (k && !cells.some(c => c[0] === i - L))) continue;
     cells.push([i, type, (k + 1) * 8 + ORDER[type]]);
-    if (cells.length > MAXCELLS) return { why: 'That is too much at once.' };
+    if (cells.length > MAXCELLS) return { why: 'That is too big. Mark a smaller part.' };
   }
   if (!cells.length) return { why };
-  return { work: open(G, { kind: 'run', part: type, name: `${BUILD[type].n}, ${high} high`, mat, at: cells[0][0], size: [x0, y0, z, x1 - x0 + 1, y1 - y0 + 1, high], rooms: [] }, cells) };
+  return { work: open(G, { kind: 'run', part: type, name: `${BUILD[type].n}, ${high} ${high === 1 ? 'level' : 'levels'} high`, mat, at: cells[0][0], size: [x0, y0, z, x1 - x0 + 1, y1 - y0 + 1, high], rooms: [] }, cells) };
 }
 
 // ---------- building ----------
@@ -182,21 +182,21 @@ export function doneAt(G, [i, part, stage]) {
 // Hand one tile to the builders. Trees and rock in the way are marked first. Returns what stands in the way.
 function release(G, w, c) {
   const [i, part] = c, t = G.tile[i], x = X(i), y = Y(i), z = Z(i), own = G.bAt[i] && G.buildings.get(G.bAt[i]);
-  if (own) return own.wk === w.id ? '' : `${BUILD[own.type].n} in the way`;
+  if (own) return own.wk === w.id ? '' : `${BUILD[own.type].n} is in the way`;
   if (part === 'cut' && !NATIVE(G.tile[i + L])) {
     if (!G.desig.has(i + L)) designate(G, 'pit', { x0: x, y0: y, x1: x, y1: y }, z + 1);
-    return G.desig.has(i + L) ? '' : 'Rock that nobody can dig';
+    return G.desig.has(i + L) ? '' : 'There is rock here that nobody can dig';
   }
   if (part === 'cut') return release(G, w, [i + L, 'yard']);
   if (NATIVE(t)) {
     const d = G.desig.get(i), tool = t === T.WALL ? 'dig' : 'chop';
     if (!d) designate(G, tool, { x0: x, y0: y, x1: x, y1: y }, z);
-    return G.desig.has(i) ? '' : 'Rock that nobody can dig';
+    return G.desig.has(i) ? '' : 'There is rock here that nobody can dig';
   }
   const type = part === 'open' ? 'floor' : part, why = whyNot(G, type, i);
   if (why) return why;
   const b = placeBuilding(G, type, x, y, z, { mat: w.mat });
-  if (!b) return 'Too near the edge';
+  if (!b) return 'This is too close to the edge of the map';
   b.wk = w.id;
   return '';
 }
@@ -221,7 +221,7 @@ function idle(G, w) {
   if (key !== w.key) { w.key = key; w.since = G.tick; return; }
   if (G.tick - w.since < TPD * 2 || !(inStore(G, w.mat) || l.some(c => G.desig.has(c[0]) || c[1] === 'cut')) || l.some(c => busyAt(G, c[0]) || busyAt(G, c[0] + L))) return;
   w.stuck = 1;
-  w.block = { why: 'Nobody can get to this tile, or nobody has the time', i: l[0][0] };
+  w.block = { why: 'Nobody can reach this tile, or all builders are busy', i: l[0][0] };
 }
 const busyAt = (G, i) => { const d = G.desig.get(i), b = G.buildings.get(G.bAt[i]); return !!((d && d.w) || (b && b.w)); };
 function advance(G, w) {
@@ -284,7 +284,7 @@ function overWall(G, c, main, i) {
   }
   return -1;
 }
-const PLACES = { temple: 'a temple', hall: 'a gathering hall' };
+const PLACES = { temple: 'a temple', hall: 'a meeting hall' };
 // The walls stand. The furniture may still take a while.
 function raised(G, w) {
   if (w.up || w.kind === 'run') return;
@@ -292,11 +292,11 @@ function raised(G, w) {
   const made = [];
   for (const r of w.rooms) {
     if (!addZone(G, r.type, r, r.z)) continue;
-    made.push(PLACES[r.type] || 'a new area');
+    made.push(PLACES[r.type] || 'a new zone');
   }
   sound(G, 'bell');
-  say(G, `${w.name} is finished!${made.length ? ` Folk already use it as ${[...new Set(made)].join(' and ')}.` : ''}`, 1, w.at);
-  chronicle(G, `{s${G.home}} raised ${w.name}, ${w.size[5] - 1 || 1} storeys high.`.replace(', 1 storeys high', ''));
+  say(G, `${w.name} is finished!${made.length ? ` Your moles already use it as ${[...new Set(made)].join(' and ')}.` : ''}`, 1, w.at);
+  chronicle(G, `{s${G.home}} built ${w.name}, ${w.size[5] - 1 || 1} floors high.`.replace(', 1 floors high', ''));
   for (const u of folk(G)) think(G, u, 'works', `saw ${w.name} finished`, 12, 6);
 }
 function finish(G, w) {
@@ -348,8 +348,8 @@ export function shortOf(G, w) {
 }
 // Put an order in at a workshop that can make it. Says which workshop is needed when there is none.
 export function orderFor(G, kind, n) {
-  if (kind === 'log') return { why: 'Fell some trees for logs.' };
-  if (kind === 'metal') return { why: 'Smelt ore at a smelter for metal bars.' };
+  if (kind === 'log') return { why: 'You need more logs. Chop some trees.' };
+  if (kind === 'metal') return { why: 'You need more metal bars. Smelt some ore at a smelter.' };
   const rs = Object.entries(RECIPES).filter(([, r]) => r.out === kind && !['dye'].includes(r.special));
   for (const [id, r] of rs) {
     const b = [...G.buildings.values()].find(q => q.type === r.shop && q.built && !q.undo);
@@ -358,7 +358,7 @@ export function orderFor(G, kind, n) {
     if (old) old.n = Math.max(old.n, c); else addOrder(G, b, id, 'n', c);
     return { shop: r.shop };
   }
-  return { why: rs.length ? `You need a ${BUILD[rs[0][1].shop].n.toLowerCase()} for that.` : 'Nobody here can make that.' };
+  return { why: rs.length ? `You need a ${BUILD[rs[0][1].shop].n.toLowerCase()} to make that. Build one first.` : 'No workshop can make that.' };
 }
 export function dropWork(G, w) { // what stands stays
   hold(G, w, true);

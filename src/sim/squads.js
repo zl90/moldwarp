@@ -9,13 +9,14 @@ import { go } from './jobs.js';
 import { shoot, bestBolts, weaponOf, useBolt, line } from './combat.js';
 import { canUse } from './body.js';
 import { wear } from './folk.js';
+import { holder } from './life.js';
 
 export const UNIFORMS = {
-  heavy: { n: 'Heavy', d: 'Metal from snout to tail, a shield and a good weapon.', slots: { weapon: 'melee', shield: 1, helm: 1, plate: 1, mail: 1, gaunt: 1, greaves: 1 } },
-  light: { n: 'Light', d: 'Helm, coat, shield and weapon.', slots: { weapon: 'melee', shield: 1, helm: 1, mail: 1 } },
-  archer: { n: 'Archer', d: 'Crossbow, helm and coat. Needs bolts.', slots: { weapon: 'bow', helm: 1, mail: 1 } },
+  heavy: { n: 'Heavy', d: 'Metal armour from head to toe, a shield and a weapon. Safe, but tiring.', slots: { weapon: 'melee', shield: 1, helm: 1, plate: 1, mail: 1, gaunt: 1, greaves: 1 } },
+  light: { n: 'Light', d: 'A helmet, a mail coat, a shield and a weapon.', slots: { weapon: 'melee', shield: 1, helm: 1, mail: 1 } },
+  archer: { n: 'Archer', d: 'A crossbow, a helmet and a mail coat. Needs crossbow bolts.', slots: { weapon: 'bow', helm: 1, mail: 1 } },
 };
-export const ORDERS = { off: 'Off duty', train: 'Train', station: 'Station', patrol: 'Patrol', kill: 'Attack target' };
+export const ORDERS = { off: 'Off duty', train: 'Train', station: 'Guard a spot', patrol: 'Patrol', kill: 'Attack an enemy' };
 const NAMES = ['The Low Lanterns', 'Bramble Company', 'The Iron Whiskers', 'Dusk Watch', 'The Steady Paws', 'Kettle Guard', 'The Third Shovel', 'Old Thunder', 'The Unbeaten Drum', 'Hedge Knights'];
 const MELEE = ['sword', 'axe', 'spear', 'maul', 'pick', 'dagger', 'whip'];
 
@@ -88,7 +89,7 @@ SPECIAL.quiver = (G, u, j) => {
 const GUARD = 14;
 export const nearPost = (at, i, more = 0) => dist(at, i) <= (Z(at) === Z(i) ? GUARD : 3) + more;
 function target(G, u, s) {
-  if (s.order.k === 'kill') { const f = G.unitById.get(s.order.who); if (f && !f.gone) return f; s.order = { k: 'train' }; say(G, `${s.n}: target down.`, 1); }
+  if (s.order.k === 'kill') { const f = G.unitById.get(s.order.who); if (f && !f.gone) return f; s.order = { k: 'train' }; say(G, `${s.n}: their target is gone, so they went back to training.`, 1); }
   const at = s.order.k === 'station' ? s.order.at : -1, reach = G.alarm || G.raid ? 70 : 24, c = comps(G);
   let b = null, bd = reach;
   for (const f of G.foes) { if (f.gone || !hostile(f) || f === u) continue; const d = dist(u.i, f.i); if (d < bd && (at < 0 || d < 3 || nearPost(at, f.i)) && (c[f.i] === c[u.i] || sees(G, u.i, f.i))) { bd = d; b = f; } }
@@ -156,7 +157,7 @@ SPECIAL.post = (G, u, j) => {
   if (r < 0 || tired(u) || G.foes.length) return release(G, u);
   if (!r) return undefined;
   if (G.tick % 14 === 0) { u.lunge = G.tick; u.face = j.at; train(G, u, weaponSkill(G, u), 5); train(G, u, 'fight', 3); sound(G, 'tap'); }
-  if (++j.p > 300) { meet(u, 'fight'); think(G, u, 'train', 'enjoyed a bout of practice', 2, 2); release(G, u); }
+  if (++j.p > 300) { meet(u, 'fight'); think(G, u, 'train', 'enjoyed some fighting practice', 2, 2); release(G, u); }
   return undefined;
 };
 SPECIAL.butts = (G, u, j) => {
@@ -174,7 +175,7 @@ SPECIAL.spar = (G, u, j) => {
   if (dist(u.i, o.i) > 1) { if (go(G, u, j.lead ? [j.at] : [o.i, ...near8(o.i)].filter(i => G.walk[i] === 1)) < 0) release(G, u); return undefined; }
   if (G.tick % 16 === u.id % 16) {
     u.lunge = G.tick; u.face = o.i;
-    train(G, u, weaponSkill(G, u), 9); train(G, u, 'fight', 4); train(G, u, 'dodge', 7);
+    train(G, u, weaponSkill(G, u), holder(G, 'captain') ? 13 : 9); // a captain teaches them train(G, u, 'fight', 4); train(G, u, 'dodge', 7);
     if (G.items.get(u.eq.shield)) train(G, u, 'shield', 7);
     if (G.items.get(u.eq.mail) || G.items.get(u.eq.plate)) train(G, u, 'armourUse', 5);
     train(G, u, 'disc', 3);
@@ -188,7 +189,7 @@ SPECIAL.spar = (G, u, j) => {
 // Soldiers eat into their rations and get bored of long postings.
 export function squadDay(G) {
   for (const s of G.squads) for (const u of menOf(G, s)) {
-    if (s.order.k === 'station' && (s.since = s.since || G.tick) && G.tick - s.since > TPD * 6) think(G, u, 'posting', 'has been on duty far too long', -6, 1);
+    if (s.order.k === 'station' && (s.since = s.since || G.tick) && G.tick - s.since > TPD * 6) think(G, u, 'posting', 'has stood guard for too long', -6, 1);
     if (s.order.k !== 'station') s.since = 0;
   }
 }

@@ -4,7 +4,7 @@ import { partsOf, partLevel, lost, works, scarText, describe, stamina, tireless 
 import { btn, cap, esc, on, redraw } from './dom.js';
 
 const TINT = ['#5c7a58', '#8a8a4a', '#b08838', '#c86030', '#d03838', '#2a2430'];
-const NAME = ['Whole', 'Bruised', 'Cut', 'Deep', 'Broken', 'Gone'];
+const NAME = ['Healthy', 'Bruised', 'Cut', 'Deep cut', 'Broken', 'Lost'];
 // x, y, width, height on a chart 120 wide. Left and right are the creature's own, seen from the front.
 const two = (n, x, y, w, h) => [[`right ${n}`, x, y, w, h], [`left ${n}`, 120 - x - w, y, w, h]];
 const paw = (l, x, y, w) => l.flatMap((c, k) => two(c, x + k * (w + 1), y, w, 6));
@@ -27,10 +27,10 @@ function chart(u) {
 const key = () => `<div class="key">${NAME.map((n, k) => `<span><i style="background:${TINT[k]}"></i>${n}</span>`).join('')}</div>`;
 function abilities(G, u) {
   const P = partsOf(u), l = [];
-  if (u.paws === 0) l.push('cannot hold anything'); else if (P.some((p, k) => p.f.includes('g') && !works(u, k))) l.push('has the use of only one forepaw');
-  if (u.legs === 0) l.push('cannot stand'); else if (u.legs < 1) l.push('walks badly');
+  if (u.paws === 0) l.push('cannot hold anything'); else if (P.some((p, k) => p.f.includes('g') && !works(u, k))) l.push('can use only one front paw');
+  if (u.legs === 0) l.push('cannot stand'); else if (u.legs < 1) l.push('walks slowly');
   if (u.blind) l.push('is blind'); else if (u.eyes < 1) l.push('sees with one eye');
-  if (u.lung < 1) l.push('is short of breath');
+  if (u.lung < 1) l.push('gets tired quickly');
   if (!tireless(u) && stamina(G, u) < 25) l.push('is exhausted');
   if (u.prone > G.tick) l.push('is on the ground');
   return l;
@@ -46,8 +46,8 @@ export function wounds(G, u) {
   const w = describe(u), can = abilities(G, u), n = new Map();
   for (const q of w) { const o = n.get(q.txt); if (o) o.c++; else n.set(q.txt, { ...q, c: 1 }); }
   return `${chart(u)}${key()}${can.length ? `<p class="ill">${esc(cap(u.name))} ${esc(can.join(', '))}.</p>` : ''}
-  <h3>Wounds</h3>${[...n.values()].map(q => `<div class="ev ${q.bad ? 'ill' : ''}">${esc(cap(q.txt))}${q.c > 1 ? `, ${q.c} times over` : ''}</div>`).join('') || '<p class="good">Not a scratch.</p>'}
+  <h3>Wounds</h3>${[...n.values()].map(q => `<div class="ev ${q.bad ? 'ill' : ''}">${esc(cap(q.txt))}${q.c > 1 ? `, ${q.c} times` : ''}</div>`).join('') || '<p class="good">No wounds.</p>'}
   ${u.scars && u.scars.length ? `<h3>Scars</h3>${u.scars.map(s => `<div class="ev">${esc(cap(scarText(u, s)))}.</div>`).join('')}` : ''}
-  <div class="row wrap gap">${btn(all ? 'Hide the full list' : `Show all ${partsOf(u).length} parts`, 'allparts')}</div>${all ? every(u) : ''}`;
+  <div class="row wrap gap">${btn(all ? 'Hide the list' : `Show all ${partsOf(u).length} body parts`, 'allparts')}</div>${all ? every(u) : ''}`;
 }
 on({ allparts: () => { all = !all; redraw(); } });

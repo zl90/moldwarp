@@ -19,18 +19,18 @@ function parse(buf) {
 const LOOK = 1000, QUIET = 10, LARGE = 30, FETCH = new Set(['join', 'enter', 'watch', 'sync']);
 // cache: { get(key), set(key, bytes) } keeps worlds between visits.
 export class Wire {
-  constructor(url, cache) { this.url = url; this.cache = cache; this.ws = null; this.link = null; this.token = ''; this.realm = ''; this.shut = false; this.tries = 0; this.on = {}; this.key = ''; this.quiet = 0; this.large = false; this.slow = 1; this.clock = 0; this.soon = 0; }
+  constructor(url, cache) { this.url = url; this.cache = cache; this.ws = null; this.link = null; this.token = ''; this.realm = ''; this.shut = false; this.tries = 0; this.on = {}; this.key = ''; this.quiet = 0; this.large = false; this.slow = 1; this.clock = 0; this.soon = 0; this.ready = false; }
   emit(k, ...a) { if (this.on[k]) this.on[k](...a); }
   // who: { ticket } from the directory, or { token }, the pass that this server gave for a ticket
   sign(who) {
-    this.signing = true;
+    this.signing = true; this.ready = false;
     return new Promise(ok => {
       const done = r => { if (this.ws === ws || !this.ws) this.signing = false; ok(r); };
       let ws;
-      try { ws = new WebSocket(this.url); } catch { this.signing = false; ok({ why: 'That is not the address of a server.' }); return; }
+      try { ws = new WebSocket(this.url); } catch { this.signing = false; ok({ why: 'This is not a server address. Check it and try again.' }); return; }
       if (this.ws && this.ws !== ws) this.hang(this.ws);
       this.ws = ws; this.quiet = 0; ws.binaryType = 'arraybuffer';
-      const late = setTimeout(() => { done({ why: 'The server did not answer.' }); if (this.ws !== ws) return; this.hang(ws); this.lost(); }, 12000);
+      const late = setTimeout(() => { done({ why: 'The server did not answer. Try again.' }); if (this.ws !== ws) return; this.hang(ws); this.lost(); }, 12000);
       ws.onopen = () => ws.send(JSON.stringify({ k: 'hi', v: VERSION, ...who }));
       ws.onmessage = e => {
         this.quiet = 0;
@@ -40,7 +40,7 @@ export class Wire {
         if (m.k === 're' && m.why) this.large = false;
         this.take(m);
       };
-      ws.onclose = () => { clearTimeout(late); done({ why: 'The server cannot be reached.' }); if (this.ws === ws) this.lost(); };
+      ws.onclose = () => { clearTimeout(late); done({ why: 'Cannot reach the server. Check your connection and try again.' }); if (this.ws === ws) this.lost(); };
       ws.onerror = () => {};
     });
   }
@@ -62,6 +62,7 @@ export class Wire {
     if (!this.clock) this.clock = setInterval(() => this.watch(), LOOK);
     const have = this.cache ? await this.cache.get(`realm-${realm}`).catch(() => null) : null;
     this.kept = have || null;
+    this.ready = true;
     this.send({ k: 'join', realm, have: have ? have.key : '', as: link.helping ? link.side : 0 });
   }
   take(m, bytes) {
@@ -75,12 +76,12 @@ export class Wire {
       if (!m.have && this.cache) await this.cache.set(`realm-${m.realm}`, { key: m.key, bytes: raw }).catch(() => {});
     }).catch(e => link.emit('fault', e));
   }
-  send(m) {
-    if (this.ws && this.ws.readyState === 1) { if (FETCH.has(m.k)) this.large = true; this.ws.send(JSON.stringify(m)); return; }
+  send(m) { // before the join, the server hears nothing else and gives no answer
+    if (this.ws && this.ws.readyState === 1 && this.ready) { if (FETCH.has(m.k)) this.large = true; this.ws.send(JSON.stringify(m)); return; }
     const l = this.link, f = m.q && l ? l.waits.get(m.q) : null;
     if (!m.q || !l) return;
     l.waits.delete(m.q); l.calls.delete(m.q); l.given.delete(m.q);
-    if (f) f({ why: 'There is no connection to the server.' });
+    if (f) f({ why: 'You are offline. Wait until you are connected again.' });
   }
   lost() {
     if (this.shut || !this.link || !this.token) return;

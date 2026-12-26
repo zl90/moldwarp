@@ -16,7 +16,7 @@ export function writeTicket(secret, { id, name, server }, now = Date.now()) {
 }
 // used: the tickets that were shown before, each with the time at which it can be forgotten
 export function readTicket(ticket, open, server, used, now = Date.now()) {
-  const no = { why: 'That ticket is not valid. Go back to the list of servers and try again.' };
+  const no = { why: 'Your pass for this server is not valid. Go back to the list of servers and try again.' };
   if (typeof ticket !== 'string' || ticket.length > 1000 || !open) return no;
   const [body, mark, more] = ticket.split('.');
   let t;
@@ -25,7 +25,7 @@ export function readTicket(ticket, open, server, used, now = Date.now()) {
     t = JSON.parse(Buffer.from(body, 'base64url'));
   } catch { return no; }
   if (t.s !== server || typeof t.i !== 'string' || typeof t.n !== 'string' || typeof t.j !== 'string') return no;
-  if (!(t.e + SLACK > now) || t.e > now + LIFE + SLACK) return { why: 'That ticket is too old. If this happens again, the clock of the server is wrong.' };
+  if (!(t.e + SLACK > now) || t.e > now + LIFE + SLACK) return { why: 'Your pass for this server is too old. Choose the server again. If this happens again, the clock of the server is wrong.' };
   for (const [j, e] of used) if (e < now) used.delete(j);
   if (used.has(t.j)) return no;
   used.set(t.j, t.e + SLACK);

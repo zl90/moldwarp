@@ -86,7 +86,7 @@ export function newRiddle(G) {
   if (!t) return false;
   const hero = heroOf(G, R), type = Object.keys(BLADES)[(G.blades + Math.floor(G.site.seed % 4)) % 4], w = G.world, names = BLADES[type].filter(n => !w.relics.some(a => a.n === n));
   const name = names.length ? pick(R, names) : `the ${hero.n.split(' ')[0]} blade`, deed = pick(R, DEEDS);
-  const desc = `${an(ITEMS[type].n).replace(/^a/, 'A')} of old steel that has never rusted. ${hero.n}, ${an(FOLK[hero.peo].one)}, carried it, and ${deed}.`;
+  const desc = `${an(ITEMS[type].n).replace(/^a/, 'A')} of old steel that never rusts. It belonged to ${hero.n}, ${an(FOLK[hero.peo].one)} who ${deed}.`;
   const rid = w.relics.length;
   w.relics.push({ id: rid, n: name, type: ITEMS[type].n, maker: hero.fig, made: Math.max(1, w.year - ri(R, 20, 60)), at: null, state: 'hidden', kept: 1, riddle: 'Scrape off my moss, and you will read the road to one of famous deed', desc });
   plant(G, 'waystone', t.stone, 'granite');
@@ -102,8 +102,8 @@ export function newRiddle(G) {
     ],
   };
   const l = folk(G), kid = l.find(u => u.child) || pick(R, l);
-  think(G, kid, 'verse', 'found a verse on an old scrap of parchment', 6, 5);
-  say(G, `${kid.name} found a scrap of parchment in a hollow root. There is a verse on it! See More, then The old riddle.`, 1, kid.i);
+  think(G, kid, 'verse', 'found an old riddle on a scrap of paper', 6, 5);
+  say(G, `${kid.name} found an old riddle that leads to a hidden weapon! See More, then The old riddle.`, 1, kid.i);
   return true;
 }
 export function riddleDay(G) {
@@ -113,13 +113,13 @@ export function riddleDay(G) {
   newRiddle(G);
 }
 // ---- thinking about it ----
-const paces = (n, d) => `${n} paces ${d}`;
+const paces = (n, d) => `${n} tile${n === 1 ? '' : 's'} ${d}`;
 export function hintsOf(G, r = G.riddle, s = r.step) {
   const [[d1, n1], [d2, n2]] = r.legs, [d3, n3, down] = r.last, x = X(r.stone) - X(G.start), y = Y(r.stone) - Y(G.start);
   return [
-    ['The verse speaks of a stone that stands on open ground. Look for it on the surface.', `The stone is ${paces(Math.abs(x), x < 0 ? 'west' : 'east')} and ${paces(Math.abs(y), y < 0 ? 'north' : 'south')} of the place where the first seven set down their packs.`],
-    [`The first count is ${n1}, and the second is ${n2}.`, `From the stone, go ${paces(n1, d1)}, then ${paces(n2, d2)}. Search there.`],
-    [`The way down is ${down} levels. The paces after it are ${n3}.`, `The tomb is ${down} levels straight below the place where the casket lay, then ${paces(n3, d3)}.`],
+    ['The verse describes a carved stone. It stands on open ground, up on the surface.', `The stone is ${paces(Math.abs(x), x < 0 ? 'west' : 'east')} and ${paces(Math.abs(y), y < 0 ? 'north' : 'south')} of the spot where your settlers arrived.`],
+    [`The first number of steps is ${n1}, and the second is ${n2}. One step is one tile.`, `From the stone, go ${paces(n1, d1)}, then ${paces(n2, d2)}. Search that tile.`],
+    [`Go down ${down} levels, then ${n3} tiles to one side.`, `Start where the silver box was. Go ${down} levels straight down, then ${paces(n3, d3)}. Dig a way there and search.`],
   ][s];
 }
 export const goalOf = (r, s = r.step) => [r.stone, r.spot, r.tomb][s];
@@ -136,23 +136,23 @@ export function riddleTick(G) { // called every hundred ticks
   if (!r || r.done || !r.think || G.tick < r.think.end) return;
   const u = G.unitById.get(r.think.who);
   r.think = null;
-  if (!u || u.gone) { say(G, 'Nobody finished the work on the riddle. Ask again.', 0); return; }
+  if (!u || u.gone) { say(G, 'Nobody worked out the hint for the old riddle. Ask for it again.', 0); return; }
   r.hints[r.step]++;
   train(G, u, 'scholar', 120);
-  think(G, u, 'solved', 'made sense of an old verse', 8, 5);
-  say(G, `${u.name} has made sense of a part of the riddle.`, 1, u.i);
+  think(G, u, 'solved', 'solved a part of an old riddle', 8, 5);
+  say(G, `${u.name} worked out a hint for the old riddle. See More, then The old riddle.`, 1, u.i);
 }
 // ---- searching ----
 const about = (G, i) => [i, ...near8(i)].filter(j => G.walk[j] === 1);
 export function markSearch(G, i) { // returns what to tell the player
   const r = G.riddle;
-  if (!r || r.done) return 'There is nothing to search for.';
-  if (G.tile[i] === T.AIR && !G.bAt[i]) return 'There is only air there.';
+  if (!r || r.done) return 'There is no open riddle to search for.';
+  if (G.tile[i] === T.AIR && !G.bAt[i]) return 'There is only air there. Choose a tile with ground.';
   r.mark = i;
   for (const u of G.units) if (u.job && u.job.type === 'search') release(G, u);
   const c = comps(G), me = folk(G)[0];
-  if (me && !about(G, i).some(j => c[j] === c[me.i])) return 'The place is marked. Nobody can reach it yet, so dig a way to it.';
-  return 'The place is marked. Somebody will search there soon.';
+  if (me && !about(G, i).some(j => c[j] === c[me.i])) return 'The tile is marked. Nobody can reach it yet, so dig a way to it.';
+  return 'The tile is marked. Somebody will search there soon.';
 }
 export function seekRiddle(h) {
   const { G, u } = h, r = G.riddle;
@@ -181,15 +181,15 @@ export function searched(G, u, i) {
   if (!close(i, goal)) {
     r.tries++;
     const d = Z(i) === Z(goal) ? dist(i, goal) : 99;
-    say(G, `${u.name} searched, and found ${pick(G.rng, JUNK)}.${d <= 6 ? ' But the ground rings hollow. It must be close.' : ''}`, 1, i);
+    say(G, `${u.name} searched the wrong tile, and found ${pick(G.rng, JUNK)}.${d <= 6 ? ' But the right tile is very close.' : ''}`, 1, i);
     return;
   }
   r.step++; r.think = null;
-  think(G, u, 'clue', 'uncovered a part of an old secret', 10, 7);
-  if (r.step === 1) say(G, `${u.name} scraped the moss from the old waystone. There is a second verse!`, 1, i);
+  think(G, u, 'clue', 'found a clue to an old secret', 10, 7);
+  if (r.step === 1) say(G, `${u.name} found the second verse on the old stone! See More, then The old riddle.`, 1, i);
   else {
-    const it = addItem(G, 'trinket', 'silver', u.i, { q: 3, name: `the casket of ${r.hero.n}`, desc: `A small silver casket. It held a verse, and a lock of ${FOLK[r.hero.peo].one} fur.` });
-    say(G, `${u.name} dug up ${it.name}. The last verse lies inside!`, 1, i);
+    const it = addItem(G, 'trinket', 'silver', u.i, { q: 3, name: `the silver box of ${r.hero.n}`, desc: `A small silver box. It held a verse and a piece of ${FOLK[r.hero.peo].one} fur.` });
+    say(G, `${u.name} dug up ${it.name}. The last verse is inside! See More, then The old riddle.`, 1, i);
   }
 }
 function found(G, u, r) {
@@ -201,7 +201,7 @@ function found(G, u, r) {
   chronicle(G, `${u.name} followed three old verses to the tomb of ${r.hero.fig === null ? r.hero.n : `{f${r.hero.fig}}`} and brought {a${r.rid}} back into the light at {s${G.home}}.`);
   fx(G, u.i, '✶', '#ffe080', 60); sound(G, 'horn');
   say(G, `${u.name} has found ${r.name}, the ${ITEMS[r.type].n} of ${r.hero.n}!`, 2, u.i);
-  for (const m of folk(G)) think(G, m, 'blade', `saw ${r.name} carried home`, 14, 20);
+  for (const m of folk(G)) think(G, m, 'blade', `saw the famous weapon ${r.name}`, 14, 20);
   choose(G, it);
 }
 // ---- the bearer ----
@@ -209,14 +209,14 @@ const worthy = (G, u) => u.fa.nerve + u.fa.kind * .7 + skill(u, 'fight') * 6 + (
 function choose(G, it) {
   const l = folk(G).filter(u => !u.child && !u.berserk).sort((a, b) => worthy(G, b) - worthy(G, a) || a.id - b.id);
   if (!l.length) return;
-  say(G, `${it.name} sits lightly in the paw of ${l[0].name}, as if it knew them. They will bear it.`, 1, l[0].i);
+  say(G, `${l[0].name} now carries ${it.name}. To choose somebody else, see More, then The old riddle.`, 1, l[0].i);
   giveBlade(G, it, l[0]);
 }
 export function giveBlade(G, it, u) {
   const o = G.unitById.get(it.held);
   if (o && o !== u && o.eq && o.eq.weapon === it.id) { delete o.eq.weapon; it.held = 0; it.res = 0; moveItem(G, it, o.i); }
   it.bearer = u.id; it.forbid = 0; it.mark = 0; it.melt = 0;
-  think(G, u, 'bearer', `was chosen to bear ${it.name}`, 20, 28);
+  think(G, u, 'bearer', `was chosen to carry ${it.name}`, 20, 28);
 }
 export const heroBlades = G => [...G.items.values()].filter(it => it.hero);
 function bladeCare(G) { // the bearer keeps the blade at hand, and somebody new takes it up when they fall

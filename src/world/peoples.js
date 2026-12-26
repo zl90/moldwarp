@@ -3,7 +3,7 @@ import { NAMES, SUR1, SUR2, PL1, PL2 } from '../data/names.js';
 import { pick, rnd } from '../rng.js';
 
 export const PEOPLES = {
-  mole: { n: 'mole-folk', one: 'mole', civ: ['Realm', 'Delvings', 'Undermark', 'Commonwarren'], title: 'Elder', general: 'High Warden', priest: 'Lampkeeper', site: 'burrow', like: { forest: 3, birch: 3, pine: 4, moor: 2, grass: 2, marsh: 1, savanna: 1, mountain: 2 }, war: .5, life: [55, 90], c: '#e8c89a', elect: 1, craft: 3, faith: 1 },
+  mole: { n: 'moles', one: 'mole', civ: ['Realm', 'Delvings', 'Undermark', 'Commonwarren'], title: 'Elder', general: 'High Warden', priest: 'Lampkeeper', site: 'burrow', like: { forest: 3, birch: 3, pine: 4, moor: 2, grass: 2, marsh: 1, savanna: 1, mountain: 2 }, war: .5, life: [55, 90], c: '#e8c89a', elect: 1, craft: 3, faith: 1 },
   hedgehog: { n: 'hedgehogs', one: 'hedgehog', civ: ['Quill Road', 'Bramble League', 'Hedgemoot'], title: 'Reeve', general: 'Thornmarshal', priest: 'Vicar of Leaves', site: 'hedge-town', like: { birch: 4, grass: 4, forest: 2, savanna: 3 }, war: .45, life: [45, 75], c: '#a8c060', trade: 1, craft: 1, faith: 1.2 },
   vole: { n: 'water voles', one: 'water vole', civ: ['River Cantons', 'Reed Council', 'Paddle Guild'], title: 'Ferrymaster', general: 'Weir Captain', priest: 'Ripple-reader', site: 'river-port', like: { marsh: 3, forest: 2, birch: 2, grass: 2, mangrove: 3 }, river: 1, war: .3, life: [35, 60], c: '#60b0d8', trade: 1, craft: 1, faith: .8 },
   toad: { n: 'toads', one: 'toad', civ: ['Bog Court', 'Croaking Throne', 'Wet Assembly'], title: 'Baron', general: 'Bogreeve', priest: 'Mud Oracle', site: 'bog-hall', like: { marsh: 6, mangrove: 6, moor: 1, fernwood: 2 }, war: .7, life: [60, 130], c: '#88a048', trade: 1, craft: 1.4, faith: 1.5 },
@@ -71,10 +71,10 @@ export const relicType = r => pick(r, RT);
 // ---- beasts: great dreads, and lesser horrors ----
 const BODY = ['worm', 'centipede', 'heron', 'pike', 'toad', 'beetle', 'owl', 'slug', 'eel', 'hound', 'crab', 'moth', 'lizard', 'spider', 'newt'];
 const COVER = ['wrapped in cold mist', 'plated in rust', 'covered in blinking eyes', 'made of wet clay', 'trailing black feathers', 'glowing from within', 'dripping hot wax', 'overgrown with thorns', 'carved from old ice', 'stitched from shed skins', 'crusted with salt', 'hollow as a bell'];
-const HABIT = ['It hums as it hunts.', 'Lanterns gutter when it is near.', 'It smells of old rain.', 'It weeps constantly.', 'Its shadow moves on its own.', 'It speaks only in riddles.', 'It counts under its breath.', 'Milk sours in its wake.', 'It leaves no tracks.', 'It is always a little closer than it looks.'];
+const HABIT = ['It hums as it hunts.', 'Lanterns go out when it is near.', 'It smells of old rain.', 'It never stops crying.', 'Its shadow moves on its own.', 'It speaks only in riddles.', 'It counts under its breath.', 'Milk turns sour when it passes.', 'It leaves no tracks.', 'It is always a little closer than it looks.'];
 const BN1 = ['Oth', 'Mur', 'Skar', 'Vel', 'Gru', 'Hesh', 'Nog', 'Ulm', 'Yss', 'Dra', 'Quo', 'Bal', 'Thrum', 'Ix'];
 const BN2 = ['amoth', 'gash', 'undre', 'ithrax', 'olloch', 'errow', 'umbel', 'azzik', 'orrin', 'ashka', 'iggoth', 'une'];
-const LESSER = [['bog hag', 'A stooped thing of roots and pondweed with too many elbows.'], ['bone heron', 'A tall grey bird that has not been alive for some time.'], ['cellar giant', 'A huge pale shrew that lives under other people’s floors.'], ['thorn hound', 'A pack leader with briars for fur.'], ['mire troll', 'A lump of mud that learned to hate.'], ['lamp-eater', 'A moth the size of a cart, always hungry for light.']];
+const LESSER = [['bog hag', 'A bent creature of roots and pondweed, with too many elbows.'], ['bone heron', 'A tall grey bird that has not been alive for some time.'], ['cellar giant', 'A huge pale shrew that lives under other people’s floors.'], ['thorn hound', 'A huge dog with sharp thorns in its fur.'], ['mire troll', 'A lump of mud that learned to hate.'], ['lamp-eater', 'A moth the size of a cart, always hungry for light.']];
 export const POWERS = ['fire', 'dust', 'web', 'frost', 'none', 'none'];
 export function makeBeast(r) {
   const body = pick(r, BODY);
@@ -86,7 +86,7 @@ export function makeLesser(r) {
 }
 
 // ---- gods and orders ----
-export const SPHERES = ['lamps', 'rain', 'roots', 'the dead', 'harvest', 'war', 'thresholds', 'cheese', 'secrets', 'rivers', 'stone', 'mothers', 'sleep', 'thieves', 'the moon', 'worms', 'fire', 'lost things', 'song', 'winter', 'bargains', 'dust', 'stars', 'healing'];
+export const SPHERES = ['lamps', 'rain', 'roots', 'the dead', 'harvest', 'war', 'doors', 'cheese', 'secrets', 'rivers', 'stone', 'mothers', 'sleep', 'thieves', 'the moon', 'worms', 'fire', 'lost things', 'song', 'winter', 'bargains', 'dust', 'stars', 'healing'];
 const G1 = ['Um', 'Bri', 'Old Mo', 'Sel', 'Tham', 'Wor', 'Hush', 'Lor', 'Ned', 'Ophe', 'Pell', 'Rau', 'Vee', 'Zin', 'Cal', 'Dru'];
 const G2 = ['ble', 'dda', 'ther', 'wick', 'ora', 'mund', 'eth', 'low', 'iver', 'ana', 'gar', 'ossa'];
 export function makeGod(r, p) {
@@ -107,7 +107,7 @@ export function makeBook(r) {
 }
 export const makeArt = r => {
   const kind = pick(r, ['song', 'dance', 'round', 'ballad', 'reel']);
-  return { n: `“${pick(r, ['The', 'My', 'Our'])} ${pick(r, RA)} ${pick(r, RB)}”`, kind, mood: pick(r, ['slow', 'rowdy', 'mournful', 'dizzying', 'stately', 'improper']) };
+  return { n: `“${pick(r, ['The', 'My', 'Our'])} ${pick(r, RA)} ${pick(r, RB)}”`, kind, mood: pick(r, ['slow', 'rowdy', 'mournful', 'dizzying', 'grand', 'cheeky']) };
 };
 export const bandName = r => `the ${pick(r, ['Rusty', 'Hungry', 'Merry', 'Barefoot', 'Broken', 'Crooked', 'Midnight', 'Free'])} ${pick(r, ['Knives', 'Lanterns', 'Whiskers', 'Spades', 'Crows', 'Buckets', 'Company', 'Few'])}`;
 export const warName = r => `the War of the ${pick(r, ['Stolen Cheese', 'Three Ditches', 'Broken Lantern', 'Left Paw', 'Empty Barrel', 'Wet Boots', 'Insulted Aunt', 'Last Acorn', 'Two Bridges', 'Salted Well', 'Cold Supper', 'Wrong Hat', 'Long Fence', 'Torn Letter', 'Late Reply', 'Seven Geese'])}`;

@@ -49,6 +49,11 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - Browsers round `Math.cbrt`, `Math.log2`, `Math.hypot` and similar functions differently. The simulation uses the exact ones in `src/rng.js`, and the lint refuses the others.
 - The realm and each burrow are saved at different moments. After a crash, `settle` and `resume` in `src/realm/core.js` make them agree.
 
+- The code and the player use different words. The code says host, realm, band, storm and siege. The player reads war party, world, squad and attack. Keep the words of the code out of all text on the screen.
+- `act.js` holds the names of the buttons that change a burrow (`CHANGES`). In the burrow of another player, pages show these buttons disabled.
+- Two actions with one name throw an error at the start. Give each action of a page its own name.
+- The core opens maps from a small budget for each connection. When the budget is empty, the last request waits in `c.queue` until a map can open.
+
 ## The directory and the servers
 
 - `server/directory.mjs` keeps the accounts and the list. `server/main.mjs` runs one world. `server/live.mjs` starts all of them on one machine.
@@ -71,13 +76,14 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `WITH=firefox,webkit npm run war -- --server` gives each of the two people another browser. First run `npx playwright install firefox webkit`.
 - `npm run war -- --guild` plays three people with their own accounts in one burrow, from the invitation link to the end of the right to build.
 - `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
+- `npm run player` plays only through taps, and reads only the screen. Its parts are `visit`, `asleep`, `town`, `rivals` and `errands`. To run one: `node scripts/player-check.cjs <folder> visit`.
 - `npm run together` and `npm run weather` test play in company and play over bad lines. Give `together` the kinds, the first seed and the number of seeds.
 - `npm run crowd` connects 100 real players to one server. Run it when you change `src/realm/core.js` or the server.
 - `npm run years`, `soak`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
-- To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`. Add `war` after the size to audit only the shared war.
+- To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`. Add `war` after the size to audit only the shared war. With `ALL=1`, it keeps a picture and the words of every screen, which helps a review of the text.
 
 ## Limits
 

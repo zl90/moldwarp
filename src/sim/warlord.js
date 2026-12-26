@@ -12,8 +12,8 @@ import { befriend, askBell } from './bell.js';
 import { hordeName } from '../world/peoples.js';
 
 export const TRAITS = {
-  cunning: ['Cunning', 'Attacks from two sides at once.'], brutal: ['Brutal', 'Hits harder than any other foe, and leads fewer fighters.'], greedy: ['Greedy', 'Wants more tribute, but stays away longer once paid.'],
-  superstitious: ['Superstitious', 'Fears the sound of a great bell.'], proud: ['Proud', 'Never runs from a fight, and looks for the bearer of a famous blade.'],
+  cunning: ['Cunning', 'Attacks from two sides at once.'], brutal: ['Brutal', 'Hits harder than other warlords, but brings fewer fighters.'], greedy: ['Greedy', 'Wants more tribute, but stays away longer if you pay.'],
+  superstitious: ['Superstitious', 'Some of the raiders run away when your great bell rings.'], proud: ['Proud', 'Never runs from a fight, and goes after whoever carries a famous weapon.'],
 };
 const NAMES = ['Skarn', 'Vorgle', 'Mirka', 'Drusk', 'Sable', 'Ragna', 'Hexley', 'Grimma', 'Korrow', 'Vashti', 'Snell', 'Ulric'], BY = ['Halfgrin', 'of the Nine Knives', 'Candlesnuff', 'the Unbidden', 'Greytooth', 'Coldbroth', 'the Second-Worst', 'Doorbreaker', 'Never-Full', 'Sootmantle'];
 const SCARS = ['a notched ear', 'a limp', 'one white eye', 'a broken fang', 'a burned tail', 'a scar from brow to chin'];
@@ -24,7 +24,7 @@ export function newLord(G) {
   const R = G.rng;
   G.lord = { n: `${pick(R, NAMES)} ${pick(R, BY)}`, sp: pick(R, Object.keys(PEO)), horde: hordeName(R), trait: pick(R, Object.keys(TRAITS)), plan: 'rumor', next: wait(G, 3, 6), t: G.tick, met: 0, paid: 0, refused: 0, power: 0, scars: [], dead: 0, by: '', ask: null };
   const L = G.lord;
-  say(G, `Travelers speak of ${L.n}, a ${PEO[L.sp]} who leads ${L.horde}. The ${L.horde.replace('the ', '')} is moving this way.`, 1, -1, 'world');
+  say(G, `A warlord is coming this way: ${L.n}, a ${PEO[L.sp]} who leads ${L.horde}. Prepare your squads, and see More, then The warlord.`, 1, -1, 'world');
 }
 // ---- the days between ----
 export function lordDay(G) {
@@ -43,8 +43,8 @@ export function lordDay(G) {
 function drums(G) {
   const L = G.lord;
   sound(G, 'drum');
-  say(G, `War drums sound beyond the hills. ${L.n} is coming.`, 2, -1, 'fight');
-  for (const u of folk(G)) think(G, u, 'drums', 'lay awake and listened to the drums', u.fa.nerve > 60 ? -2 : -7, 3);
+  say(G, `${L.n} will attack in a day or two! You can hear the war drums. Get your squads and traps ready.`, 2, -1, 'fight');
+  for (const u of folk(G)) think(G, u, 'drums', 'was scared by the war drums', u.fa.nerve > 60 ? -2 : -7, 3);
 }
 // ---- the letter ----
 const SPARE = ['goods', 'gems', 'dress', 'bars', 'cloth', 'drink', 'food', 'furn', 'cont'];
@@ -71,8 +71,8 @@ export function tributeWords(list) {
 function demand(G) {
   const L = G.lord, v = priceTag(G), id = G.nid++;
   L.plan = 'asked'; L.ask = { v, id, end: G.tick + TPD * 3 };
-  G.petitions.push({ id, k: 'tribute', side: [], t: G.tick, n: `${L.n} demands tribute worth ${v} acorns, and will wait three days for an answer.` });
-  say(G, `${L.met || L.paid ? 'Another' : 'A'} letter has come from ${L.n}, pinned to a tree with a knife. They want tribute worth ${v} acorns. See More, then The warlord.`, 2, -1, 'fight');
+  G.petitions.push({ id, k: 'tribute', side: [], t: G.tick, n: `${L.n} wants tribute (goods as a payment) worth ${v} acorns. Read the letter to see how much time you have.` });
+  say(G, `${L.n} ${L.met || L.paid ? 'again ' : ''}wants goods worth ${v} acorns, or there will be an attack. You have three days to answer. See More, then The warlord.`, 2, -1, 'fight');
 }
 export function reply(G, yes, silent) { // the player’s answer, or none in time
   const L = G.lord;
@@ -84,12 +84,12 @@ export function reply(G, yes, silent) { // the player’s answer, or none in tim
   if (yes) {
     for (const it of pay.list) delItem(G, it);
     L.paid++; L.plan = 'away'; L.next = wait(G, 12, 20) + (L.trait === 'greedy' ? TPD * 8 : 0);
-    say(G, `The tribute was left at the old crossroads. ${L.n} will stay away for a while.`, 1);
+    say(G, `You paid the tribute. ${L.n} will stay away for at least 12 days.`, 1);
     for (const u of folk(G)) think(G, u, 'tribute', `is ashamed that we paid ${L.n}`, u.fa.pride > 55 ? -10 : -5, 8);
     return true;
   }
   L.refused++; L.plan = 'march'; L.next = wait(G, 2, 4);
-  say(G, silent ? `The three days are over, and ${L.n} takes silence for an answer. The horde will march.` : `We sent ${L.n} a boiled turnip. The horde will march.`, 1, -1, 'fight');
+  say(G, silent ? `You did not answer ${L.n} in time. The raiders will attack in 2 to 4 days.` : `You refused, and sent ${L.n} a boiled turnip. The raiders will attack in 2 to 4 days.`, 1, -1, 'fight');
   for (const u of folk(G)) think(G, u, 'defiant', `is proud that we stood up to ${L.n}`, u.fa.nerve > 45 ? 8 : -3, 6);
   return true;
 }
@@ -111,25 +111,25 @@ export function siege(G, force) {
   G.lastRaid = G.tick;
   L.plan = 'siege'; L.met++;
   sound(G, 'drum');
-  say(G, `${L.n} is here, with ${n} of ${L.horde}!${half < n ? ' They come from two sides!' : ''} To arms!`, 2, e, 'fight');
+  say(G, `${L.n} is attacking with ${n} raiders!${half < n ? ' They come from two sides!' : ''} Sound the alarm, or send your squads to fight.`, 2, e, 'fight');
   askBell(G, 'danger');
   chronicle(G, `${L.n} and ${L.horde} marched on {s${G.home}} with ${n} warriors.`);
   return true;
 }
-export const lordDesc = L => `Leader of ${L.horde}. ${TRAITS[L.trait][0]}.${L.scars.length ? ` Bears ${L.scars.join(' and ')} from earlier visits.` : ''}`;
+export const lordDesc = L => `Leader of ${L.horde}. ${TRAITS[L.trait][0]}.${L.scars.length ? ` Has ${L.scars.join(' and ')} from earlier attacks.` : ''}`;
 export function siegeWatch(G) { // often, while the horde is here
   const L = G.lord, u = G.units.find(q => q.lord && !q.gone);
   if (!L || L.dead || !u || L.trait === 'proud' || u.until <= G.tick || health(u) > .6) return;
   u.until = G.tick;
   scar(G, L);
-  line(G, `${u.name} breaks away from the fight.`, u);
-  say(G, `${L.n} is hurt, and runs for the hills! “You will hear my drums again!”`, 1, u.i, 'fight');
+  line(G, `${u.name} runs from the fight.`, u);
+  say(G, `${L.n} is hurt and is running away! Kill them before they reach the edge of the map, or they will come back stronger.`, 1, u.i, 'fight');
 }
 function scar(G, L) { const l = SCARS.filter(s => !L.scars.includes(s)); if (l.length) L.scars.push(pick(G.rng, l)); }
 function endSiege(G) {
   const L = G.lord;
   L.plan = 'away'; L.power = Math.min(6, L.power + 1); L.next = wait(G, 16, 28);
-  say(G, `${L.n} is gone, but not beaten. The horde will grow again.`, 1, -1, 'fight');
+  say(G, `The attack is over, but ${L.n} is alive and will come back stronger.`, 1, -1, 'fight');
 }
 export function lordFalls(G, u, by) {
   const L = G.lord;
@@ -138,17 +138,17 @@ export function lordFalls(G, u, by) {
   for (const q of G.units) if (q.raid && !q.gone && q !== u) q.until = G.tick;
   if (G.raid) G.raid.over = 1;
   chronicle(G, `${L.n}, who led ${L.horde}, was slain at {s${G.home}} by ${L.by}.`);
-  say(G, `${L.n} is dead! ${L.horde[0].toUpperCase()}${L.horde.slice(1)} breaks and runs.`, 2, u.i, 'fight');
+  say(G, `${L.n} is dead! You won, and all the raiders are running away.`, 2, u.i, 'fight');
   addItem(G, 'relic', 'linen', u.i, { name: `the banner of ${L.horde}`, desc: `Torn cloth on a broken pole. It flew over ${L.horde} until ${L.n} fell at ${G.name}.`, val: 900, q: 3 });
   for (const m of folk(G)) think(G, m, 'lordfall', `saw the end of ${L.n}`, 20, 21);
   if (by && by.k === 'mole') { dreamed(G, by, 'hero'); train(G, by, 'leader', 300); think(G, by, 'slayer', `brought down ${L.n}`, 25, 40); }
   befriend(G, 8);
   G.feastNext = 0;
   const n = ri(G.rng, 2, 4);
-  G.petitions.push({ id: G.nid++, k: 'captives', c: n, side: [], t: G.tick, n: `${n} captives walked free from the camp of ${L.horde}. They ask for a home here.` });
+  G.petitions.push({ id: G.nid++, k: 'captives', c: n, side: [], t: G.tick, n: `${n} captives of ${L.horde} are free now. They ask to live in your burrow.` });
 }
 export function welcome(G, p, yes) {
-  if (!yes) { for (const m of folk(G)) think(G, m, 'refused', 'saw freed captives turned away', m.fa.kind > 50 ? -9 : -3, 7); return; }
+  if (!yes) { for (const m of folk(G)) think(G, m, 'refused', 'saw us turn away freed captives', m.fa.kind > 50 ? -9 : -3, 7); return; }
   const n = freed(G, p.c);
   if (n) for (const m of folk(G)) think(G, m, 'freed', 'gave a home to freed captives', 7, 8);
 }

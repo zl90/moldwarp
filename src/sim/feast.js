@@ -11,7 +11,7 @@ import { plain } from '../world/history.js';
 
 export const FEASTS = ['Feast of First Buds', 'Midsummer Bonfire', 'Harvest Table', 'Long Night Supper'];
 const WHEN = [3, 3, 6, 3], REST = TPD * 4, LONG = TPD * .6;
-const CALLED = ['Lanternlight Supper', 'Table of Good Neighbors', 'Muddy Boots Supper', 'Supper for No Reason at All', 'Feast of the Second Helping', 'Rainy Day Table'];
+const CALLED = ['Lanternlight Supper', 'Table of Good Neighbours', 'Muddy Boots Supper', 'Supper for No Reason at All', 'Feast of the Second Helping', 'Rainy Day Table'];
 // What the best cook of each people is proud of.
 const PRIDE = {
   mole: ['root-cellar crumble under a gravy crust', 'turnip and barrowcorn dumplings'], mouse: ['seven-seed loaf stuffed with leeks', 'a chestnut pasty for every plate'], hedgehog: ['cider-baked onions with a crackling top', 'slow pot roast of parsnips'], squirrel: ['toasted acorn cutlets with plum sauce', 'hazelnut loaf in a pine-nut crust'],
@@ -19,12 +19,12 @@ const PRIDE = {
 };
 const of = it => MATS[it.m].n, SAVORY = ['gloomcap', 'field turnip', 'emberbeet', 'oilnut'], BERRY = ['hedgeberry', 'sweet clover'];
 export const COURSES = [
-  { k: 'main', n: 'The great dish', need: 'one hot meal for everyone', ok: it => it.t === 'meal', types: ['meal'] },
-  { k: 'soup', n: 'Soup', need: 'fish, or vegetables', ok: it => it.t === 'fish' || SAVORY.includes(of(it)), types: ['fish', 'crop'] },
+  { k: 'main', n: 'Main dish', need: 'one hot meal for everyone', ok: it => it.t === 'meal', types: ['meal'] },
+  { k: 'soup', n: 'Soup', need: 'fish or vegetables', ok: it => it.t === 'fish' || SAVORY.includes(of(it)), types: ['fish', 'crop'] },
   { k: 'bread', n: 'Bread', need: 'flour', ok: () => true, types: ['flour'] },
   { k: 'cheese', n: 'Cheese board', need: 'cheese or eggs', ok: () => true, types: ['cheese', 'egg'] },
   { k: 'sweet', n: 'Pudding', need: 'honey, hedgeberries or clover', ok: it => it.t === 'honey' || BERRY.includes(of(it)), types: ['honey', 'crop'] },
-  { k: 'cup', n: 'The cup', need: 'drink', ok: () => true, types: ['drink'] },
+  { k: 'cup', n: 'Drinks', need: 'drinks', ok: () => true, types: ['drink'] },
 ];
 const DISH = {
   main: (it, c, h, best) => (best && skill(best, 'cook') > 2 ? h(PRIDE[best.peo] || PRIDE.mole) : it.dish || 'a plain stew'),
@@ -37,7 +37,7 @@ const DISH = {
   },
   cup: it => `${it.drink || 'gloomcap stout'}, straight from the barrel`,
 };
-const WORDS = [[85, 'a table for the ages'], [65, 'a feast to remember'], [45, 'a fine spread'], [25, 'a decent supper'], [0, 'a thin supper']];
+const WORDS = [[85, 'a legendary feast'], [65, 'a great feast'], [45, 'a good feast'], [25, 'a simple feast'], [0, 'a poor feast']];
 export const feastWord = s => WORDS.find(w => s >= w[0])[1];
 export const feastPlace = G => zonesOf(G, 'tavern')[0] || zonesOf(G, 'hall')[0];
 
@@ -59,10 +59,10 @@ export function menuOf(G) {
 // Why can the player not call a feast now? Empty when nothing stands in the way.
 export function feastBar(G) {
   if (G.feast && G.feast.end > G.tick) return 'A feast is on now.';
-  if (!feastPlace(G)) return 'Mark a tavern or a gathering hall first.';
-  if (G.raid || G.alarm || G.foes.length) return 'Nobody can feast with foes about.';
+  if (!feastPlace(G)) return 'You need a place to eat. Tap Zones and mark a tavern or a meeting hall first.';
+  if (G.raid || G.alarm || G.foes.length) return 'You cannot hold a feast while there is an enemy or an alarm.';
   if ((G.feastNext || 0) > G.tick) return `Everyone is still full. Wait ${Math.max(1, Math.ceil((G.feastNext - G.tick) / TPD))} more day${G.feastNext - G.tick > TPD ? 's' : ''}.`;
-  if (!menuOf(G)[0].ok) return `There must be a hot meal for each of the ${folk(G).length} folk.`;
+  if (!menuOf(G)[0].ok) return `You need ${folk(G).length} hot meals, one for each inhabitant. Cook more in a kitchen.`;
   return '';
 }
 export const nextName = G => (G.lord && G.lord.dead && !G.lord.toasted ? 'Supper of the Broken Drum' : CALLED[Math.floor(hash2(G.feasts.length, 77, G.site.seed) * CALLED.length)]);
@@ -77,7 +77,7 @@ export function callFeast(G) {
 export function feastDay(G) {
   const s = season(G);
   if (day(G) % DPS !== WHEN[s] || !feastPlace(G) || G.raid || G.alarm || G.feast) return;
-  if (!menuOf(G)[0].ok) { if (folk(G).length > 9) say(G, `It is time for the ${FEASTS[s]}, but there are not enough hot meals.`, 1); return; }
+  if (!menuOf(G)[0].ok) { if (folk(G).length > 9) say(G, `The yearly ${FEASTS[s]} is cancelled, because there is not a hot meal for everyone.`, 1); return; }
   begin(G, FEASTS[s]);
 }
 function begin(G, n) {
@@ -92,7 +92,7 @@ function begin(G, n) {
   const score = Math.min(100, Math.round(menu.length * 10 + Math.min(20, (best ? skill(best, 'cook') : 0) * 2) + menu.reduce((a, m) => a + m.q, 0) + Math.min(12, roomValue(G, at[0]) / 50)));
   G.feast = { n, at, z: z.type, t: G.tick, end: G.tick + LONG, menu: menu.map(m => m.dish), sweet: (menu.find(m => m.k === 'sweet') || menu[0]).dish, cook: best ? best.name : '', score, beat: 0, guests: 0, champ: '' };
   G.feastNext = G.tick + REST;
-  say(G, `The ${n} begins! ${menu.length > 1 ? `There are ${menu.length} courses, and second helpings.` : 'There is one dish, and plenty of it.'}`, 1, at[0]);
+  say(G, `The ${n} begins! It has ${menu.length} course${menu.length > 1 ? 's' : ''}. Everybody who eats there gets happier.`, 1, at[0]);
   if (best) { think(G, best, 'proud', `cooked for the ${n}`, 10, 7); train(G, best, 'cook', 60); }
   invite(G, ri(G.rng, 0, 2) + (menu.length > 3 ? 1 : 0));
   askBell(G, 'feast');
@@ -106,18 +106,18 @@ export function invite(G, n) {
     const u = addFolk(G, e, { peo: pick(R, Object.keys(FOLK)) });
     Object.assign(u, { k: 'guest', kind: 'neighbour', goal: f.z, until: Math.round(f.end + TPD * .3), lvl: 1, asked: rnd(R) < .8 ? 1 : 0 });
     u.sk.social = 900;
-    who.push(`${first(u)}, ${an(FOLK[u.peo].one)}`);
+    who.push(`${first(u)} (${an(FOLK[u.peo].one)})`);
     f.guests++;
   }
   f.score = Math.min(100, f.score + who.length * 3);
-  if (who.length) { befriend(G, who.length * 2); say(G, `Neighbors come over the hill for the feast: ${who.join('; ')}.`, 0, e, 'folk'); }
+  if (who.length) { befriend(G, who.length * 2); say(G, `Guests are coming to the feast: ${who.join(', ')}.`, 0, e, 'folk'); }
 }
 const seated = (G, f) => { const z = zonesOf(G, f.z).find(q => q.tiles.includes(f.at[0])); return z ? folk(G).filter(u => !u.asleep && inZone(G, z, u.i)) : []; };
 const BEATS = [[.3, toast], [.48, song], [.66, contest], [.84, tale]];
 export function feastTick(G) {
   const f = G.feast;
   if (!f.menu) { if (f.end <= G.tick) G.feast = null; return; } // a feast from an old save
-  if (G.raid || G.alarm) { say(G, `The ${f.n} is cut short!`, 1, f.at[0]); G.feast = null; return; }
+  if (G.raid || G.alarm) { say(G, `The ${f.n} stopped early, because there is danger!`, 1, f.at[0]); G.feast = null; return; }
   if (G.tick >= f.end) { finish(G, f); return; }
   const b = BEATS[f.beat];
   if (!b || G.tick - f.t < (f.end - f.t) * b[0]) return;
@@ -129,11 +129,11 @@ function toast(G, f, l) {
   const by = l.find(u => u === holder(G, 'elder')) || l.slice().sort((a, b) => (b.sk.social || 0) - (a.sk.social || 0))[0];
   const lost = G.dead.filter(d => G.tick - d.t < TPD * 28), d = lost.length ? lost[lost.length - 1] : null;
   let to = pick(G.rng, ['the spade, the spoon and the open door', 'full stores and dry boots', 'whoever left the last dumpling']);
-  if (d) to = `${d.n}, who is not at the table`; else if (G.lord && G.lord.dead) to = 'the day the drums stopped';
-  f.toast = `${by.name} raised a cup to ${to}`;
+  if (d) to = `${d.n}, who is not at the table`; else if (G.lord && G.lord.dead) to = 'the end of the warlord';
+  f.toast = `${by.name} made a toast to ${to}`;
   say(G, `${f.toast}.`, 0, by.i, 'folk');
   for (const u of l) {
-    think(G, u, 'toast', `raised a cup to ${to}`, d ? 6 : 4, 5);
+    think(G, u, 'toast', `made a toast to ${to}`, d ? 6 : 4, 5);
     if (d) for (const o of u.th) if (o.k === `death${d.id}` && o.v < 0) o.v = Math.round(o.v * .6);
     fx(G, u.i, '∪', '#ffd880', 16);
   }
@@ -141,8 +141,8 @@ function toast(G, f, l) {
 }
 function song(G, f, l) {
   const w = G.world, a = w.arts.length ? pick(G.rng, w.arts) : null, by = l.slice().sort((p, q) => (q.sk.music || 0) - (p.sk.music || 0))[0];
-  G.show = `${first(by)} sing ${a ? a.n : 'an old round in four parts'}`;
-  f.song = `${by.name} led the singing of ${a ? a.n : 'an old round in four parts'}`;
+  G.show = `${first(by)} sing ${a ? a.n : 'an old song'}`;
+  f.song = `${by.name} led the singing of ${a ? a.n : 'an old song'}`;
   say(G, `${f.song}.`, 0, by.i, 'folk');
   train(G, by, 'music', 60);
   for (const u of l) { meet(u, 'music'); fx(G, u.i, '♪', '#ffd880', 18); }
@@ -155,7 +155,7 @@ function contest(G, f, l) {
   a[0].champ = (a[0].champ || 0) + 1;
   f.champ = a[0].name; f.bowls = n;
   think(G, a[0], 'champ', `won the pudding contest with ${n} bowls`, 14, 10);
-  think(G, b[0], 'second', 'was one spoonful short of glory', 3, 4);
+  think(G, b[0], 'second', 'almost won the pudding contest', 3, 4);
   b[0].ti = Math.min(90, b[0].ti + 15);
   bond(G, a[0], b[0], 12);
   say(G, `${a[0].name} ate ${n} bowls and won the pudding contest. ${b[0].name} had to lie down.`, 0, a[0].i, 'folk');
@@ -172,7 +172,7 @@ function finish(G, f) {
   const word = feastWord(f.score), dish = f.menu[0];
   G.feasts.unshift({ n: f.n, y: worldYear(G), t: G.tick, score: f.score, menu: f.menu, guests: f.guests, champ: f.champ, bowls: f.bowls || 0, cook: f.cook, toast: f.toast || '', song: f.song || '', tale: f.tale || '' });
   G.feasts.length = Math.min(G.feasts.length, 40);
-  say(G, `The ${f.n} is over. Folk call it ${word}.`, 1, f.at[0], 'folk');
+  say(G, `The ${f.n} is over. It was ${word}, with a score of ${f.score} out of 100.`, 1, f.at[0], 'folk');
   chronicle(G, `{s${G.home}} held the ${f.n}, ${word}, with ${dish}.`, f.score >= 65 ? 1 : 0);
   if (f.score >= 65) befriend(G, 3);
 }

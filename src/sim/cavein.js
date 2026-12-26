@@ -32,7 +32,7 @@ export function settle(G, i, crush) {
     if (held) { for (const c of seen) ok.add(c); continue; }
     fell += collapse(G, seen, crush);
   }
-  if (fell) { say(G, `A section of the burrow has collapsed! ${fell} tiles fell.`, 2, i); sound(G, 'gate'); }
+  if (fell) { say(G, `Part of the burrow collapsed, because nothing held it up! Tiles that fell: ${fell}.`, 2, i); sound(G, 'gate'); }
 }
 function collapse(G, set, crush) {
   const L0 = [...set].sort((a, b) => a - b);

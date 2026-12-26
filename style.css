@@ -177,7 +177,7 @@ body:has(#screen>*):not(:has(#sheet:not([hidden]))) #toasts{top:auto;bottom:calc
 
 /* ---------- small phones ---------- */
 @media(max-width:380px){#sky{display:none}#nav button{font-size:13px}#nav canvas{width:28px;height:28px}h2{font-size:24px}header{gap:7px;padding:8px 10px}.opt>span{width:84px}.grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}.card.pic{gap:7px;padding:8px}}
-@media(max-width:350px){#top .st{gap:0 7px}.kit button{min-width:56px}#tool .row button{padding-left:8px;padding-right:8px}#tool .row button[data-a=tdepth]{min-width:38px}#tool .row [data-a=tprio]{padding:0 7px}.full header button:not([aria-label]){padding:5px 8px}}
+@media(max-width:350px){#ways{gap:5px}#ways button{padding:5px 8px;font-size:14px;gap:5px}#ways b{display:none}#top .st{gap:0 7px}.kit button{min-width:56px}#tool .row button{padding-left:8px;padding-right:8px}#tool .row button[data-a=tdepth]{min-width:38px}#tool .row [data-a=tprio]{padding:0 7px}.full header button:not([aria-label]){padding:5px 8px}}
 @media(max-height:620px){.mapscr #lkey{flex-wrap:nowrap;overflow-x:auto;touch-action:pan-x;scrollbar-width:none}#lkey span{flex:none}.mapscr .wmap{height:40vh}.name h1{font-size:58px}.name p{margin-top:7px;font-size:16px}.btns button{min-height:42px}.btns .pri{min-height:50px}}
 
 /* ---------- a phone held sideways ---------- */
@@ -209,7 +209,7 @@ body:has(#screen>*):not(:has(#sheet:not([hidden]))) #toasts{top:auto;bottom:calc
 
 /* ---------- the shared war ---------- */
 .wide0{width:100%}
-body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(--st) + 66px);bottom:auto;right:8px}
+body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(--st) + 66px);bottom:auto;right:8px}body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) .toast:not(:last-child){display:none}
 #chatlog .ev,#gchat .ev,.li small{overflow-wrap:anywhere}.warscr .h0{margin:0}.warscr h3.h0::after{display:none}
 .warscr header button:not([aria-label]){flex:none}
 .warscr .dot{width:12px;height:12px;vertical-align:-1px}
@@ -231,3 +231,9 @@ a.go,.btns a{display:grid;place-items:center;text-align:center;font-weight:800;l
 .li em.srv{display:grid;justify-items:end;gap:3px;white-space:nowrap}.li .srv span{align-self:auto}
 #servers .li .grow small+small{color:var(--dim)}#servers .li .grow small.mine{color:var(--grn);font-weight:800}#servers button.li:disabled{opacity:1}#servers button.li:disabled b{color:var(--dim)}
 #screen header [data-a=r_out]{flex:none}
+
+#ways{position:fixed;left:8px;bottom:calc(var(--dock) + 14px);display:flex;gap:8px;pointer-events:none}
+#ways button{pointer-events:auto;min-height:48px;padding:6px 13px;font-weight:800;font-size:16px;display:flex;align-items:center;gap:8px}
+#ways button:first-child{background:var(--on);color:#241505}#ways b{font-size:14px;padding:1px 7px;background:#241505;color:var(--gold)}
+body:has(#screen>*) #ways,body:has(#sheet:not([hidden])) #ways,body:has(#tool:not(.war)) #ways{display:none}
+.li.slim{padding:0;border:0;min-height:44px}.foot{position:sticky;bottom:0}

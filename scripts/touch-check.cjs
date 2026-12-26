@@ -158,7 +158,7 @@ mkdirSync(OUT, { recursive: true });
   await p.evaluate(() => { document.querySelector('#sheet').hidden = true; });
   await tap('#side [data-a=look]'); await wait(200); await shot('5-ascii'); await tap('#side [data-a=look]');
   assert.equal(await p.evaluate(() => window.moldwarp.link.faults), 0, 'the copy went astray');
-  await tap('#nav [data-a=more]'); await tap('[data-a=r_leave]'); await tap('#sheet [data-a=title]'); await p.waitForSelector('[data-a=online]');
+  await tap('#nav [data-a=more]'); await tap('[data-a=r_leave]');await wait(400); await shot('19-leave'); await tap('#sheet [data-a=title]'); await p.waitForSelector('[data-a=online]');
   step('both kinds of picture, and the way out');
 
   assert.deepEqual(errs, []);

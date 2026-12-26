@@ -89,7 +89,8 @@ try {
   const lord = livingLords(R)[0], raiseUp = async (d, side) => { const r = await d.link.ask('raise', { squads: core.burrow(side).G.squads.map(q => q.id) }); return r.host; };
   const host = await raiseUp(b, g.side); assert.ok(host, 'no host'); const h = R.hosts.find(q => q.id === host), post = sq;
   await b.link.ask('march', { h: host, to: post }); h.due = R.t; // no need to wait for the whole way
-  await until(() => { if (h.k === 'march') h.due = Math.min(h.due, R.t); return h.k === 'camp' && h.at === post; }, 60000, 'the arrival');
+  await until(() => { if (h.k === 'march') h.due = Math.min(h.due, R.t); return h.k === 'inside'; }, 60000, 'the arrival');
+  await b.link.ask('visit', { h: host, out: true }); await until(() => h.k === 'camp', 20000, 'the watch at the gate'); // else they meet the horde inside
   const horde = War.lordMarch(core, lord, R.sides[f.side]);
   await until(() => { if (horde.k === 'march') horde.due = Math.min(horde.due, R.t); return R.fights.length; }, 60000, 'the battle');
   b.where = () => (R.fights.length ? post : null);

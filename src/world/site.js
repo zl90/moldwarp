@@ -8,10 +8,10 @@ import { BIOMES } from '../data/biomes.js';
 
 export const mood = (w, i) => {
   const wild = w.wild[i] > .6, calm = w.wild[i] < .38, b = w.blight[i];
-  if (b > .64) return wild ? ['Dreadful', 'blight', 2] : ['Blighted', 'blight', 1];
-  if (b < .34) return calm ? ['Blessed', 'glad', 0] : ['Wild and glad', 'glad', 1];
-  if (wild) return ['Untamed', '', 1];
-  return calm ? ['Peaceful', '', 0] : ['Ordinary', '', .4];
+  if (b > .64) return wild ? ['Cursed and wild', 'blight', 2] : ['Cursed', 'blight', 1];
+  if (b < .34) return calm ? ['Healthy and calm', 'glad', 0] : ['Healthy but wild', 'glad', 1];
+  if (wild) return ['Wild', '', 1];
+  return calm ? ['Calm', '', 0] : ['Ordinary', '', .4];
 };
 function dangerWord(risk) {
   if (risk < .9) return 'Low';

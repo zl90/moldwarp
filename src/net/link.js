@@ -87,11 +87,11 @@ export class Link {
   }
   // ---- speaking to the realm ----
   order(name, a = {}, then) { const q = this.q++; this.given.add(q); if (then) this.calls.set(q, then); this.wire.send({ k: 'o', n: name, a, q }); }
-  ask(k, o = {}) { const q = this.q++; return new Promise(done => { const late = setTimeout(() => { if (this.waits.delete(q)) done({ why: 'The realm did not answer.' }); }, 60000); this.waits.set(q, r => { clearTimeout(late); done(r); }); this.wire.send({ ...o, k, q }); }); }
+  ask(k, o = {}) { const q = this.q++; return new Promise(done => { const late = setTimeout(() => { if (this.waits.delete(q)) done({ why: 'The server did not answer. Try again.' }); }, 60000); this.waits.set(q, r => { clearTimeout(late); done(r); }); this.wire.send({ ...o, k, q }); }); }
   cut() { // the line is gone: no answer will come any more. It returns how many orders are in doubt.
     const l = [...this.waits.values()], n = this.given.size;
     this.waits.clear(); this.calls.clear(); this.given.clear();
-    for (const f of l) f({ why: 'The connection broke before the answer came. Look at it again when you are back.' });
+    for (const f of l) f({ why: 'The connection broke. When you are back online, check whether it worked.' });
     return n;
   }
   leave() { this.room = null; this.peers = []; this.G = null; this.events = []; this.calls.clear(); this.wire.send({ k: 'leave' }); }

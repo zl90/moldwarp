@@ -10,7 +10,7 @@ import { plain } from '../world/history.js';
 export const ROOM = 12; // panels on one tapestry
 // Which picture tells an event. The first rule that fits wins.
 const RULES = [
-  [/broke ground/, 'found'], [/\} raised /, 'build'], [/three old verses/, 'blade'], [/marched on|who led the/, 'lord'], [/swore an oath|answered the bell/, 'oath'], [/ held the /, 'feast'], [/attacked/, 'raid'], [/heard the Hum|\{a\d+\} home|\{a\d+\} was stolen/, 'relic'], [/\{b\d+\}/, 'beast'], [/were wed/, 'wed'], [/was born/, 'birth'],
+  [/broke ground/, 'found'], [/\} raised /, 'build'], [/three old verses/, 'blade'], [/marched on|who led the/, 'lord'], [/swore an oath|answered the bell/, 'oath'], [/ held the /, 'feast'], [/attacked/, 'raid'], [/heard the Hum|had a great idea|\{a\d+\} home|\{a\d+\} was stolen/, 'relic'], [/\{b\d+\}/, 'beast'], [/were wed/, 'wed'], [/was born/, 'birth'],
   [/stood against|driven off|raided/, 'war'], [/ wrote /, 'book'], [/caverns|heartsilver|unlit/, 'deep'], [/ became /, 'office'], [/brought home|as a child/, 'child'], [/counted|carried on|fell silent/, 'year'],
 ];
 export const sceneOf = t => { const r = RULES.find(q => q[0].test(t)); return r ? r[1] : 'grave'; };
@@ -40,7 +40,7 @@ export function weave(G, u, its, at, q) {
   const p = sew(G, u, q);
   addItem(G, 'panel', its[0].m, at, { q, panel: p, desc: `Year ${p.y}: ${p.txt}` });
   delItem(G, its[0]); takeOne(G, its[1], at); takeOne(G, its[2], at);
-  think(G, u, 'sewed', 'sewed a piece of our story', 6, 4);
+  think(G, u, 'sewed', 'sewed a picture of our story', 6, 4);
 }
 const price = p => ITEMS.panel.v * QMUL[p.q || 0];
 export function hang(G, b, it) {
@@ -52,8 +52,8 @@ export function hang(G, b, it) {
   b.q = Math.round(b.panels.reduce((a, k) => a + (k.q || 0), 0) / b.panels.length);
   G.roomCache.clear();
   G.redraw = true;
-  say(G, `A new panel hangs on the tapestry. ${p.sc === 'leaf' ? '' : `It tells of the year ${p.y}.`}`.trim(), 0, b.tiles[1]);
-  for (const m of folk(G)) think(G, m, 'panel', 'saw our story grow on the tapestry', 4, 3);
+  say(G, `A new picture hangs on the tapestry. ${p.sc === 'leaf' ? '' : `It shows a story from the year ${p.y}.`}`.trim(), 0, b.tiles[1]);
+  for (const m of folk(G)) think(G, m, 'panel', 'saw the new picture on the tapestry', 4, 3);
 }
 export function tapestryWatch(G) { // every hundred ticks: send finished panels to a tapestry with room
   const l = builts(G, 'tapestry').filter(b => !b.want && (b.panels || []).length < ROOM);
