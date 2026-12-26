@@ -34,8 +34,9 @@ function strength(G) {
 export function battleStat(G) {
   for (const b of G.bands) B.hosts.set(b.host, b.side);
   if (G.assault) B.from = G.assault.t;
-  const l = strength(G), most = Math.max(1, ...l.map(o => o.up + o.down));
-  return l.slice(0, 3).map(o => `<span class="force"><em>${o.t === V.team ? 'Us' : 'Them'}</em><b>${o.up}</b><i class="str"><i style="width:${o.up / most * 100}%;background:${esc(o.col)}"></i></i></span>`).join('') || '<span>Nobody is here.</span>';
+  const l = strength(G).slice(0, 6), most = Math.max(1, ...l.map(o => o.up + o.down)), many = l.length > 3 ? ' many' : '', first = l.find(o => o.t !== V.team);
+  const label = o => { if (o.t === V.team) return '<em>Us</em>'; return o === first || !many ? '<em>Them</em>' : ''; }; // four armies need the room of the word
+  return l.map(o => `<span class="force${many}">${label(o)}<b>${o.up}</b><i class="str"><i style="width:${o.up / most * 100}%;background:${esc(o.col)}"></i></i></span>`).join('') || '<span>Nobody is here.</span>';
 }
 const ORDER = { fight: 'fighting', hold: 'holding', move: 'moving', kill: 'attacking', leave: 'falling back' };
 export function battleDock(G) {

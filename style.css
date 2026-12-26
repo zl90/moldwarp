@@ -213,7 +213,7 @@ body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(-
 .warscr header button:not([aria-label]){flex:none}
 .warscr .dot{width:12px;height:12px;vertical-align:-1px}
 .li .dot+.grow{margin-left:0}
-#hstat .force em{font-style:normal;color:var(--dim)}#hstat .str{display:inline-block;width:clamp(26px,9vw,70px);height:9px;background:var(--well)}#hstat .str i{display:block;height:100%;box-shadow:inset 0 3px #ffffff40}
+#hstat .force em{font-style:normal;color:var(--dim)}#hstat .str{display:inline-block;width:clamp(26px,9vw,70px);height:9px;background:var(--well)}#hstat .many .str{width:clamp(14px,6vw,50px)}#hstat .str i{display:block;height:100%;box-shadow:inset 0 3px #ffffff40}
 .war .scroll button small{font-size:13px}.war .orders button{flex:none}
 #siege:empty{display:none}
 .siege{position:relative;background:#7c1d2b;color:#fff;padding:7px 10px 8px;display:flex;gap:10px;align-items:center;font-size:15px;line-height:1.2;border-top:2px solid #e0705c}.siege p{flex:1;margin:0}.siege .ill{color:#ffd9a0}.siege .row{flex:none}.siege button{min-height:38px;padding:4px 10px}.siege button.bad{color:#ffd9d2;border-color:#ffb3a6;background:#5a121d}

@@ -45,7 +45,7 @@ The game has no build step and no runtime dependencies. The server for shared re
 
 To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at ten layouts, from a small phone to a desk, with light and dark pages, and reports layout faults.
 
-`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run load` measures how many burrows one server can carry.
+`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run four` opens one window with four players in it, who fight over one square while you watch. It needs Firefox and WebKit from `npx playwright install firefox webkit`. `npm run load` measures how many burrows one server can carry.
 
 These longer checks look for rare faults. Each one names its arguments at the top of its file.
 
