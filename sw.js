@@ -1,6 +1,6 @@
-// Network first, cache as a fallback, so the game is playable offline and never stale online.
+// Network first, cache as a fallback, so the page opens without a network and is never stale online.
 // When you add or remove a file under src/, change this list. `npm test` compares it with the folder.
-const C = 'moldwarp-v12';
+const C = 'moldwarp-v13';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/alegreya-sans-500.woff2', 'fonts/alegreya-sans-800.woff2', 'fonts/grenze-gotisch.woff2',
   'src/art/beasts.js',
@@ -25,6 +25,7 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
   'src/data/recipes.js',
   'src/data/skills.js',
   'src/main.js',
+  'src/net/directory.js',
   'src/net/link.js',
   'src/net/wire.js',
   'src/realm/core.js',
@@ -110,7 +111,8 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n.startsWith('moldwarp-') && n !== C).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin || /\/dir(\/\w*)?$/.test(u.pathname)) return; // the directory must always answer by itself
   // no-cache asks the server each time, so files of two versions never mix
   e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const k = r.clone(); caches.open(C).then(c => c.put(e.request, k)); }

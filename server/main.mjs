@@ -1,27 +1,26 @@
-// The Moldwarp server: it serves the game itself, and runs the shared realms.
-//   PORT=8787 DATA=./data node server/main.mjs
+// A Moldwarp game server: one world, and up to 100 players in it. It knows no passwords. Players come with a ticket from the directory.
+//   PORT=8787 DATA=./data/server node server/main.mjs
 import http from 'node:http';
 import zlib from 'node:zlib';
-import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { randomBytes, randomInt } from 'node:crypto';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Core } from '../src/realm/core.js';
 import { pack, unpack } from '../src/realm/pack.js';
 import { makeRealm } from '../src/realm/make.js';
-import { playersOf, RULES } from '../src/realm/state.js';
+import { playersOf, holdersOf, RULES } from '../src/realm/state.js';
 import { VERSION } from '../src/version.js';
+import { beacon } from './beacon.mjs';
 import { Folder } from './store.mjs';
-import { Accounts } from './accounts.mjs';
+import { Players } from './players.mjs';
+import { markOf, readTicket } from './ticket.mjs';
+import { answer, Counter, fetchJson, ipOf, listen, lock } from './web.mjs';
+import { ownWorld, PLACES, WORLDS } from './worlds.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-const OPEN = /^\/(index\.html|style\.css|sw\.js|manifest\.webmanifest|(src|icons|fonts)\/[\w./-]+)$/;
-export const REALMS = [
-  { id: 'free', name: 'The Free Burrows', about: 'All players stand together against the warlords.', seed: 41207, rules: { pvp: false, size: 'small', years: 100 } },
-  { id: 'rivals', name: 'The Rival Hills', about: 'Every burrow for itself. Players can fight each other, found guilds and lay sieges.', seed: 90113, rules: { pvp: true, size: 'small', years: 100 } },
-];
-const LIMIT = { payload: 64 * 1024, perSecond: 60, sockets: 40, tries: 12, behind: 8 * 1024 * 1024 };
+const LIMIT = { payload: 64 * 1024, perSecond: 60, sockets: 40, tries: 60, devices: 10, still: 17, behind: 8 * 1024 * 1024, silent: 15000 };
+const WAIT = 60000; // a visitor whose line broke keeps their place for so long
 const zip = b => zlib.gzipSync(b, { level: 2 });
 
 export function frame(m, bytes) {
@@ -29,35 +28,78 @@ export function frame(m, bytes) {
   size.writeUInt32LE(head.length);
   return Buffer.concat([size, head, bytes]);
 }
+// What this server runs. It is chosen at the first start, and stays in server.json, where it can be changed by hand.
+async function settings(home, o) {
+  const e = process.env, was = await home.json('server.json', null);
+  if (o.world) return { id: o.world.id, ...o.world };
+  if (was) { const s = { ...was, ...(e.NAME ? { name: e.NAME } : {}), ...(e.ABOUT ? { about: e.ABOUT } : {}) }; if (!s.id || !s.seed || !s.rules) throw new Error('server.json needs an id, a seed and rules.'); return s; }
+  const known = WORLDS.find(w => w.id === e.WORLD), base = known || ownWorld(Number(e.SEED) || randomInt(1, 1e9), { pvp: e.PVP === '1' });
+  const s = { ...base, id: e.ID || (known ? known.id : `s${randomBytes(6).toString('hex')}`), ...(e.NAME ? { name: e.NAME } : {}), ...(e.ABOUT ? { about: e.ABOUT } : {}) };
+  await home.saveJson('server.json', s);
+  return s;
+}
+// o: { port, data, world, directory, lan, log, sockets, beacon }
 export async function serve(o = {}) {
-  const log = o.log || (t => console.log(new Date().toISOString(), t)), data = o.data || process.env.DATA || join(ROOT, 'data');
-  const home = await new Folder(data).ready(), accounts = await new Accounts(home).ready(), realms = new Map();
-  const list = o.realms || await home.json('realms.json', null) || REALMS;
-  for (const d of list) realms.set(d.id, await openRealm(d, join(data, d.id), log));
+  const log = o.log || (t => console.log(new Date().toISOString(), t)), data = o.data || process.env.DATA || join(ROOT, 'data', 'server');
+  const home = await new Folder(data).ready(), unlock = await lock(data), players = await new Players(home).ready();
+  const world = await settings(home, o), cap = Math.min(PLACES, world.rules.cap || PLACES), core = await openRealm({ ...world, rules: { ...world.rules, cap } }, home, log), { R } = core;
+  let ms = 0, stopped = false;
 
-  // ---- the game itself ----
-  const web = http.createServer(async (q, r) => {
-    const path = q.url.split('?')[0];
-    if (path === '/status') { r.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' }); r.end(JSON.stringify(status())); return; }
-    const p = path === '/' ? '/index.html' : path;
-    if ((q.method !== 'GET' && q.method !== 'HEAD') || !OPEN.test(p) || p.includes('..')) { r.writeHead(404); r.end('not found'); return; }
-    try { const b = await readFile(join(ROOT, normalize(p))); r.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }); r.end(b); } catch { r.writeHead(404); r.end('not found'); }
-  });
-  const about = d => ({ id: d.id, name: d.name, about: d.about || '', pvp: !!d.core.R.rules.pvp, players: playersOf(d.core.R).length, cap: d.core.R.rules.cap, online: d.core.conns.size, age: d.core.R.age.n });
-  const status = () => ({ version: VERSION, realms: [...realms.values()].map(d => ({ ...about(d), rooms: d.core.rooms.size, ms: Math.round(d.ms * 10) / 10 })) });
+  // ---- the directory that this server believes ----
+  const at = o.directory ?? process.env.DIRECTORY ?? '', lan = o.lan ?? (!at && process.env.LAN !== '0');
+  let trust = await home.json('directory.json', null), asking = null, strangers = false;
+  if (trust && at && trust.at !== at) trust = null;
+  async function believe(url) {
+    const d = await fetchJson(`${url.replace(/\/+$/, '')}/dir`);
+    if (d.moldwarp !== 1 || d.kind !== 'directory' || typeof d.key !== 'string' || d.key.length > 200) throw new Error('that is not a directory');
+    if (trust && trust.key === d.key) return;
+    if (trust && !at) { if (!strangers) log(`Another directory is on this network, but this server belongs to ${trust.at}. To change that, stop the server and delete directory.json.`); strangers = true; return; }
+    trust = { at: at || url, key: d.key };
+    await home.saveJson('directory.json', trust);
+    log(`${world.name} belongs to the directory at ${trust.at}`);
+  }
+  const ask = url => { if (!asking) asking = believe(url).catch(e => { if (o.loud) log(`directory: ${e.message}`); }).finally(() => { asking = null; }); return asking; };
+  let again = 0;
+  const keepAsking = () => { again = setTimeout(() => ask(at).then(() => { if (!stopped) keepAsking(); }), trust ? 60000 : 2000); }; // the directory may start later, or get a new key
+  if (at) { await ask(at); keepAsking(); }
 
   // ---- the players ----
-  const wss = new WebSocketServer({ server: web, path: '/play', maxPayload: LIMIT.payload, perMessageDeflate: false }), from = new Map(), tries = new Map(), all = new Set();
-  const ipOf = q => (process.env.PROXY && String(q.headers['x-forwarded-for'] || '').split(',').pop().trim()) || q.socket.remoteAddress;
-  const forgive = setInterval(() => tries.clear(), 60000);
+  const all = new Set(), left = new Map(); // left: visitors whose line broke, and until when their place is kept
+  const online = () => { const l = new Set(); for (const s of all) if (s.conn) l.add(s.player.id); return l; };
+  // A place belongs to everybody who has a burrow or a guild here, and to each visitor for as long as they stay.
+  function taken() {
+    const own = new Set(holdersOf(R).map(s => s.id)), now = Date.now(), guests = new Set();
+    for (const s of all) if (s.conn && !own.has(s.conn.self)) guests.add(s.player.id);
+    for (const [id, t] of left) if (t < now) left.delete(id); else if (!own.has(sideOf(players.all[id]))) guests.add(id);
+    return own.size + guests.size;
+  }
+  const sideOf = p => (p && R.sides[p.side] ? p.side : 0);
+  function noRoom(p) {
+    const on = online();
+    if (on.has(p.id)) return '';
+    if (on.size >= cap) return `All ${cap} places on this server are taken. Choose another server, or try again later.`;
+    return left.has(p.id) || holdersOf(R).some(s => s.id === sideOf(p)) || taken() < cap ? '' : `All ${cap} places on this server are taken. Choose another server, or try again later.`;
+  }
+  const about = () => ({ moldwarp: 1, kind: 'server', id: world.id, name: world.name, about: world.about || '', version: VERSION, pvp: !!R.rules.pvp, cap, online: online().size, taken: taken(), burrows: playersOf(R).length, age: R.age.n, rooms: core.rooms.size, ms: Math.round(ms * 10) / 10, dir: trust ? markOf(trust.key) : '' });
+  let was = null, wasAt = 0;
+  const status = () => { if (!was || Date.now() - wasAt > 500) { was = JSON.stringify(about()); wasAt = Date.now(); } return was; };
+  const web = http.createServer((q, r) => {
+    const path = q.url.split('?')[0];
+    if (path === '/status') { r.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'cache-control': 'no-store' }); r.end(status()); return; }
+    if (path === '/') { r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }); r.end(`This is ${world.name}, a Moldwarp game server. Open the game at the directory${trust ? `, ${trust.at}` : ''}, and choose this server from the list.`); return; }
+    answer(r, { why: 'not found' }, 404);
+  });
+  const wss = new WebSocketServer({ server: web, path: '/play', maxPayload: LIMIT.payload, perMessageDeflate: false }), from = new Map(), tries = new Counter(o.tries || LIMIT.tries), used = new Map(), sockets = o.sockets || Number(process.env.SOCKETS) || LIMIT.sockets;
+  wss.on('error', () => {}); // it repeats the errors of the web server, such as a port that is taken, and those are dealt with below
   wss.on('connection', (ws, q) => {
-    const ip = ipOf(q), s = { ws, conn: null, realm: null, account: null, count: 0, quiet: 0, busy: false };
+    const ip = ipOf(q), s = { ws, conn: null, player: null, count: 0, quiet: 0 };
     all.add(s);
     from.set(ip, (from.get(ip) || 0) + 1);
-    ws.on('close', () => { const n = from.get(ip) - 1; if (n > 0) from.set(ip, n); else from.delete(ip); all.delete(s); part(s); });
+    const late = setTimeout(() => { if (!s.player) ws.close(4004, 'no ticket'); }, LIMIT.silent);
+    ws.on('close', () => { clearTimeout(late); const n = from.get(ip) - 1; if (n > 0) from.set(ip, n); else from.delete(ip); all.delete(s); if (s.conn && !s.bye) left.set(s.player.id, Date.now() + WAIT); part(s); });
     ws.on('error', () => ws.terminate());
     ws.on('pong', () => { s.quiet = 0; });
-    if (from.get(ip) > LIMIT.sockets) { ws.close(4001, 'too many connections'); return; }
+    if (from.get(ip) > sockets) { ws.close(4001, 'too many connections'); return; }
     let lastText = null, lastOf = null;
     s.send = (m, bytes) => {
       if (ws.readyState !== 1) return;
@@ -74,89 +116,103 @@ export async function serve(o = {}) {
       try { await talk(s, m, ip); } catch (e) { log(`talk: ${e.stack}`); }
     });
   });
-  const part = s => { if (s.conn) { s.realm.core.disconnect(s.conn); s.conn = null; } };
+  const part = s => { if (s.conn) { core.disconnect(s.conn); s.conn = null; } };
   async function talk(s, m, ip) {
     if (m.k === 'hi') {
-      if (s.busy) return;
-      if (m.v !== VERSION) { s.send({ k: 'auth', why: `This server runs version ${VERSION}, and your game is version ${typeof m.v === 'string' ? m.v.slice(0, 12) : 'unknown'}. Reload the page to get the same version.` }); return; }
-      let r;
-      if (m.token) r = accounts.known(m.token);
+      const no = why => s.send({ k: 'auth', why });
+      if (m.v !== VERSION) { no(`This server runs version ${VERSION}, and your game is version ${typeof m.v === 'string' ? m.v.slice(0, 12) : 'unknown'}. Reload the page to get the same version.`); return; }
+      let r, pass;
+      if (m.token) r = players.known(m.token);
       else {
-        const n = (tries.get(ip) || 0) + 1;
-        tries.set(ip, n);
-        if (n > LIMIT.tries) { s.send({ k: 'auth', why: 'Too many tries. Wait a minute.' }); return; }
-        s.busy = true;
-        try { r = m.make ? await accounts.make(m.name, m.pass) : await accounts.enter(m.name, m.pass); } finally { s.busy = false; }
+        if (tries.over(ip)) { no('Too many tries. Wait a minute.'); return; }
+        if (!trust) { if (at) await ask(at); if (!trust) { no('This server has not found its directory yet. Try again in a moment.'); return; } }
+        r = readTicket(m.ticket, trust.key, world.id, used);
+        if (!r.why) { const w = players.welcome(r); r = { player: w.player }; pass = w.pass; }
       }
-      if (r.why) { s.send({ k: 'auth', why: r.why }); return; }
-      s.account = r.account;
-      s.send({ k: 'auth', name: r.account.n, token: r.token, realms: [...realms.values()].map(d => ({ ...about(d), burrow: (d.core.R.sides[r.account.sides[d.id]] || {}).n || '' })) });
-      return;
-    }
-    if (m.k === 'bye') { if (m.token) accounts.forget(m.token); part(s); return; }
-    if (!s.account) return;
-    if (m.k === 'join') {
-      const d = realms.get(m.realm);
-      if (!d) return;
+      if (r.why) { no(r.why); return; }
+      const same = [...all].filter(q => q !== s && q.player === r.player), dead = same.filter(q => q.quiet > LIMIT.still); // these missed a ping, so their lines are gone
+      if (same.length >= LIMIT.devices) for (const q of dead) q.ws.terminate();
+      if (same.length - dead.length >= LIMIT.devices) { no(`You play on ${LIMIT.devices} devices already.`); return; }
+      const full = noRoom(r.player);
+      if (full) { s.send({ k: 'auth', why: full, full: 1 }); return; }
       part(s);
-      s.realm = d;
-      s.send({ k: 'world', realm: d.id, key: d.key, have: m.have === d.key ? 1 : 0 }, m.have === d.key ? Buffer.alloc(0) : d.zipped);
-      const side = s.account.sides[d.id] || 0;
-      s.conn = d.core.connect(s.send, d.core.R.sides[side] ? side : 0, { who: s.account.n, account: s.account, as: m.as });
+      s.player = r.player;
+      s.send({ k: 'auth', name: r.player.n, token: pass, id: world.id });
       return;
     }
-    if (s.conn) await s.realm.core.receive(s.conn, m);
+    if (m.k === 'bye') { s.bye = true; part(s); return; }
+    if (!s.player) return;
+    if (m.k === 'join') {
+      const full = noRoom(s.player); // somebody else can take the last place between the two messages
+      if (full) { s.send({ k: 'auth', why: full, full: 1 }); s.ws.close(4005, 'full'); return; }
+      part(s);
+      s.bye = false; left.delete(s.player.id);
+      s.send({ k: 'world', realm: world.id, key: core.key, have: m.have === core.key ? 1 : 0 }, m.have === core.key ? Buffer.alloc(0) : core.zipped);
+      s.conn = core.connect(s.send, sideOf(s.player), { who: s.player.n, account: s.player, as: m.as });
+      return;
+    }
+    if (s.conn) await core.receive(s.conn, m);
   }
-  for (const d of realms.values()) d.core.onFound = (c, side) => { c.account.sides[d.id] = side; for (const o of d.core.conns) if (o !== c && o.account === c.account && o.self !== side) { o.self = o.side = side; d.core.greet(o); } const r = d.core.burrow(side); Promise.resolve(r && d.core.saveRoom(r)).then(() => d.core.saveRealm()).then(() => accounts.save()); }; // in this order, so that a crash leaves nobody with a burrow that has no file
+  // In this order, so that a crash leaves nobody with a burrow that has no file.
+  core.onFound = (c, side) => {
+    c.account.side = side;
+    for (const q of core.conns) if (q !== c && q.account === c.account && q.self !== side) { q.self = q.side = side; core.greet(q); }
+    const r = core.burrow(side);
+    Promise.resolve(r && core.saveRoom(r)).then(() => core.saveRealm()).then(() => players.save()).catch(e => log(`save: ${e.message}`));
+  };
 
   // ---- the clock ----
-  let stopped = false, next = performance.now();
+  let next = performance.now();
   const beat = () => {
     if (stopped) return;
     const t = performance.now();
     if (t - next > 1000) next = t; // after a long stop, do not try to catch up
     while (performance.now() >= next && !stopped) {
       next += 100;
-      for (const d of realms.values()) { const a = performance.now(); try { d.core.step(); } catch (e) { log(`${d.id}: ${e.stack}`); } d.ms = d.ms * .98 + (performance.now() - a) * .02; }
+      const a = performance.now();
+      try { core.step(); } catch (e) { log(e.stack); }
+      ms = ms * .98 + (performance.now() - a) * .02;
       if (performance.now() - t > 200) break;
     }
     timer = setTimeout(beat, Math.max(1, next - performance.now()));
   };
   let timer = setTimeout(beat, 10);
   const pulse = setInterval(() => { for (const ws of wss.clients) ws.ping(); }, 15000), calm = setInterval(() => { for (const s of all) { s.count = 0; if (++s.quiet > 40) s.ws.terminate(); } }, 1000);
-  await new Promise((ok, no) => { web.once('error', no); web.listen(o.port ?? (Number(process.env.PORT) || 8787), o.host, ok); });
-  const port = web.address().port;
-  log(`Moldwarp ${VERSION} listens on http://localhost:${port}`);
+  const port = await listen(web, o.port ?? (Number(process.env.PORT) || undefined), o.host, 8797).catch(async e => { stopped = true; clearTimeout(timer); clearInterval(pulse); clearInterval(calm); clearTimeout(again); await unlock(); throw e; });
+  const call = lan ? beacon({ say: () => ({ kind: 'server', id: world.id, port }), hear: (m, address) => { if (m.kind === 'directory' && !strangers) ask(`http://${address}:${m.port}`); }, port: o.beacon, log }) : null;
+  log(`${world.name} (Moldwarp ${VERSION}) listens on port ${port}. ${lan && !trust ? 'It waits for a directory on this network. To start one, run: npm run directory' : ''}`.trim());
   return {
-    port, realms, accounts,
+    port, id: world.id, core, players, world, about, trust: () => trust,
     async close() {
       stopped = true;
-      clearTimeout(timer); clearInterval(pulse); clearInterval(calm); clearInterval(forgive);
+      clearTimeout(timer); clearInterval(pulse); clearInterval(calm); clearTimeout(again); tries.close();
+      if (call) call.close();
       for (const ws of wss.clients) ws.close(1001, 'the server is closing');
-      wss.close(); web.close();
-      for (const d of realms.values()) await d.core.saveAll();
-      await accounts.save();
+      wss.close(); web.close(); web.closeIdleConnections();
+      await core.saveAll();
+      await players.save();
+      await unlock();
     },
   };
 }
 const texts = new WeakMap();
 const textOf = m => { let t = texts.get(m); if (!t) texts.set(m, t = JSON.stringify(m)); return t; }; // one text for all who watch the same thing
-async function openRealm(d, path, log) {
-  const folder = await new Folder(path).ready(), io = { save: (k, b) => folder.save(k, b).catch(e => log(`save ${d.id}/${k}: ${e.message}`)), load: k => folder.load(k), drop: k => folder.drop(k).catch(() => {}), zip, log: t => log(`${d.id}: ${t}`) };
+async function openRealm(d, folder, log) {
+  const io = { save: (k, b) => folder.save(k, b).catch(e => log(`save ${k}: ${e.message}`)), load: k => folder.load(k), drop: k => folder.drop(k).catch(() => {}), zip, log };
   let world, R;
   const old = await folder.load('world'), was = old && await folder.load('realm'); // the first start can stop between the two
-  if (was) { world = unpack(old); R = unpack(was); R.rules = { ...RULES, ...R.rules, ...d.rules }; } else {
+  if (was) { world = unpack(old); R = unpack(was); R.rules = { ...RULES, ...R.rules, ...d.rules }; R.name = d.name; } else {
     log(`${d.name}: a new world is made`);
     ({ world, R } = makeRealm(d));
     await folder.save('world', pack(world)); await folder.save('realm', pack(R));
   }
   const bytes = pack(world), core = new Core(R, world, io);
   await core.resume();
-  return { ...d, core, zipped: zlib.gzipSync(bytes, { level: 9 }), key: `${d.id}-${VERSION}-${zlib.crc32 ? zlib.crc32(bytes) : bytes.length}`, ms: 0 };
+  return Object.assign(core, { zipped: zlib.gzipSync(bytes, { level: 9 }), key: `${d.id}-${VERSION}-${zlib.crc32 ? zlib.crc32(bytes) : bytes.length}` });
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.on('unhandledRejection', e => console.error('unhandled', e));
-  const s = await serve();
+  const s = await serve().catch(e => { console.error(e.message); process.exit(1); });
   let going = false;
   for (const g of ['SIGTERM', 'SIGINT']) process.on(g, async () => { if (going) return; going = true; console.log('saving'); await s.close(); process.exit(0); });
 }

@@ -4,11 +4,6 @@
 //   node scripts/weather.mjs [seconds, 90] [seed, 1]
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import WS from 'ws';
-import { serve } from '../server/main.mjs';
 import { Wire } from '../src/net/wire.js';
 import { Link } from '../src/net/link.js';
 import { hashOf } from '../src/realm/pack.js';
@@ -16,9 +11,9 @@ import { livingLords } from '../src/realm/state.js';
 import * as War from '../src/realm/war.js';
 import { kit } from '../src/sim/embark.js';
 import { begin, oddOrder, stare, goodSpot, arm, makeRng } from '../test/realm-kit.js';
+import { live, quick, account } from '../test/live-kit.js';
 import { rnd, ri, pick } from '../src/rng.js';
 
-globalThis.WebSocket = globalThis.WebSocket || WS;
 const [secs = 90, seed = 1] = process.argv.slice(2).map(Number), rng = makeRng(seed);
 const wait = ms => new Promise(r => { setTimeout(r, ms); }), now = () => performance.now();
 const until = async (fn, ms, what) => { for (let k = 0; k < ms; k += 30) { if (fn()) return; await wait(30); } throw new Error(`${what} never happened`); };
@@ -63,7 +58,9 @@ class Device {
   constructor(name, line, who, where) { Object.assign(this, { name, line, who, where, felt: [], back: [], lost: 0, doubt: 0, down: 0, asleep: 0, worst: 0 }); }
   async start() {
     const w = this.wire = new Wire(`ws://localhost:${this.line.port}/play`, { m: new Map(), async get(k) { return this.m.get(k); }, async set(k, v) { this.m.set(k, v); } });
-    const r = await w.sign(this.who); if (r.why) throw new Error(`${this.name}: ${r.why}`);
+    const t = await this.who.ticket('r'); if (t.why) throw new Error(`${this.name}: ${t.why}`);
+    w.renew = () => this.who.ticket('r');
+    const r = await w.sign({ ticket: t.ticket }); if (r.why) throw new Error(`${this.name}: ${r.why}`);
     const l = this.link = new Link(w);
     l.on = { welcome: () => this.open(), out: () => {}, fault: e => { throw e; } };
     w.on = { back: () => { if (process.env.LOUD) console.log(this.name, 'back', Math.round(now())); }, lost: n => { if (process.env.LOUD) console.log(this.name, 'lost', Math.round(now()), w.quiet, w.large); this.lost++; this.doubt += n; if (!this.down) this.down = now(); }, refused: why => { throw new Error(why); } };
@@ -75,20 +72,19 @@ class Device {
   order(n, a) { const t = now(); this.link.order(n, a, () => this.felt.push(now() - t)); }
   end() { clearInterval(this.clock); this.wire.close(); }
 }
-const data = await mkdtemp(join(tmpdir(), 'moldwarp-weather-')), logs = [];
-const s = await serve({ port: 0, data, realms: [{ id: 'r', name: 'Weather', seed: 11, rules: { pvp: false, size: 'pocket', years: 20 } }], log: t => logs.push(t) });
-const core = s.realms.get('r').core, R = core.R, lines = [], devices = [];
-const device = async (name, way, who, where = () => null) => { const l = await lineTo(s.port, way); lines.push(l); const d = new Device(name, l, who, where); await d.start(); devices.push(d); return d; };
+const s = await live([quick('r', { pvp: false })], { game: { sockets: 100 } }), logs = s.logs;
+const { core } = s, R = core.R, lines = [], devices = [];
+const device = async (name, way, who, where = () => null) => { const l = await lineTo(s.ports[0], way); lines.push(l); const d = new Device(name, l, who, where); await d.start(); devices.push(d); return d; };
 let bad = 0;
 try {
-  const pass = 'a long password', a = await device('founder', WAYS.near, { name: 'Ada', pass, make: 1 }), b = await device('friend', WAYS.phone, { name: 'Bryn', pass, make: 1 });
+  const ada = await account(s.url, 'Ada'), a = await device('founder', WAYS.near, ada), b = await device('friend', WAYS.phone, await account(s.url, 'Bryn'));
   await until(() => a.link.me && b.link.me, 20000, 'the welcome');
   const sq = goodSpot(R, core.w), f = await a.link.ask('found', { sq, plan: kit('wardens'), name: 'Ashdown' }); assert.ok(f.ok, f.why);
   const g = await b.link.ask('found', { sq: goodSpot(R, core.w, sq, 4), plan: kit('wardens'), name: 'Birchwick' }); assert.ok(g.ok, g.why);
   arm(core, f.side, 10); arm(core, g.side, 10); await a.open(); await b.open();
   await until(() => a.link.G && b.link.G, 20000, 'the maps');
   begin(a.link);
-  for (const n of Object.keys(WAYS).slice(1)) await device(n, WAYS[n], { name: 'Ada', pass });
+  for (const n of Object.keys(WAYS).slice(1)) await device(n, WAYS[n], ada);
   // a second place at the same time: the friend and a horde of vermin in a battle that is led over a bad line
   const lord = livingLords(R)[0], raiseUp = async (d, side) => { const r = await d.link.ask('raise', { squads: core.burrow(side).G.squads.map(q => q.id) }); return r.host; };
   const host = await raiseUp(b, g.side); assert.ok(host, 'no host'); const h = R.hosts.find(q => q.id === host), post = sq;
@@ -137,6 +133,6 @@ try {
 const faults = logs.filter(l => /Error|room /.test(l)); if (faults.length) { bad++; console.log('FAIL', faults.slice(0, 4).join('\n')); }
 for (const d of devices) d.end();
 for (const l of lines) l.close();
-await s.close(); await rm(data, { recursive: true, force: true });
+await s.close();
 console.log(bad ? 'FAIL' : 'ok   every device kept its copy and found its way back');
 process.exit(bad ? 1 : 0);

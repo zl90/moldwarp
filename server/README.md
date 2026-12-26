@@ -1,106 +1,146 @@
-# The Moldwarp server
+# The live service
 
-This server runs shared realms and serves the game itself. One process holds all realms. It needs one processor core, Node 22 or later, and a disk that keeps its files.
+The service has two kinds of server.
 
-GitHub Pages cannot run this server, because GitHub Pages serves only files. You need a machine that stays on.
+- The directory keeps the accounts, serves the game page, and shows the list of game servers. It writes a ticket when a player chooses a server.
+- A game server runs one world with places for 100 players. It never sees a password. It accepts a ticket once, and then gives the device a pass for 24 hours.
 
-## Try it on your own machine
+If the directory stops, everybody who plays can continue, and a device whose line broke comes back by itself. New players must wait until the directory runs again.
+
+## Try it on your own network
+
+You need Node 22 or later.
 
 1. Run `npm ci`.
-2. Run `npm run server`.
-3. Open <http://localhost:8787> and choose The shared war.
-4. Type a name and a password, and tap Make a new account.
+2. Run `npm start`. It starts the directory and two official worlds.
+3. Read the line that starts with `directory`. It shows an address such as `http://192.168.0.11:8700`.
+4. Open that address on each phone and computer in the same network.
+5. Tap Play, type a name and a password, and tap Make a new account.
+6. Choose a server from the list.
 
-The first start makes two worlds, which takes a few seconds. The server then writes them to the folder `data`.
+To add a server from the local network, open a second terminal, on the same computer or on another one. Then run this command:
 
-A phone on the same network can open `http://` and the address of your machine, with the port 8787.
+    NAME="Kitchen Table" PVP=1 npm run server
+
+The server appears under On your network after a few seconds. When you stop it, it leaves the list.
+
+If no server appears, make sure that the firewall lets Node receive connections. Servers call each other on UDP port 48787. Some guest networks block these calls.
+
+A game server believes the first directory that it hears, and writes it to `directory.json`. To give the server to another directory, stop the server and delete that file.
+
+## The 100 places
+
+- A player with a burrow keeps their place while they are away. A player in a guild without a burrow also keeps it.
+- A visitor holds a place while they are connected. If their line breaks, the place waits for 60 seconds.
+- When all places are taken, the list shows the server as full, and new players cannot enter.
+- On a full server, a new player can take the place of a player who was away for 30 days.
+
+The number is `PLACES` in `server/worlds.mjs`. Run `npm run crowd` before you raise it.
 
 ## Put it on the internet
 
-You need a small Linux machine with Docker, and a domain name that points to the machine.
+You need a Linux machine that stays on, with Docker, and a domain name that points to the machine. GitHub Pages serves only files, so it cannot run the service.
 
 1. Copy this repository to the machine.
-2. Build the image: `docker build -t moldwarp .`
-3. Start the server: `docker run -d --name moldwarp --restart unless-stopped -p 127.0.0.1:8787:8787 -v moldwarp:/data -e PROXY=1 moldwarp`
-4. Install [Caddy](https://caddyserver.com/), which gets certificates and passes requests on.
-5. Write this into `/etc/caddy/Caddyfile`, with your own domain name:
+2. Start everything, with your own domain name: `SITE=play.example.org docker compose up -d --build`
+3. Open `https://play.example.org`.
 
-       moldwarp.example.org {
-           reverse_proxy localhost:8787
-       }
+The file `compose.yml` starts the directory, two worlds and [Caddy](https://caddyserver.com/). Caddy gets the certificate and passes the requests on.
 
-6. Reload Caddy: `sudo systemctl reload caddy`
-7. Open `https://moldwarp.example.org`.
+To let the page on GitHub Pages use your directory, write its address into `OFFICIAL` in `src/net/directory.js` and push. Until then, that page says that the official servers are not open yet.
 
-Players can use that address, or the game on GitHub Pages. On GitHub Pages, they type `moldwarp.example.org` as the server. A link can fill in the address: `https://zl90.github.io/moldwarp/?server=moldwarp.example.org`.
+Nobody has started the compose file on a real machine yet. The checks cover the same servers and paths without Docker.
 
-Any other host works too, if it runs a container without a break, keeps a volume and passes WebSockets. Do not run two copies on one volume. Each copy would overwrite the files of the other.
+## The official list
+
+The directory reads the list from `servers.json` in its data folder, or from the variable `SERVERS`. An entry has one of these forms:
+
+    [
+      "https://war.example.org",
+      ":8787",
+      { "address": "/s/war", "inside": "http://war:8787" }
+    ]
+
+1. The first form is a server with its own address.
+2. The second form is a port on the machine of the directory.
+3. The third form is a path of the directory itself. `inside` is the address at which the directory finds the server.
+
+`SERVERS` takes the same JSON, or addresses with commas between them. The directory reads the list when it starts.
+
+A page that uses HTTPS cannot reach a server that uses HTTP. Give every public server a certificate.
 
 ## Settings
 
-| Variable | Meaning | If you leave it out |
-| --- | --- | --- |
-| `PORT` | The port of the server | `8787` |
-| `DATA` | The folder for realms and accounts | `data` in the repository |
-| `PROXY` | Set it to `1` behind a proxy such as Caddy, so that limits count each visitor | Not set |
+| Variable | For | Meaning | If you leave it out |
+| --- | --- | --- | --- |
+| `PORT` | Both | The port | `8700` for the directory, the first free port from `8797` for a server |
+| `DATA` | Both | The folder for its files | `data/directory` or `data/server` |
+| `LAN` | Both | `0` turns off the search on the local network | On |
+| `PROXY` | Both | Set it to `1` behind a proxy, so that limits count each visitor | Not set |
+| `SERVERS` | Directory | The official list | `servers.json` |
+| `DIRECTORY` | Server | The address of the directory | The first one on the network |
+| `WORLD` | Server | `free` or `rivals`, an official world | A new world |
+| `NAME`, `ABOUT` | Server | What the list shows | A made-up name |
+| `PVP` | Server | `1` lets the players of a new world fight each other | Off |
+| `SEED` | Server | The seed of a new world | A random number |
+| `SOCKETS` | Server | The most connections from one address | `40` |
 
-If the server faces the internet directly, do not set `PROXY`. A visitor could then hide from the limits.
+If the service faces the internet without a proxy, do not set `PROXY`. A visitor could then hide from the limits.
 
-## Your own realms
+`npm start` also reads `PORT` and `DATA`. Its worlds use the first free ports from `FIRST`, which is `8787` when absent.
 
-To choose the realms, write `realms.json` into the data folder before the first start. This file has one realm:
+## The world of a server
 
-    [
-      {
-        "id": "hills",
-        "name": "The Quiet Hills",
-        "about": "A small realm for friends.",
-        "seed": 1234,
-        "rules": { "pvp": true, "size": "small", "years": 100, "cap": 20 }
-      }
-    ]
+At the first start, a server writes its choice to `server.json` in its data folder. You can change that file while the server is stopped.
 
 | Rule | Meaning | Usual value |
 | --- | --- | --- |
 | `pvp` | Players can besiege each other | `false` |
 | `size` | `pocket`, `small`, `medium` or a larger size of world | `small` |
 | `years` | Years of history before the first player comes | `100` |
-| `cap` | The most burrows in the realm | `60` |
+| `cap` | The number of places, 100 at most | `100` |
 | `hosts` | The most hosts that a burrow can send out | `3` |
 | `warn` | Seconds between a siege and the assault, if the defender plays | `60` |
 | `window` | Seconds before the assault, if the defender is away | `28800` |
 | `truce` | Seconds of peace between two burrows after a siege | `43200` |
-| `stale` | In a full realm, a new player can take the place of a burrow whose player was away for this many seconds | `2592000` |
+| `stale` | Seconds of absence after which a new player can take the place | `2592000` |
 | `shieldDays`, `shieldFolk` | A burrow is safe from players until it has this age and this many folk | `28`, `12` |
 
-You can change every rule except `size` and `years` later. The server reads the file at each start.
+You can change every rule except `size` and `years` later.
 
 ## Care
 
-- To save and stop, send the usual stop signal. `docker stop -t 60 moldwarp` does this.
-- To back up, stop the server and copy the data folder.
-- To update, get the new code, build the image again and start it. The realms stay.
-- The game on a page and the server must have the same version. If they differ, the server tells the player to reload. Update the server soon after you push a new version of the game.
-- `/status` shows the version, the players online and the time that each step takes. If `ms` for all realms together stays above 60, the server is nearly full.
+- To save and stop, press Ctrl-C, or send the usual stop signal. `docker compose stop` does this.
+- To back up, stop the service and copy the data folders. The folder of the directory holds the accounts and the key that signs tickets.
+- Never run two processes on one data folder. A file named `lock` prevents this.
+- To update, get the new code and run the compose command again. The worlds and accounts stay.
+- The page, the directory and the game servers must have the same version. The list names a server that has another version, and nobody can enter it.
+- `/status` on a game server shows the players and the mean time of a step. If `ms` stays above 60, the machine is too slow for this server.
 
-## How many players
+This version does not read the data of the 3.2.0 server. Accounts and worlds from that server start again.
 
-The load test `npm run load` fills one realm with burrows that are all awake at once. A step has 100 ms of time. These numbers come from one core of an Apple laptop:
+## How much a full server needs
 
-| Burrows awake | Folk in them | Mean time of a step | Longest step | Memory |
-| --- | --- | --- | --- | --- |
-| 50 | 947 | 14 ms | 23 ms | 0.6 GB |
-| 100 | 2,395 | 28 ms | 46 ms | 0.9 GB |
-| 200 | 5,734 | 55 ms | 105 ms | 1.4 GB |
+`npm run crowd` starts a directory and a server, connects 100 players, and lets everybody play for a minute. A step has 100 ms of time. These numbers come from one core of an Apple laptop:
 
-The test leaves out the cost of sending to browsers. A small rented machine is often two to four times slower than this laptop. Run the test on your own machine before you raise `cap`.
+| What | Measured |
+| --- | --- |
+| Mean time of a step | 27 ms |
+| Share of one processor core | 33% |
+| Memory | 1 GB |
+| Traffic to each player | 30 KB a second |
+| After a crash, until all 100 players are back | 2 s |
 
-A burrow sleeps about 20 seconds after its player leaves, and it then costs nothing. So the number of players online decides the load, and the number of accounts does not. Friends who build together in one burrow cost as much as one player.
+The burrows in this check are young. `npm run load` measures burrows that are older and busier. A small rented machine is often two to four times slower than this laptop, so run both checks on it.
 
-The server uses one core. For more players, run more servers, each with its own realms and its own data folder.
+A burrow sleeps about 20 seconds after its player leaves, and it then costs nothing. Each server uses one core. For more players, add servers to the list.
 
 ## What it stores
 
-The server stores a name, a salted hash of the password, and the burrows of each player. It also stores the guilds, their codes and their last messages. It asks for no email address, so it cannot reset a password. The person who runs the server can remove an account from `accounts.json` while the server is stopped.
+The directory stores a name, a salted hash of the password, and the name of each player's burrow on each server. It asks for no email address, so it cannot reset a password. To remove an account, stop the directory and delete the entry in `accounts.json`.
 
-The server limits connections, messages and sign-in tries for each address. It has no tools to moderate the chat. Think about that before you open a realm to strangers.
+A game server stores the name of each player, their burrow, the guilds and the last messages.
+
+Both limit connections, messages and tries for each address. Nobody can moderate the chat, because there are no tools for it yet. Think about that before you open a server to strangers.
+
+On a local network, the page uses HTTP without encryption. Use a password there that you use nowhere else.

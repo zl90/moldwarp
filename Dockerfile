@@ -1,7 +1,8 @@
-# The Moldwarp server: it serves the game and runs the shared realms. See server/README.md.
+# One image for the whole live service. It runs a game server, or the directory with the command `node server/directory.mjs`.
+# See server/README.md and compose.yml.
 FROM node:22-slim
 WORKDIR /app
-ENV NODE_ENV=production PORT=8787 DATA=/data
+ENV NODE_ENV=production PORT=8787 DATA=/data LAN=0
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && mkdir /data && chown node /data
 COPY index.html style.css sw.js manifest.webmanifest ./
@@ -12,5 +13,5 @@ COPY server ./server
 USER node
 VOLUME /data
 EXPOSE 8787
-HEALTHCHECK CMD node -e "fetch('http://localhost:'+process.env.PORT+'/status').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+HEALTHCHECK CMD node -e "const at='http://localhost:'+process.env.PORT;Promise.any(['/status','/dir'].map(p=>fetch(at+p).then(r=>{if(!r.ok)throw 0}))).then(()=>process.exit(0),()=>process.exit(1))"
 CMD ["node", "server/main.mjs"]

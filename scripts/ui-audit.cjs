@@ -1,11 +1,12 @@
 // Opens every screen it can reach at many screen sizes, and looks for layout faults: controls off the screen,
 // covered or too small, text that is cut off or spills out, sideways scrolling, overlaps, and broken words.
-// Needs `npm start` in another terminal and Chrome on the machine.
+// Needs `npm run pages` in another terminal and Chrome on the machine.
 //   node scripts/ui-audit.cjs [address] [folder for screenshots] [name of one size, or all] [war, for only the shared war]
 const { chromium } = require('playwright');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
+const { pathToFileURL } = require('node:url');
 
 const URL_ = process.argv[2] || 'http://localhost:8080/';
 const OUT = process.argv[3] || join(tmpdir(), 'moldwarp-audit');
@@ -80,18 +81,31 @@ function look() {
   return bad;
 }
 
+// The way in: no directory, the sign-in page, and a list of servers with every kind of trouble in it.
+async function wayIn({ p, tap, check }, L) {
+  const url = `${URL_}?dir=${encodeURIComponent(L.url)}`, long = 'The Far Hills of Underbramblewickhollow', row = (id, o = {}) => ({ id, name: long, about: 'Every burrow for itself. Players can fight each other, found guilds, lay sieges and speak averyveryverylongwordthatnobodycanbreak.', version: L.version, pvp: true, online: 100, cap: 100, burrows: 98, address: `:${L.ports[0]}`, up: 1, full: 0, other: 0, mine: '', ...o });
+  await p.route('**/dir', r => r.abort()); await tap('[data-a=online]'); await p.waitForSelector('#daddr'); await check('no directory'); await p.unroute('**/dir');
+  await p.goto(url); await p.waitForSelector('[data-a=online]'); await tap('[data-a=online]'); await p.waitForSelector('#sname'); await check('sign in');
+  await p.fill('#sname', `Audit ${++people}`); await p.fill('#spass', 'a long password'); await tap('[data-a=r_make]'); await p.waitForSelector('[data-a=r_join]'); await p.waitForTimeout(300); await check('servers');
+  await p.route('**/dir/servers', r => r.fulfill({ json: { name: 'Somebody Longname', version: L.version, official: [row('a', { mine: 'Great Underbramblewickhollow' }), row('b', { full: 1 }), row('c', { up: 0 }), row('d', { version: '9.9.9' }), { name: 'A server that sleeps', up: 0, address: ':1' }], near: [row('e', { other: 1 }), row('f', { pvp: false, online: 0, burrows: 1, address: 'http://localhost:1' }), ...[...'ghijklm'].map(k => row(k))] } }));
+  await tap('[data-a=title]'); await tap('[data-a=online]'); await p.waitForFunction(() => document.querySelectorAll('[data-a=r_join]').length > 9); await p.waitForTimeout(400); await check('servers in trouble'); await p.unroute('**/dir/servers');
+  await tap('[data-a=title]'); await tap('[data-a=online]'); await p.waitForFunction(() => document.querySelectorAll('[data-a=r_join]').length === 1); await tap('[data-a=r_join]'); await p.waitForSelector('.warscr'); await check('a real server');
+  await p.goto(url); await p.waitForSelector('[data-a=r_last]'); await check('title, with a way back');
+  await p.route('**/dir', r => r.fulfill({ json: { moldwarp: 1, kind: 'directory', version: '9.9.9', key: 'k', lan: 1, page: '' } })); await tap('[data-a=online]'); await p.waitForSelector('[data-a=r_reload]'); await check('a newer directory'); await p.unroute('**/dir');
+  await p.goto(url); await p.waitForSelector('[data-a=online]'); await tap('[data-a=online]'); await p.waitForSelector('[data-a=r_out]'); await tap('[data-a=r_out]'); await p.waitForSelector('#sname');
+}
+let people = 0;
 // The shared war: the door, the war map with every panel, a battle, and a siege, on one realm inside the page.
 async function warScreens({ p, tap, check }) {
   const until = (fn, ms = 60000) => p.waitForFunction(fn, null, { timeout: ms, polling: 60 }), run = fn => p.evaluate(fn);
-  await run(() => moldwarp.leaveGame()); await p.reload(); await p.waitForSelector('[data-a=online]');
-  await tap('[data-a=online]'); await p.waitForSelector('#saddr'); await check('war door');
-  await tap('[data-a=r_new]'); await p.waitForTimeout(60); await check('war realm grows');
+  await p.reload(); await p.waitForSelector('[data-a=online]'); await run(async () => (await import('./test/page.js')).realmHere());
   await until(() => document.querySelector('.warscr'), 120000); await check('war map, no burrow');
-  await tap('[data-a=r_spot]'); await check('war place'); await tap('[data-a=r_settle]'); await check('war prepare'); await tap('[data-a=embark]');
+  await tap('[data-a=r_spot]'); await check('war place'); await tap('[data-a=r_settle]'); await check('war prepare');
+  for (const k of ['crew', 'goods', 'beasts', 'kit']) { await tap(`[data-a=ptab][data-k=${k}]`); await check(`prepare ${k}`); }
+  await tap('[data-a=pmole]'); await check('settler'); await tap('#sheet [data-a=close]'); await tap('[data-a=embark]');
   await until(() => document.querySelector('#sheet [data-a=begin]')); await check('war founded'); await tap('#sheet [data-a=begin]'); await check('war home');
   await run(async () => {
     const { arm } = await import('./test/realm-kit.js'), L = moldwarp.link;
-    (await import('./src/ui/state.js')).V.autoPause = false;
     arm(L.wire.core, L.side, 20); L.wire.send({ k: 'sync' });
   });
   await until(() => moldwarp.G.squads.length === 4);
@@ -104,7 +118,7 @@ async function warScreens({ p, tap, check }) {
   await tap('[data-a=r_name]'); await check('war rename'); await tap('#sheet [data-a=close]');
   await run(() => { // neighbors and a siege that only this page believes in
     const L = moldwarp.link, m = L.mine, w = L.world, at = m.seat - 4, s = { ...m, id: 99, n: 'Underbramblewickhollow', who: 'Somebody Longname', col: '#60c8f0', team: 'p99', seat: at, land: [at, at + 1, at - 1], truce: [m.id], young: 1, lord: undefined };
-    L.map.set('s99', s); L.realm.rules = { ...L.realm.rules, pvp: true }; moldwarp.solo = () => false;
+    L.map.set('s99', s); L.realm.rules = { ...L.realm.rules, pvp: true };
     L.map.set('h98', { ...L.all('h')[0], id: 98, side: 99, n: 'The Long Column of Underbramblewickhollow', at, k: 'march', path: [m.seat], due: L.now + 90, since: L.now, bands: [['Company', 12]], c: 12 }); L.map.set('g97', { id: 97, side: m.id, by: 99, at: m.seat, k: 'camp', due: L.now + 9999, hosts: [98] });
     L.map.set('chat', [{ id: 5, who: s.n, col: s.col, txt: 'A very long sentence, spoken slowly, about the weather in the hills and averyveryverylongwordthatnobodycouldeverbreakinhalfwithoutsomehelp' }]); L.map.set('news', [...(L.map.get('news') || []), { t: 5000, txt: 'Underbramblewickhollow threw back the assault of Great Underbramblewickhollow.', lvl: 3 }]);
     window.at99 = at; return w.ww;
@@ -113,7 +127,7 @@ async function warScreens({ p, tap, check }) {
   await tap('[data-a=r_news]'); await check('war news'); await tap('[data-a=r_tab][data-k=rank]'); await check('war ranks'); await tap('[data-a=r_tab][data-k=chat]'); await check('war chat');
   await tap('[data-a=r_tab][data-k=rank]'); await tap('[data-a=r_see][data-k="' + await run(() => String(window.at99)) + '"]'); await check('war rival');
   const guild = (k, v = 1) => p.evaluate(async ([what, on]) => { // a guild that only this page believes in
-    const L = moldwarp.link, me = L.map.get(`s${L.self}`), long = 'Somebody Longname the Seco', P = await import('./src/ui/guild.js'); moldwarp.solo = () => false;
+    const L = moldwarp.link, me = L.map.get(`s${L.self}`), long = 'Somebody Longname the Seco', P = await import('./src/ui/guild.js');
     for (let q = 100; q < 109; q++) L.map.set(`s${q}`, { ...me, id: q, n: `Underbramblewickhollow ${q}`, who: `${long}${q}`, col: '#60c8f0', guild: on && q < 106 ? 7 : 0, rank: q % 2, help: q === 101 ? [L.self] : [], share: 0, seat: q % 3 ? me.seat : null, roam: q % 3 ? 0 : 1 });
     L.map.set(`s${L.self}`, { ...me, guild: on ? 7 : 0, rank: 1, help: [101], share: 0 }); L.map.set('u7', { id: 7, n: 'The Company of the Longest Na', lead: L.self, open: 0 }); L.map.set('u8', { id: 8, n: 'The Company of Other Long Nam', lead: 107, open: 1 });
     L.club = { g: on ? { code: 'WWMMQQGG', asks: [107, 108], calls: [106], chat: [{ id: 1, who: long, by: 100, col: '#60c8f0', txt: 'A very long sentence about averyveryverylongwordthatnobodycouldeverbreakinhalfwithoutsomehelp' }] } : null, calls: on ? [] : [7, 8], asked: [], wants: on ? [104, 105] : [], asking: [102] };
@@ -126,23 +140,24 @@ async function warScreens({ p, tap, check }) {
   await run(async () => { const O = await import('./src/ui/dom.js'), B = moldwarp.link; O.fire({ dataset: { k: B.all('s').find(s => s.kind === 'lord').seat } }, 'r_sq'); }); await check('war lord');
   const goal = '#below [data-a=r_send][data-g=storm]';
   await tap(goal); await p.waitForTimeout(400); await check('war marching');
-  await run(() => { moldwarp.solo = () => true; moldwarp.link.map.delete('g97'); moldwarp.pace(8); }); await until(() => moldwarp.link.all('f').length, 240000);
-  await run(() => { moldwarp.link.map.delete('h98'); moldwarp.link.map.delete('s99'); moldwarp.pace(1); }); await check('war battle on the map');
+  await run(() => { moldwarp.link.map.delete('g97'); window.pace(8); }); await until(() => moldwarp.link.all('f').length, 240000);
+  await run(() => { moldwarp.link.map.delete('h98'); moldwarp.link.map.delete('s99'); window.pace(1); }); await check('war battle on the map');
   await run(() => moldwarp.goTo({ at: moldwarp.link.all('f')[0].at })); await until(() => moldwarp.G && !document.querySelector('.warscr')); await p.waitForTimeout(400); await check('war battle');
   await tap('[data-a=b_look]'); await check('war battle, looking'); await tap('[data-a=b_look]');
   await run(() => { [...document.querySelectorAll('[data-a=b_band]')].pop().click(); }); await check('war battle, one band');
-  await tap('[data-a=b_do][data-k=fight]'); await run(() => moldwarp.pace(8)); await until(() => /After the battle/.test(document.querySelector('#sheet').innerText), 240000); await check('war aftermath');
-  await run(async () => { await moldwarp.goTo('home'); moldwarp.pace(1); const L = moldwarp.link; L.map.set('g97', { id: 97, side: L.side, by: L.side, at: 0, k: 'camp', due: L.now + 9999, hosts: [] }); (await import('./src/ui/hud.js')).tickHud(true); }); await p.waitForTimeout(700); await check('war siege bar');
+  await tap('[data-a=b_do][data-k=fight]'); await run(() => window.pace(8)); await until(() => /After the battle/.test(document.querySelector('#sheet').innerText), 240000); await check('war aftermath');
+  await run(async () => { await moldwarp.goTo('home'); window.pace(1); const L = moldwarp.link; L.map.set('g97', { id: 97, side: L.side, by: L.side, at: 0, k: 'camp', due: L.now + 9999, hosts: [] }); (await import('./src/ui/hud.js')).tickHud(true); }); await p.waitForTimeout(700); await check('war siege bar');
   await run(async () => { const O = await import('./src/ui/dom.js'); O.fire({ dataset: {} }, 'b_yield'); }); await check('war give in'); await tap('#sheet [data-a=close]');
   await run(async () => { // friends on the same map
     const L = moldwarp.link, { V } = await import('./src/ui/state.js'), P = await import('./src/ui/guild.js'), { W, H } = await import('./src/data.js'), i = moldwarp.G.start, x = i % W, y = Math.floor(i / W) % H, z = Math.floor(i / W / H); moldwarp.goto(i);
     L.peers = [0, 1, 2, 3, 4, 5, 6].map(k => ({ id: 900 + k, side: 100 + k, n: k % 2 ? 'Bryn' : 'Somebody Longname', col: '#60c8f0', b: 1, at: [x + k, y + k, z] })); V.glow = [{ x0: x - 3, y0: y - 3, x1: x + 1, y1: y + 1, z, col: '#90d860', n: 'Bryn', t: performance.now() + 9000 }]; P.drawPeers();
-  }); await check('war home, with friends'); await run(async () => { moldwarp.link.peers = []; (await import('./src/ui/guild.js')).drawPeers(); moldwarp.solo = () => false; });
-  await tap('#nav [data-a=more]'); await check('war more'); await run(() => { moldwarp.solo = () => true; }); await tap('[data-a=r_leave]'); await check('war leave'); await tap('#sheet [data-a=title]');
-  await p.waitForSelector('[data-a=online]'); await tap('[data-a=online]'); await p.waitForSelector('[data-a=r_local]'); await check('war door with a realm'); await tap('[data-a=r_del]'); await check('war delete'); await tap('[data-a=r_dely]'); await p.waitForTimeout(200);
+  }); await check('war home, with friends'); await run(async () => { moldwarp.link.peers = []; (await import('./src/ui/guild.js')).drawPeers(); });
+  await tap('#nav [data-a=more]'); await check('war more'); await run(() => { }); await tap('[data-a=r_leave]'); await check('war leave'); await tap('#sheet [data-a=title]'); await p.waitForSelector('[data-a=online]');
 }
 
 (async () => {
+  const { live } = await import(pathToFileURL(join(__dirname, '..', 'test/live-kit.js')).href), L = await live(undefined, { dir: { lan: true, beacon: 20000 + Math.floor(Math.random() * 20000) } });
+  L.version = require('../package.json').version;
   const browser = await chromium.launch({ channel: 'chrome' });
   let faults = 0;
   const seen = new Map();
@@ -161,34 +176,25 @@ async function warScreens({ p, tap, check }) {
       faults += fresh.length;
     };
     p.on('pageerror', e => note([['error', '', e.stack.split('\n').slice(0, 4).join(' ')]]));
-    p.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) note([['console', '', m.text()]]); });
+    p.on('console', m => { if (m.type() === 'error' && !/status of 40[134]|ERR_FAILED|ERR_UNSAFE_PORT|ERR_CONNECTION_REFUSED/.test(m.text())) note([['console', '', m.text()]]); });
     const check = async at => { where = at; await p.waitForTimeout(30); await note(await p.evaluate(look)); };
     const tap = s => p.evaluate(q => { const e = document.querySelector(q); if (!e) throw new Error(`no ${q}`); e.click(); }, s);
     if (bark) await p.addInitScript(b => localStorage.setItem('mw-view', JSON.stringify({ bark: b })), bark);
     await p.goto(URL_);
-    await p.waitForSelector('[data-a=new]');
+    await p.waitForSelector('[data-a=online]');
     if (zoom) await p.addStyleTag({ content: `html{-webkit-text-size-adjust:${zoom * 100}%}body{font-size:${16 * zoom}px!important}` });
     const war = () => warScreens({ p, tap, check }).catch(async e => { await p.screenshot({ path: join(OUT, `${name}-stopped.png`) }); await note([['stopped', where, e.message.split('\n')[0]]]); });
     if (WAR) { await war(); console.log(`${name}: walked through the war`); await ctx.close(); continue; }
     await check('title');
     await tap('[data-a=thelp]'); await check('help'); await tap('#sheet [data-a=close]');
-    await tap('[data-a=new]'); await check('new world');
-    await tap('[data-a=wp][data-k=small]'); await tap('[data-a=wp][data-k="125"]'); await tap('[data-a=gen]');
-    await p.waitForSelector('[data-a=stopgen]'); await p.waitForTimeout(700); await check('history unfolds');
-    await p.waitForSelector('[data-a=wleg]', { timeout: 90000 });
-    await check('world map');
-    for (const k of await p.evaluate(() => [...document.querySelectorAll('[data-a=layer]')].map(e => e.dataset.k))) { await tap(`[data-a=layer][data-k=${k}]`); await check(`world map ${k}`); }
-    await tap('[data-a=finder]'); await check('finder');
-    await tap('[data-a=want][data-k=water]'); await tap('[data-a=search]');
-    for (let k = 0; k < 400 && !await p.locator('[data-a=pick]').count(); k++) await p.evaluate(j => { const c = document.querySelector('#wmap'), r = c.getBoundingClientRect(), o = { pointerId: 1, bubbles: true, clientX: r.x + r.width * (.1 + (j * .137) % .8), clientY: r.y + r.height * (.15 + (j * .211) % .7) }; c.dispatchEvent(new PointerEvent('pointerdown', o)); c.dispatchEvent(new PointerEvent('pointerup', o)); }, k);
-    await check('site');
-    await tap('[data-a=pick]'); await check('prepare');
-    for (const k of await p.evaluate(() => [...document.querySelectorAll('[data-a=ptab]')].map(e => e.dataset.k))) { await tap(`[data-a=ptab][data-k=${k}]`); await check(`prepare ${k}`); }
-    if (await p.locator('[data-a=pmole]').count()) { await tap('[data-a=pmole]'); await check('settler'); }
+    await wayIn({ p, tap, check }, L).catch(async e => { await p.screenshot({ path: join(OUT, `${name}-stopped-in.png`) }); await note([['stopped', where, e.message.split('\n')[0]]]); });
     // a burrow that has seen some life
+    await p.goto(URL_); await p.evaluate(async () => (await import('./test/page.js')).realmHere()); await p.waitForSelector('.warscr', { timeout: 120000 });
+    await tap('[data-a=r_spot]'); await tap('[data-a=r_settle]'); await tap('[data-a=embark]'); await p.waitForSelector('#sheet [data-a=begin]'); await tap('#sheet [data-a=begin]');
     await p.evaluate(async () => {
-      const { Bot, start } = await import('./test/bot.js'), U = await import('./src/sim/units.js').catch(() => ({})), Bo = await import('./src/sim/body.js'), V = await import('./src/sim/visitors.js'), S = await import('./src/sim/sim.js');
-      const G = start(21), bot = new Bot(G);
+      window.pace(0);
+      const { Bot } = await import('./test/bot.js'), Bo = await import('./src/sim/body.js'), V = await import('./src/sim/visitors.js'), S = await import('./src/sim/sim.js'), T = await import('./test/tell.js'), G = window.home(), bot = new Bot(G), was = window.moldwarp.G;
+      G.looking = 0;
       bot.run(75);
       const l = G.units.filter(u => u.k === 'mole' && !u.child);
       for (let k = 0; k < 9; k++) Bo.addWound(G, l[0], 3 + k * 5, 1 + k % 3, ['cut', 'bruise', 'pierce'][k % 3]);
@@ -196,14 +202,14 @@ async function warScreens({ p, tap, check }) {
       if (!G.site.traders.length) G.site.traders.push({ civ: G.world.civs.find(c => c.alive).id, d: 5 });
       if (!G.caravan) V.makeCaravan(G);
       for (let k = 0; k < 4000 && !(G.caravan && G.caravan.here); k++) S.tick(G);
-      const T = await import('./test/tell.js');
       T.tell(G); T.works(G);
-      window.moldwarp.enter(G); window.bot = bot;
-      return Object.keys(U).length;
+      G.looking = 1; window.sync();
+      for (let k = 0; k < 200 && window.moldwarp.G === was; k++) await new Promise(r => { setTimeout(r, 50); });
+      if (window.moldwarp.G === was) throw new Error('the lived-in burrow never came');
     });
     await check('burrow');
     // walk through the menus: press each kind of control once, and look again after each press
-    const LEAVE = ['mretire', 'mquit', 'rejoin', 'delyes', 'mexport', 'import', 'mleave', 'title', 'msave', 'lsave', 'close', 'thelp', 'goto', 'lmap', 'begin', 'wdrop'];
+    const LEAVE = ['mretire', 'mquit', 'rejoin', 'delyes', 'mexport', 'import', 'mleave', 'title', 'msave', 'lsave', 'close', 'thelp', 'goto', 'lmap', 'begin', 'wdrop', 'wmap', 'r_leave', 'r_raise', 'g_link'];
     await p.evaluate(leave => {
       window.trod = new Set();
       window.sig = e => { const k = e.dataset.k || ''; return `${e.dataset.a}|${/^\d+$/.test(k) || /^[a-z]\d+$/.test(k) ? k.replace(/\d+/, '#') : k}|${e.dataset.p || e.dataset.v || ''}`; };
@@ -219,7 +225,7 @@ async function warScreens({ p, tap, check }) {
     }, LEAVE);
     const roots = ['dig', 'build', 'areas', 'folk', 'stores', 'news', 'more'];
     const things = await p.evaluate(() => { const G = window.moldwarp.G, o = []; const t = {}; for (const b of G.buildings.values()) if (!t[b.type]) { t[b.type] = 1; o.push(['bld', b.id]); } for (const z of G.zones) if (!t[`z${z.type}`]) { t[`z${z.type}`] = 1; o.push(['zone', z.id]); } const u = {}; for (const q of G.units) if (!q.gone && !u[q.k]) { u[q.k] = 1; o.push(['unit', q.id]); } for (const w of G.works) o.push(['work', w.id]); for (const k of ['Workshops', 'Furniture', 'Structures', 'Castle', 'Defence', 'Machines']) o.push(['bgrp', k]); for (const k of ['house', 'curtain', 'church', 'castle', 'abbey']) o.push(['plan', k]); return o; });
-    const open = async (a, k) => { await p.evaluate(async ([b, c]) => { const D = await import('./src/ui/dom.js'); if (window.moldwarp.V.tool) window.moldwarp.setTool(null); D.hideSheet(); window.moldwarp.paused = true; D.fire({ dataset: { a: b, k: c }, value: '' }); }, [a, k]); };
+    const open = async (a, k) => { await p.evaluate(async ([b, c]) => { const D = await import('./src/ui/dom.js'); if (window.moldwarp.V.tool) window.moldwarp.setTool(null); D.hideSheet(); D.fire({ dataset: { a: b, k: c }, value: '' }); }, [a, k]); };
     for (const r of [...roots.map(a => [a]), ...things]) {
       await open(...r); await check(r.join(' '));
       let idle = 0;
@@ -245,7 +251,7 @@ async function warScreens({ p, tap, check }) {
     console.log(`${name}: walked ${walked} controls, and through the war`);
     await ctx.close();
   }
-  await browser.close();
+  await browser.close(); await L.close();
   const l = [...seen.values()].sort((a, b) => (a.k < b.k ? -1 : 1));
   for (const o of l) console.log(`${o.k} | ${o.where} | ${o.e} | ${o.d} | ${[...o.sizes].join(',')} ×${o.n}`);
   console.log(`${l.length} kinds of fault. Pictures are in ${OUT}`);

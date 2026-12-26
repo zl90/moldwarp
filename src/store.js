@@ -1,4 +1,4 @@
-// Persistence: IndexedDB for worlds and saves, gzip+JSON for export files.
+// What this device keeps between visits, in IndexedDB. The offline game uses the same database for its saves, so never clear it.
 const DB = 'moldwarp2';
 const open = () => new Promise((ok, no) => {
   const r = indexedDB.open(DB, 1);
@@ -17,16 +17,6 @@ async function kv(mode, fn) {
 export const get = k => kv('readonly', s => s.get(k));
 export const set = (k, v) => kv('readwrite', s => s.put(v, k));
 export const del = k => kv('readwrite', s => s.delete(k));
-export const listSaves = async () => ((await get('index').catch(() => null)) || []).sort((a, b) => b.t - a.t);
-export async function putSave(id, meta, state) {
-  await set(`save:${id}`, state);
-  const L = (await listSaves()).filter(q => q.id !== id);
-  await set('index', [{ id, t: Date.now(), ...meta }, ...L]);
-}
-export async function dropSave(id) {
-  await del(`save:${id}`);
-  await set('index', (await listSaves()).filter(q => q.id !== id));
-}
 
 const TYPED = { Uint8Array, Int32Array, Float32Array, Int16Array, Uint32Array, Uint16Array };
 const b64 = a => {
@@ -48,15 +38,6 @@ function unpack(k, v) {
   if (v.$t && TYPED[v.$t]) return new TYPED[v.$t](Uint8Array.from(atob(v.d), c => c.charCodeAt(0)).buffer);
   return v;
 }
+// A whole game as text. The tests use it to look for things that no save could hold.
 export const encode = o => JSON.stringify(o, pack);
 export const decode = s => JSON.parse(s, unpack);
-export async function toFile(state) {
-  const s = new Blob([encode(state)]).stream().pipeThrough(new CompressionStream('gzip'));
-  return new Response(s).blob();
-}
-export async function fromFile(f) {
-  const o = decode(await new Response(f.stream().pipeThrough(new DecompressionStream('gzip'))).text());
-  if (!o || !o.tile || !o.world) throw new Error('This is not a Moldwarp save.');
-  if (o.v !== 2) throw new Error('This save is from an older version of the game.');
-  return o;
-}

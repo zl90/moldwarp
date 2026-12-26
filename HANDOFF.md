@@ -2,7 +2,7 @@
 
 ## The brief
 
-Moldwarp is a mobile-first colony simulation with the depth of the classics of the genre. It has pixel art, ASCII graphics, a world generator and a simulated history. It must stay an original game. Do not add names, art, text or plots from other games or books.
+Moldwarp is a mobile-first colony simulation with the depth of the classics of the genre. It has pixel art, ASCII graphics, a world generator and a simulated history. The live service is the main product: a directory of servers, with places for 100 players on each. The offline edition lives in the repository `moldwarp-offline`, and it gets only repairs. It must stay an original game. Do not add names, art, text or plots from other games or books.
 
 ## Conventions
 
@@ -49,17 +49,30 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - Browsers round `Math.cbrt`, `Math.log2`, `Math.hypot` and similar functions differently. The simulation uses the exact ones in `src/rng.js`, and the lint refuses the others.
 - The realm and each burrow are saved at different moments. After a crash, `settle` and `resume` in `src/realm/core.js` make them agree.
 
+## The directory and the servers
+
+- `server/directory.mjs` keeps the accounts and the list. `server/main.mjs` runs one world. `server/live.mjs` starts all of them on one machine.
+- `server/ticket.mjs` writes and reads tickets. A ticket names one player and one server, lives for a minute, and is good for one use.
+- A game server must never see a password, because anybody can run one on a local network.
+- `server/beacon.mjs` lets servers and directories find each other with UDP messages. A game server trusts the first directory that it hears.
+- `noRoom` and `taken` in `server/main.mjs` are the rule for the 100 places. `holdersOf` in `src/realm/state.js` says who keeps a place while they are away.
+- `src/net/directory.js` is the side of the page. `OFFICIAL` in that file is empty until the service has a host.
+- `src/ui/online.js` holds the sign-in page, the list and the way into a server.
+- There is no pause, no speed and no save in the page. A server never stops, and it keeps every burrow.
+
 ## Tests
 
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
 - `test/tales.test.js` covers the five stories. `tell(G)` in `test/tell.js` starts all of them at once for the browser checks.
 - `test/castle.test.js` covers the plans, the works and fighting from walls. `setDown` and `rush` in `test/tell.js` raise a building at once.
-- `test/field.test.js`, `test/realm.test.js`, `test/guild.test.js` and `test/server.test.js` cover battles, the realm, the guilds and the server. `test/realm-kit.js` has players and a clock for them.
+- `test/field.test.js`, `test/realm.test.js`, `test/guild.test.js` and `test/server.test.js` cover battles, the realm, the guilds and the server. `test/realm-kit.js` has players and a clock for them. `test/live-kit.js` starts a directory with servers, and signs people in.
+- `realmHere()` in `test/page.js` puts a realm inside the page, so that a browser check can hurry its clock and change it.
 - `npm run war` plays the shared war through real touches. With `-- --server` it plays two people on a server.
 - `WITH=firefox,webkit npm run war -- --server` gives each of the two people another browser. First run `npx playwright install firefox webkit`.
 - `npm run war -- --guild` plays three people with their own accounts in one burrow, from the invitation link to the end of the right to build.
 - `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
 - `npm run together` and `npm run weather` test play in company and play over bad lines. Give `together` the kinds, the first seed and the number of seeds.
+- `npm run crowd` connects 100 real players to one server. Run it when you change `src/realm/core.js` or the server.
 - `npm run years`, `soak`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
@@ -68,6 +81,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 
 ## Limits
 
+- Nobody has run the service on a public machine or with Docker yet.
+- The chat has no tools for moderators.
 - The game plays in the WebKit engine on a computer. Nobody has tested it on a real iPhone.
 - The scripted player tests balance for about three game years.
 - A floor or a roof reaches only a few tiles from its wall or pillar, so wide halls need pillars above the ground too.

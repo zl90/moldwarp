@@ -1,6 +1,10 @@
 # Moldwarp
 
-Moldwarp is a colony simulation for phone browsers. Play it at <https://zl90.github.io/moldwarp/>.
+Moldwarp is a colony simulation for phone browsers that many people play together. Each server holds one world with places for 100 players.
+
+To play alone and without a network, use the [offline edition](https://zl90.github.io/moldwarp-offline/). It has its own repository, [moldwarp-offline](https://github.com/zl90/moldwarp-offline).
+
+The official servers are not open yet, because the service has no host. You can run the whole service on your own network with one command.
 
 Seven settlers dig a burrow under a hill. You mark the work, and they do it when they can agree on it. Moles, mice, otters, hedgehogs, squirrels, voles, badgers and hares live together. Weasels, foxes and rats want what they have.
 
@@ -27,44 +31,55 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 - Weavers sew the real history of your burrow into a tapestry, one picture at a time.
 - Water and emberflow move, and loose stone falls. Levers, pumps, mills and minecarts work.
 - You can switch between pixel art and ASCII at any time.
-- In the shared war, everybody plays on one world map. Hosts march over any square of it, and battles run in real time while you give the orders.
-- Saves stay in your browser. You can export and import them as files. The game works offline after the first visit.
+- Everybody on a server plays on one world map. Hosts march over any square of it, and battles run in real time while you give the orders.
+- The server keeps your burrow. You can come back to it from any device with your name and password.
 
 ## Run it
 
 You need Node 22 or later.
 
     npm ci
-    npm start        # http://localhost:8080
+    npm start        # the directory and two worlds, on http://localhost:8700
     npm run lint
-    npm test         # world and simulation tests
+    npm test
 
-The game has no build step and no runtime dependencies. The server for shared realms needs one package, `ws`.
+`npm start` also prints an address for other devices in your network. Open it on your phone to play there.
 
-    npm run server   # the game and two shared realms on http://localhost:8787
+To add another server from the local network, run `npm run server` in a second terminal or on another computer. It appears in the list by itself. `server/README.md` explains the settings and the way to the internet.
 
-To play through the touch interface automatically, keep `npm start` running and run `npm run e2e` in a second terminal. This check needs Chrome. In the same way, `npm run audit` opens every screen at ten layouts, from a small phone to a desk, with light and dark pages, and reports layout faults.
+The game has no build step. The servers need one package, `ws`.
 
-`npm run war` plays the shared war alone in Chrome, with a march, a battle and a raid. `npm run war -- --server` starts a server and plays two people against each other. `npm run war -- --guild` plays three people with their own accounts who build in one burrow. `npm run war -- --allies` plays two phones on one account, and a friend who fights beside them. `npm run four` opens one window with four players in it, who fight over one square while you watch. It needs Firefox and WebKit from `npx playwright install firefox webkit`. `npm run load` measures how many burrows one server can carry.
+### Checks in the browser
+
+These checks need Chrome. The first three also need `npm run pages` in a second terminal.
+
+| Command | What it does |
+|---|---|
+| `npm run e2e` | Builds a burrow through touches on an emulated phone |
+| `npm run audit` | Opens every screen at ten layouts and reports layout faults |
+| `npm run war` | Plays a march, a battle and a raid. With `-- --server`, `-- --guild` or `-- --allies`, several people play on a real server |
+| `npm run four` | Opens one window with four players who fight over one square. It needs Firefox and WebKit from `npx playwright install firefox webkit` |
 
 These longer checks look for rare faults. Each one names its arguments at the top of its file.
 
 | Command | What it does |
 |---|---|
-| `npm run years` | Plays long games alone, with odd orders, and compares each save with the game that made it |
+| `npm run crowd` | Connects 100 players to one server, looks at the limit, and measures the load |
+| `npm run load` | Measures how many burrows one server can carry |
+| `npm run years` | Plays long games of one burrow, with odd orders, and compares each save with the game that made it |
 | `npm run soak` | Plays long wars between four players, with lost connections and server crashes |
-| `npm run storm` | Sends nonsense to a real server, and kills it at random moments |
+| `npm run storm` | Sends nonsense and false tickets to a real server and directory, and kills them at random moments |
 | `npm run together` | Plays allies and rivals in the open, under the ground and in castles, and looks for friendly fire |
 | `npm run weather` | Plays one burrow and one battle over bad lines: slow, late, cut and dead without a word |
 | `npm run squares` | Fights a battle on every square of a world |
 | `npm run engines` | Compares the simulation in Node, Chrome, Firefox and WebKit, bit by bit |
-| `npm run upgrade` | Opens the saves of older versions after an update, also without a network |
+| `npm run upgrade` | Makes sure that saves of older versions survive the update and open in the offline edition |
 
 When you push to `main`, GitHub Actions runs the lint and the tests, then deploys to GitHub Pages.
 
 ## The shared war
 
-A realm is one world map with many burrows on it. Each player runs a burrow, as in the game alone, and sends squads over the map as hosts. Warlords hold the great towns of the vermin.
+Each server runs one world map with many burrows on it. Each player runs a burrow, and sends squads over the map as hosts. Warlords hold the great towns of the vermin.
 
 - Hosts can cross every square, and each square has its own ground. When enemies meet, they fight there at once, blow by blow.
 - You command the bands of your host during the battle. You can hold a line, take a hill, attack one enemy or fall back.
@@ -77,7 +92,9 @@ A realm is one world map with many burrows on it. Each player runs a burrow, as 
 - A host in camp at the burrow of a friend guards its gates. It goes in to help when raiders are already inside.
 - A burrow sleeps while its player is away. A besieger must then wait for hours, so nobody loses a war overnight.
 
-You can play a realm alone on your device, with pause and speed. To play with others, somebody must run a server. GitHub Pages serves only files, so it cannot run one. `server/README.md` explains the setup.
+## Accounts and servers
+
+You sign in once, at the directory. It shows the official servers and the servers on your own network, with the number of players and the delay. One account is good for all of them, and you can have a burrow on each. When a server is full, the players who have a burrow there can still come back.
 
 ## Code map
 
@@ -87,11 +104,11 @@ You can play a realm alone on your device, with pause and speed. To play with ot
 | `src/world/` | Terrain, history, peoples, site survey |
 | `src/sim/` | The settlement: folk, jobs, combat, fluids, foes, visitors, law |
 | `src/realm/` | The shared world map: marches, sieges, warlords, and the core that runs every burrow and battle |
-| `src/net/` | The connection of a player to a realm |
-| `server/` | The server: accounts, storage and the clock |
+| `src/net/` | The connection of a player to the directory and to a server |
+| `server/` | The directory, the game server and the launcher |
 | `src/art/` | Pixel art, drawn in code |
 | `src/render/` | Map drawing in tiles and ASCII |
 | `src/ui/` | Menus, legends, world map, guide, title scene, textures and signs |
 | `fonts/` | Alegreya Sans and Grenze Gotisch, each with its open licence |
-| `src/main.js`, `src/store.js` | Input, main loop, saves |
+| `src/main.js`, `src/store.js` | Input, main loop, storage in the browser |
 | `test/` | Tests, and a scripted player that builds a settlement |

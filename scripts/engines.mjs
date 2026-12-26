@@ -1,6 +1,6 @@
 // Runs the same burrow and the same battle in Node, Chrome, Firefox and WebKit, and compares every bit of the state.
 // In a shared realm each device works out the fights by itself, so one different rounding would split the players.
-// Needs `npm start` in another terminal, and `npx playwright install firefox webkit`.
+// Needs `npm run pages` in another terminal, and `npx playwright install firefox webkit`.
 //   node scripts/engines.mjs [address] [ticks, 6000]
 import { chromium, firefox, webkit } from 'playwright';
 

@@ -17,16 +17,11 @@ import { drawPeers } from './guild.js';
 import { drawSky, drawCore, coreTouch, coreSize } from './gauge.js';
 import { wearSeason, acorn, face } from './skin.js';
 
-export const SPEEDS = [1, 2, 4, 8];
-const NAV = [['dig', 'Dig', 'i:pick:#c0a080'], ['build', 'Build', 'b:mason'], ['areas', 'Areas', 'i:bin:#a87c48'], ['folk', 'Folk', 'f:mole'], ['stores', 'Stores', 'i:barrel:#a87c48'], ['news', 'News', 'i:book:#b06040'], ['more', 'More', 'i:gear:#c0b080']];
-// In a shared realm the war map takes the place of the news, which move to the page behind More.
-const nav = () => (app.link ? NAV.map(n => (n[0] === 'news' ? ['wmap', 'Realm', 'i:paper:#e8dcc0'] : n)) : NAV);
-const away = () => !!app.link && !ours(); // on a battlefield, or in the burrow of somebody else
-const clocked = () => !app.link || app.solo(); // nobody can stop the clock of a server
-const halted = () => (app.link ? !app.link.speed : app.paused);
+const NAV = [['dig', 'Dig', 'i:pick:#c0a080'], ['build', 'Build', 'b:mason'], ['areas', 'Areas', 'i:bin:#a87c48'], ['folk', 'Folk', 'f:mole'], ['stores', 'Stores', 'i:barrel:#a87c48'], ['wmap', 'Realm', 'i:paper:#e8dcc0'], ['more', 'More', 'i:gear:#c0b080']];
+const away = () => !ours(); // on a battlefield, or in the burrow of somebody else
 export function drawHud() {
   const G = app.G;
-  $('#hud').innerHTML = `<div id="top"><canvas id="sky" width="22" height="22"></canvas><div class="info"><div class="nm" id="hname"></div><div class="st" id="hstat"></div></div>${clocked() ? btn('', 'pause', { id: 'hpause', aria: 'Pause or resume' }) + btn('', 'speed', { aria: 'Speed' }) : ''}</div>
+  $('#hud').innerHTML = `<div id="top"><canvas id="sky" width="22" height="22"></canvas><div class="info"><div class="nm" id="hname"></div><div class="st" id="hstat"></div></div></div>
   <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Tiles or ASCII' })}${away() ? btn(ic('map'), 'wmap', { aria: 'War map' }) : btn(ic('areas'), 'overlay', { aria: 'Show areas' }) + btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="peers" hidden></div><div id="dock"></div>`;
   coreTouch($('#core canvas'), z => { if (z !== V.z) app.level(z - V.z); });
   new ResizeObserver(() => { const d = $('#dock'); if (d) document.documentElement.style.setProperty('--dock', `${d.offsetHeight}px`); }).observe($('#dock'));
@@ -57,7 +52,7 @@ export function tickHud(force) {
   const stat = st('folk', ms.length) + st('food', num(food), food < low) + st('drink', num(drink), drink < low) + st('mood', moodWord(mood), mood < 35) + st('wealth', num(G.wealth));
   const siege = siegeBar(G), bar = $('#siege');
   if (bar && bar.dataset.was !== siege && !pressing()) { bar.dataset.was = siege; bar.innerHTML = siege; }
-  const key = [stat, h, G.weather.k, lev, halted(), paceNow(), G.alarm, V.ascii, V.zones, G.over].join();
+  const key = [stat, h, G.weather.k, lev, G.alarm, V.ascii, V.zones, G.over].join();
   tickCore(G);
   if (key === last && !force) return;
   last = key;
@@ -75,7 +70,6 @@ export function tickHud(force) {
   $('#side [data-a=overlay]').classList.toggle('on', V.zones);
   $('#side [data-a=alarm]').classList.toggle('on', G.alarm);
 }
-const paceNow = () => (app.link ? app.link.speed || app.link.lastPace || 1 : app.G.speed);
 function squeeze() { // a long name gets smaller letters
   const nm = $('#hname b'), wide = nm.scrollWidth / nm.clientWidth;
   if (wide > 1) nm.style.fontSize = `${Math.max(13, Math.floor(20 / wide))}px`;
@@ -83,18 +77,13 @@ function squeeze() { // a long name gets smaller letters
 function signs(lev) {
   $('#hz').textContent = lev;
   $('#side [data-a=look]').innerHTML = ic(V.ascii ? 'tiles' : 'letter');
-  const p = $('#top [data-a=pause]');
-  if (!p) return;
-  p.innerHTML = ic(halted() ? 'play' : 'pause');
-  p.classList.toggle('on', halted());
-  $('#top [data-a=speed]').textContent = `×${paceNow()}`;
 }
 let lastDock = '';
 function tickBattle(G, force) {
   const h = Math.floor(hour(G)), z = V.z - BASE, lev = z > 0 ? `+${z}` : `${z}`, stat = battleStat(G), dock = battleDock(G);
   tickCore(G);
   if (dock !== lastDock && !pressing()) drawDock();
-  const key = ['battle', stat, h, lev, halted(), paceNow(), V.ascii, battleName(G)].join();
+  const key = ['battle', stat, h, lev, V.ascii, battleName(G)].join();
   if (key === last && !force) return;
   last = key;
   $('#hname').innerHTML = `<b>${esc(battleName(G))}</b><span>${h}:00 · ${weatherName(G)}</span>`;
@@ -145,7 +134,7 @@ export function drawDock() {
   const d = $('#dock');
   if (!d) return;
   if (away()) { const s = d.querySelector('.scroll'), x = s ? s.scrollLeft : 0; lastDock = battleDock(app.G); d.innerHTML = `<div id="tool" class="war">${lastDock}</div>`; if (x && d.querySelector('.scroll')) d.querySelector('.scroll').scrollLeft = x; return; }
-  d.innerHTML = V.tool ? `<div id="tool">${toolPanel(V.tool)}</div>` : `<div id="siege"></div><div id="nav">${nav().map(([a, n, s]) => btn(`${pic(s)}${n}`, a)).join('')}</div>`;
+  d.innerHTML = V.tool ? `<div id="tool">${toolPanel(V.tool)}</div>` : `<div id="siege"></div><div id="nav">${NAV.map(([a, n, s]) => btn(`${pic(s)}${n}`, a)).join('')}</div>`;
   d.querySelectorAll('.sw').forEach(b => { b.style.background = b.dataset.c; });
   paintAll(d);
 }
@@ -229,7 +218,6 @@ on({
   tprio: edit(t => { t.prio = t.prio === 1 ? -1 : t.prio + 1; }), tturn: edit(t => { t.turn = t.turn ? 0 : 1; }), tchan: d => { V.tool.ch = +d.k; drawDock(); },
   tpre: d => { V.tool.pre = d.k; V.tool.into = 0; drawDock(); }, tnew: edit(t => { t.into = 0; V.zone = 0; }), tmat: matMenu, setmat: d => { if (V.tool) V.tool.mat = d.k || null; hideSheet(); drawDock(); },
   tdone: () => setTool(null),
-  pause: () => { if (app.link) { app.halt(); return; } app.paused = !app.paused; tickHud(true); }, speed: () => { if (app.link) { app.pace(SPEEDS[(SPEEDS.indexOf(paceNow()) + 1) % SPEEDS.length]); return; } const G = app.G; G.speed = SPEEDS[(SPEEDS.indexOf(G.speed) + 1) % SPEEDS.length]; app.paused = false; tickHud(true); },
   zup: () => app.level(1), zdown: () => app.level(-1), look: () => { V.ascii = !V.ascii; app.savePrefs(); drawDock(); tickHud(true); }, overlay: () => { V.zones = V.keepZones = !V.zones; tickHud(true); },
   alarm: () => act('alarm', {}, up => { toast(up ? 'Alarm! Everyone goes inside, and all squads stand to.' : 'All clear.', up ? 2 : 0); tickHud(true); }),
   close: closeSheet,

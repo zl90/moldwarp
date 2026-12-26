@@ -1,4 +1,4 @@
-// Players: a name, a password that is kept only as a salted hash, and the burrow that each has in each realm.
+// The accounts of the directory: a name, a password that is kept only as a salted hash, and the burrows of each player by server.
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
@@ -18,7 +18,7 @@ export class Accounts {
     if (this.all[k]) return { why: 'That name is taken.' };
     const salt = randomBytes(16).toString('hex'), hash = (await derive(pass, salt, 32)).toString('hex');
     if (this.all[k]) return { why: 'That name is taken.' };
-    this.all[k] = { n, salt, hash, tokens: [], sides: {}, made: new Date().toISOString().slice(0, 10) };
+    this.all[k] = { id: randomBytes(9).toString('base64url'), n, salt, hash, tokens: [], homes: {}, made: new Date().toISOString().slice(0, 10) };
     return this.token(k);
   }
   async enter(name, pass) {
@@ -26,13 +26,13 @@ export class Accounts {
     if (!a || !timingSafeEqual(got, Buffer.from(a.hash, 'hex'))) return { why: 'The name or the password is wrong.' };
     return this.token(k);
   }
-  token(k) {
+  async token(k) {
     const t = randomBytes(32).toString('hex'), h = hashOf(t), a = this.all[k];
     a.tokens.push(h); this.tokens.set(h, k);
     while (a.tokens.length > KEYS) this.tokens.delete(a.tokens.shift());
-    this.save();
+    await this.save(); // an account that was promised must be there after a crash
     return { token: t, account: a };
   }
   known(token) { const k = typeof token === 'string' && this.tokens.get(hashOf(token)); return k ? { account: this.all[k] } : { why: 'Please sign in again.' }; }
-  forget(token) { if (typeof token !== 'string') return; const h = hashOf(token), k = this.tokens.get(h); if (!k) return; this.tokens.delete(h); this.all[k].tokens = this.all[k].tokens.filter(t => t !== h); this.save(); }
+  async forget(token) { if (typeof token !== 'string') return; const h = hashOf(token), k = this.tokens.get(h); if (!k) return; this.tokens.delete(h); this.all[k].tokens = this.all[k].tokens.filter(t => t !== h); await this.save(); }
 }

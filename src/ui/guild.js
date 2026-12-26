@@ -21,7 +21,7 @@ async function ask(k, o, good) { const r = await link().ask(k, o); if (r.why) to
 // ---------- the pages ----------
 const TABS = [['mine', 'Guild'], ['share', 'Build together'], ['all', 'All guilds'], ['chat', 'Words']];
 export function guildPage(tab = st.tab) {
-  if (!link() || app.solo()) return;
+  if (!link()) return;
   st.tab = tab;
   sheet('Guild', () => PAGE[st.tab](), { live: 1, tall: 1, tabs: TABS.map(([k, n]) => btn(n, 'g_tab', { k, cls: k === st.tab ? 'on' : '' })).join('') });
 }
@@ -95,9 +95,8 @@ const sure = (title, txt, yes, a, d = {}) => sheet(title, () => `<p>${txt}</p><d
 const free = () => sheet('Invite whom?', () => sides().filter(s => !s.guild).sort((a, b) => a.who.localeCompare(b.who)).map(s => { const sent = club().g && club().g.calls.includes(s.id); return btn(`${dot(s)}<span class="grow"><b>${esc(s.who)}</b><small>${esc(home(s))}</small></span>${sent ? '<em>invited</em>' : ''}`, 'g_call', { k: s.id, cls: 'li', off: sent }); }).join('') || '<p>Everybody here is in a guild already.</p>', { tall: 1, live: 1, ...back('mine') });
 
 // ---------- invitations by link ----------
-const urlOf = code => { const u = new URL(window.location.href); u.search = ''; u.hash = ''; for (const [k, v] of [['server', app.address()], ['realm', link().realm.id], ['join', code]]) u.searchParams.set(k, v); return u.href; };
 async function send() {
-  const url = urlOf(club().g.code), text = `Join ${mine().n} in Moldwarp`;
+  const url = app.inviteUrl(club().g.code), text = `Join ${mine().n} in Moldwarp`;
   if (navigator.share) { try { await navigator.share({ title: 'Moldwarp', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(url); toast('The link is copied. Send it to your friend.', 1); } catch { sheet('The link', () => `<p>Copy this and send it to your friend.</p><p class="box link">${esc(url)}</p>`, back('mine')); }
 }
@@ -157,16 +156,15 @@ export function tellPlace(now) { // where we look, twice a second at most and on
   sent = key; at = now; L.look(x, y, V.z);
 }
 // ---------- on the war map ----------
-export const callBoxes = () => (app.solo() ? '' : club().calls.map(callBox).join(''));
+export const callBoxes = () => club().calls.map(callBox).join('');
 export function helpBox() { // at the top of the overview
   const L = link(), s = L.mine, p = me();
-  if (app.solo()) return '';
   if (L.helping && s) return `<div class="box"><p>You are building in <b>${esc(s.n)}</b>, the burrow of ${esc(s.who)}. Its hosts and squads obey you too.</p><div class="row wrap gap">${p.seat === null ? btn('Stop building there', 'g_play', { k: L.self }) : btn(`Go back to ${esc(p.n)}`, 'g_play', { k: L.self })}</div></div>`;
   return '';
 }
-export const openTo = () => (app.solo() || !me() ? [] : sides().filter(s => s.id !== self() && s.seat !== null && link().mayBuild(s.id)));
+export const openTo = () => (!me() ? [] : sides().filter(s => s.id !== self() && s.seat !== null && link().mayBuild(s.id)));
 export function guildLine(b) { // under the name of a burrow on the map
-  if (app.solo() || !link().self) return '';
+  if (!link().self) return '';
   const g = guildAt(b.guild), g0 = mine();
   let h = g ? `<p>${b.id === self() ? 'You are' : `${esc(b.who)} is`} in the guild <b>${esc(g.n)}</b>.</p>` : '';
   if (b.id === self()) return h;

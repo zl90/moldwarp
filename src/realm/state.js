@@ -15,7 +15,7 @@ export function freshColor(R) { // the color that the fewest players have
 }
 const LORD_COLORS = ['#c02838', '#8a2a8c', '#b04a14', '#5a2ab0', '#8c1c50', '#a03030'];
 export const RULES = {
-  pvp: false, solo: false, size: 'small', years: 100, cap: 60,
+  pvp: false, size: 'small', years: 100, cap: 100,
   window: 8 * 3600, // beats that a sleeping burrow has before an assault
   grace: 120, warn: 60, truce: 12 * 3600, shieldDays: 28, shieldFolk: 12, hosts: 3, stale: 30 * 24 * 3600, guild: 12,
 };
@@ -34,6 +34,8 @@ export const isFoe = (w, s) => PEOPLES[w.civs[s.civ].p].foe;
 export const lordsOf = R => Object.values(R.sides).filter(s => s.kind === 'lord');
 export const livingLords = R => lordsOf(R).filter(s => !s.dead);
 export const playersOf = R => Object.values(R.sides).filter(s => s.kind === 'player' && s.seat !== null);
+// Who has a place on this server for good: everybody with a burrow or a guild, unless they stayed away for too long.
+export const holdersOf = R => Object.values(R.sides).filter(s => s.kind === 'player' && (s.seat !== null || s.guild) && R.t - (s.seen || s.born || 0) <= R.rules.stale);
 export const siteOn = (R, w, sq) => { const id = w.siteAt[sq]; return id === undefined || !R.sites[id] ? null : w.sites[id]; };
 export const seatOf = (R, sq) => playersOf(R).find(s => s.seat === sq);
 // Warlords rise in the largest towns of the vermin, well apart from each other.

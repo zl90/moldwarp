@@ -1,0 +1,35 @@
+# The live service on one machine with one address: the directory, two worlds, and Caddy, which gets the certificate.
+#   SITE=play.example.org docker compose up -d --build
+services:
+  directory:
+    build: .
+    image: moldwarp
+    command: node server/directory.mjs
+    restart: unless-stopped
+    stop_grace_period: 30s
+    environment:
+      PORT: 8700
+      PROXY: 1
+      SERVERS: '[{"address":"/s/free","inside":"http://free:8787"},{"address":"/s/rivals","inside":"http://rivals:8787"}]'
+    volumes: [directory:/data]
+  free:
+    image: moldwarp
+    depends_on: [directory]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment: { WORLD: free, DIRECTORY: 'http://directory:8700', PROXY: 1 }
+    volumes: [free:/data]
+  rivals:
+    image: moldwarp
+    depends_on: [directory]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment: { WORLD: rivals, DIRECTORY: 'http://directory:8700', PROXY: 1 }
+    volumes: [rivals:/data]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ['80:80', '443:443']
+    environment: { SITE: '${SITE:?Set SITE to your own domain name}' }
+    volumes: [./server/Caddyfile:/etc/caddy/Caddyfile:ro, caddy:/data]
+volumes: { directory: , free: , rivals: , caddy: }

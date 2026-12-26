@@ -386,7 +386,7 @@ export class Core {
       if (++this.ticks % BEAT === 0) War.beat(this);
     }
     if (!this.R.speed) for (const r of this.rooms.values()) this.guard(r, () => r.apply());
-    if (this.R.rules.solo || this.steps % 2 === 0) for (const r of this.rooms.values()) { r.flush(); if (r.stirred) this.peers(r); }
+    if (this.steps % 2 === 0) for (const r of this.rooms.values()) { r.flush(); if (r.stirred) this.peers(r); }
     if (this.clubStir) this.clubs();
     if (this.steps % 10 === 0) this.tidy();
     if (this.steps % 10 === 0 || (this.stir && this.steps % 3 === 0)) { this.stir = false; this.broadcast(); } // what somebody did just now shows at once
@@ -554,7 +554,6 @@ const TALK = {
     this.broadcast();
     return { ok: 1 };
   },
-  speed(c, { v }) { if (this.R.rules.solo && v in RATE) this.R.speed = Number(v); return { ok: 1 }; },
   rename(c, { h, name }) { const o = own(this, c, h), n = cleanName(name); if (o && n) o.n = n; return { ok: 1 }; },
 };
 Core.prototype.teams = function teams() { for (const s of playersOf(this.R)) this.sys(s.id, '_realm', { set: { team: s.team } }); for (const r of this.rooms.values()) r.order(0, '_sides', { sides: this.sidesFor(Object.keys(this.R.sides)) }); };

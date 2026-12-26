@@ -1,13 +1,12 @@
-// Four players in four browsers on one real server. Each raises a host, and all four fight over the same square.
+// Four players in four browsers, a directory and one real server. Each raises a host, and all four fight over the same square.
 //   npm run four               one window with the four screens in it, live
 //   npm run four -- [folder]   no window: the screens go to the folder as pictures, with the time of each
 // It needs Chrome, and Firefox and WebKit from `npx playwright install firefox webkit`.
 // The burrows get trained soldiers at the start, because the training alone takes hours.
 const { chromium, firefox, webkit } = require('playwright');
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { mkdirSync, writeFileSync } = require('node:fs');
 const http = require('node:http');
 const { join } = require('node:path');
-const { tmpdir } = require('node:os');
 const { pathToFileURL } = require('node:url');
 
 const OUT = process.argv[2] || '', SEEN = !OUT, BLANK = 9000, SIZE = { width: 412, height: 840 };
@@ -111,10 +110,10 @@ async function ground(core, load) {
   return list.sort((p, q) => p.cost - q.cost).slice(0, 16).map(q => ({ ...q, rough: rough(q) })).sort((p, q) => p.rough - q.rough)[0];
 }
 async function main() {
-  const root = join(__dirname, '..'), load = f => import(pathToFileURL(join(root, f)).href), data = mkdtempSync(join(tmpdir(), 'moldwarp-four-'));
-  const { serve } = await load('server/main.mjs'), { arm } = await load('test/realm-kit.js'), { hashOf } = await load('src/realm/pack.js');
-  const server = await serve({ port: 0, data, log: t => /listens|a new world/.test(t) || fault(`server: ${t}`), realms: [{ id: 'rivals', name: 'The Rival Hills', about: 'Every burrow for itself.', seed: 90113, rules: { pvp: true, size: 'pocket', years: 60, shieldDays: 0, shieldFolk: 0 } }] });
-  const core = server.realms.get('rivals').core, { m, seats } = await ground(core, load), url = `http://localhost:${server.port}/`, all = f => Promise.all(PLAYERS.map(f));
+  const root = join(__dirname, '..'), load = f => import(pathToFileURL(join(root, f)).href);
+  const { live } = await load('test/live-kit.js'), { arm } = await load('test/realm-kit.js'), { hashOf } = await load('src/realm/pack.js');
+  const L = await live([{ id: 'rivals', name: 'The Rival Hills', about: 'Every burrow for itself.', seed: 90113, rules: { pvp: true, size: 'pocket', years: 60, shieldDays: 0, shieldFolk: 0 } }]);
+  const { core, url } = L, { m, seats } = await ground(core, load), all = f => Promise.all(PLAYERS.map(f));
   PLAYERS.forEach((p, k) => { p.seat = seats[k].i; });
   if (SEEN) await wall.open();
   await all((p, k) => open(p, k, url)); await wait(1500);
@@ -162,6 +161,6 @@ async function main() {
   if (OUT) writeFileSync(join(OUT, 'log.json'), JSON.stringify(log));
   if (SEEN) await wall.close();
   await all(p => p.browser.close());
-  await server.close(); rmSync(data, { recursive: true, force: true });
+  await L.close(); for (const t of L.wrong()) fault(`server: ${t}`);
 }
 main().then(() => { console.log(bad ? `${bad} faults` : 'all is well'); process.exit(bad ? 1 : 0); }, e => { console.error(e); process.exit(1); });

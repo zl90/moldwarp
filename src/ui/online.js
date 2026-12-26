@@ -1,169 +1,203 @@
-// The shared war: the way in, the running connection, and what happens when the map under the player changes.
-// The realm runs on a server, or inside this page. Everything after the door is the same for both.
-import { $, esc, btn, on, sheet, hideSheet, toast, redraw, tickSheet } from './dom.js';
+// The way in: the directory, the list of servers, the running connection, and what happens when the map under the player changes.
+import { $, esc, btn, on, sheet, hideSheet, toast, redraw, tickSheet, pressing } from './dom.js';
 import { app, V } from './state.js';
 import { ic } from './glyphs.js';
 import { pic, paintAll } from './icons.js';
-import { Link, localWire } from '../net/link.js';
+import { Link } from '../net/link.js';
 import { Wire, urlOf } from '../net/wire.js';
-import { Core } from '../realm/core.js';
-import { growWorld } from '../realm/make.js';
-import { newRealm, playersOf } from '../realm/state.js';
-import { pack, unpack } from '../realm/pack.js';
-import { useWorld } from '../world/dims.js';
+import { Directory, OFFICIAL, baseOf, placeOf, pingOf } from '../net/directory.js';
+import { VERSION } from '../version.js';
+import { OFFLINE, title } from './setup.js';
 import * as War from './war.js';
 import * as Guild from './guild.js';
 import * as Store from '../store.js';
 
-const asks = new URLSearchParams(window.location.search);
-const net = { call: asks.get('join') ? { realm: asks.get('realm') || '', code: asks.get('join').slice(0, 12) } : null, wire: null, core: null, clock: 0, pace: 1, busy: false, offered: null, opened: 0 };
+const asks = new URLSearchParams(window.location.search), here = new window.URL('./', window.location.href).href;
+// goal: the server that the player wants to go to. code: the invitation of a guild there.
+const net = { dir: null, goal: asks.get('server') || '', code: (asks.get('join') || '').slice(0, 12), wire: null, server: null, home: null, opened: 0, busy: false, turn: 0 };
 const screen = h => { $('#screen').innerHTML = h; paintAll($('#screen')); };
-const frame = (title, body) => screen(`<div class="full"><header>${btn(ic('left'), 'title', { aria: 'Back' })}<h2>${esc(title)}</h2></header><div class="body">${body}</div></div>`);
-const waiting = t => screen(`<div class="full wait">${pic('f:mole')}<h1>${esc(t)}</h1><p id="far" class="dim"></p>${btn('Stop', 'online')}</div>`);
+const frame = (title, body, more = '') => screen(`<div class="full"><header>${btn(ic('left'), 'title', { aria: 'Back' })}<h2>${esc(title)}</h2>${more}</header><div class="body">${body}</div></div>`);
+const waiting = t => screen(`<div class="full wait">${pic('f:mole')}<h1>${esc(t)}</h1>${btn('Stop', 'r_stop')}</div>`);
 
 // ---------- what this device remembers ----------
-const book = (() => { try { return JSON.parse(localStorage.getItem('mw-net')) || {}; } catch { return {}; } })();
-book.known = book.known || {}; // address → { name, token }. A token is only ever sent to the address that gave it.
-const keep = () => { try { localStorage.setItem('mw-net', JSON.stringify(book)); } catch { /* private mode */ } };
-const localRealms = async () => (await Store.get('realms').catch(() => null)) || [];
+const book = (() => { try { return JSON.parse(localStorage.getItem('mw-live')) || {}; } catch { return {}; } })();
+book.known = book.known || {}; // address of a directory → { name, token }. A token is only ever sent to the address that gave it.
+const keep = () => { try { localStorage.setItem('mw-live', JSON.stringify(book)); } catch { /* private mode */ } };
 const cache = { get: k => Store.get(k), set: (k, v) => Store.set(k, v) };
+app.last = () => (book.last && book.known[book.last.base] ? book.last : null);
 
-// ---------- the door ----------
+// ---------- the directory ----------
+async function reach() { // the directory that was asked for, the one that served this page, the one from last time, or the official one
+  if (net.dir) return net.dir;
+  for (const a of [asks.get('dir'), here, book.base, OFFICIAL]) {
+    const base = baseOf(a);
+    if (!base) continue;
+    const d = new Directory(base, (book.known[base] || {}).token || '');
+    if (await d.find()) { d.name = (book.known[base] || {}).name || ''; net.dir = d; return d; }
+  }
+  return null;
+}
 async function door() {
-  await stop();
-  const asked = new URLSearchParams(window.location.search).get('server');
-  if (net.call && asked) { net.offered = asked; book.address = asked; }
-  if (net.offered === null) net.offered = asked || await hereToo();
-  if (net.offered && !book.address) book.address = net.offered;
-  const mine = await localRealms(), a = book.address || '', who = book.known[urlOf(a)];
-  frame('The shared war', `${net.call ? '<div class="box"><p><b>A friend invites you to their guild.</b> Sign in below, or make a new account. Then you can build together.</p></div>' : ''}<p>One world map, and everybody on it. March your squads over any square, fight each battle blow by blow, and take the land from the warlords.</p>
-  <h3>On this device</h3><p class="dim">You alone against the warlords. It needs no server, and you can pause.</p>
-  ${mine.map(r => `<div class="li">${btn(`<span class="grow"><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span>`, 'r_local', { k: r.id, cls: 'grow li' })}${btn(ic('close'), 'r_del', { k: r.id, cls: 'bad', aria: 'Delete this realm' })}</div>`).join('')}
-  ${btn(mine.length ? 'Start another realm' : 'Start a realm here', 'r_new', { cls: 'pri wide' })}
-  <h3>With other players</h3><p class="dim">You need the address of a Moldwarp server. Anybody can run one.</p>
-  <div class="row"><input id="saddr" class="grow" value="${esc(a)}" placeholder="moldwarp.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Server address"></div>
-  ${who ? `<div class="row wrap gap">${btn(`Go on as ${esc(who.name)}`, 'r_again', { cls: 'pri' })}${btn('Sign out', 'r_out')}</div>` : ''}
+  stop();
+  const n = ++net.turn;
+  if (!net.dir) waiting('Looking for the servers…');
+  const d = await reach();
+  if (n !== net.turn) return;
+  if (!d) { nowhere(); return; }
+  if (d.stale) { frame('A new version', `<p>The servers run version ${esc(d.about.version)}, and this page is version ${VERSION}. Both must be the same.</p><p>Load the page again. If that does not help, the page and the servers were not updated together.</p>${btn('Load the page again', 'r_reload', { cls: 'pri wide' })}`); return; }
+  if (!d.token) { signForm(); return; }
+  if (net.goal) { const id = net.goal; net.goal = ''; join(id); return; }
+  servers();
+}
+function nowhere() {
+  frame('No servers found', `<p>${OFFICIAL || book.base ? 'The directory of servers does not answer. Look at your connection, or try again in a few minutes.' : 'The official servers are not open yet.'}</p>
+  <p>You can play alone in the meantime. The offline game is a page of its own, and it keeps the burrows that you saved on this device.</p><div class="row wrap gap"><a class="go" href="${OFFLINE}">Play offline</a>${btn('Try again', 'online')}</div>
+  <h3>Another directory</h3><p class="dim">If somebody runs the servers for you, type the address of their directory.</p>
+  <div class="row"><input id="daddr" class="grow" value="${esc(book.base || '')}" placeholder="moldwarp.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address of the directory">${btn('Go', 'r_dir')}</div>`);
+}
+async function other() { // a directory that the player typed in
+  const base = baseOf($('#daddr').value);
+  if (!base) { toast('That is not an address.'); return; }
+  if (window.location.protocol === 'https:' && base.startsWith('http:')) { toast('A page with a secure address can speak only to a secure directory. Open that address in the browser instead.', 2); return; }
+  const n = ++net.turn, d = new Directory(base, (book.known[base] || {}).token || '');
+  waiting('Looking for the servers…');
+  const found = await d.find();
+  if (n !== net.turn) return;
+  if (!found) { nowhere(); toast('There is no directory at that address.', 2); return; }
+  book.base = base; keep();
+  net.dir = d; d.name = (book.known[base] || {}).name || '';
+  door();
+}
+function signForm() {
+  const invited = net.code ? '<div class="box"><p><b>A friend invites you to their guild.</b> Sign in below, or make a new account. Then you can build together.</p></div>' : '';
+  frame('Sign in', `${invited}<p>One account is good for every server on the list. You need only a name and a password.</p>
   <div class="gap"><input id="sname" class="wide0" value="" placeholder="Your name" maxlength="20" autocomplete="username" autocapitalize="words" aria-label="Your name"></div>
   <div class="gap"><input id="spass" class="wide0" type="password" placeholder="Password, 8 characters or more" maxlength="200" autocomplete="current-password" aria-label="Password"></div>
-  <div class="row wrap gap">${btn('Sign in', 'r_in', { cls: who ? '' : 'pri' })}${btn('Make a new account', 'r_make')}</div><p class="dim">Choose a password that you use nowhere else.</p>`);
+  <div class="row wrap gap">${btn('Sign in', 'r_in', { cls: 'pri' })}${btn('Make a new account', 'r_make')}</div><p class="dim">Choose a password that you use nowhere else. Nobody can send you a new one, so write it down.</p>`);
 }
-// When the game itself came from a Moldwarp server, offer that server first.
-async function hereToo() {
-  try { const r = await fetch('status', { cache: 'no-store' }), o = r.ok ? await r.json() : null; return o && o.realms && o.version ? window.location.host : ''; } catch { return ''; }
-}
-async function signIn(make, token) {
-  if (net.busy) return;
-  const a = $('#saddr').value.trim(), url = urlOf(a), name = $('#sname').value.trim(), pass = $('#spass').value;
-  if (!url) { toast('Type the address of a server first.'); return; }
-  if (window.location.protocol === 'https:' && url.startsWith('ws:') && !/^ws:\/\/(localhost|127\.)/.test(url)) { toast('A page with a secure address can speak only to a secure server. Use an address that begins with https.', 2); return; }
-  if (!token && (!name || !pass)) { toast('Type your name and your password.'); return; }
+async function signIn(make) {
+  const d = net.dir, name = $('#sname').value.trim(), pass = $('#spass').value;
+  if (net.busy || !d) return;
+  if (!name || !pass) { toast('Type your name and your password.'); return; }
   net.busy = true;
-  const wire = new Wire(url, cache), r = await wire.sign(token ? { token: book.known[url].token } : { name, pass, make: make ? 1 : 0 });
+  const r = await d.sign(name, pass, make);
   net.busy = false;
-  if (r.why) { wire.close(); if (token && /sign in/.test(r.why)) { delete book.known[url]; keep(); door(); } toast(r.why, 2); return; }
-  book.address = a; book.known[url] = { name: r.name, token: wire.token }; keep();
-  net.wire = wire;
+  if (r.why) { toast(r.why, 2); return; }
+  book.known[d.base] = { name: r.name, token: r.token }; keep();
   $('#toasts').replaceChildren();
-  const d = net.call && r.realms.find(q => q.id === net.call.realm);
-  if (d) { join(d.id); return; }
-  if (net.call) { toast('The realm of your invitation is not on this server.', 2); net.call = null; }
-  choose(r);
+  door();
 }
-function choose(r) {
-  screen(`<div class="full"><header>${btn(ic('left'), 'online', { aria: 'Back' })}<h2>Choose a realm</h2></header><div class="body"><p class="dim">Signed in as ${esc(r.name)}. A realm never stops. While you are away your burrow sleeps, and nothing goes hungry.</p>
-  ${r.realms.map(d => btn(`<span class="grow"><b>${esc(d.name)}</b><small class="whole">${esc(d.about)}</small><small>${d.players} of ${d.cap} burrows, ${d.online} online now${d.burrow ? `. Yours is ${esc(d.burrow)}` : ''}</small></span><em>${d.pvp ? 'player against player' : 'together'}</em>`, 'r_join', { k: d.id, cls: 'li' })).join('') || '<p>This server has no realms.</p>'}</div></div>`);
+function signOut(quiet) {
+  const d = net.dir;
+  if (!d) return;
+  if (!quiet) d.out();
+  d.token = ''; delete book.known[d.base]; delete book.last; keep();
+  door();
 }
+
+// ---------- the list of servers ----------
+const pings = new Map();
+let list = null, listing = 0, later = 0;
+const lagWord = ms => { if (ms < 0) return 'no way there from here'; return ms < 1 ? '1 ms' : `${ms} ms`; };
+function trouble(s) { // why nobody can go there now
+  if (!s.up) return 'It does not answer at the moment.';
+  if (s.version !== VERSION) return `It runs version ${s.version}, and your game is version ${VERSION}.`;
+  if (s.other) return 'It belongs to another directory.';
+  return s.full ? `All ${s.cap} places are taken.` : '';
+}
+function serverRow(s) {
+  const why = trouble(s), lag = pings.get(s.id), facts = s.id ? `${s.online} of ${s.cap} players online, ${s.burrows === 1 ? '1 burrow' : `${s.burrows} burrows`}` : '';
+  const tail = s.id && s.up ? `<em class="srv"><span>${s.pvp ? 'Rivals' : 'Together'}</span><span class="${lag < 0 ? 'ill' : ''}">${lag === undefined ? '…' : lagWord(lag)}</span></em>` : '';
+  return btn(`<span class="grow"><b>${esc(s.name)}</b>${s.about ? `<small class="whole">${esc(s.about)}</small>` : ''}<small class="whole">${why ? `<span class="ill">${esc(why)}</span>` : facts}</small>${s.mine ? `<small class="mine">Your burrow: ${esc(s.mine)}</small>` : ''}</span>${tail}`, 'r_join', { k: s.id || '', cls: 'li', off: !!why });
+}
+function drawServers() {
+  const e = $('#servers');
+  if (!e || !list) return;
+  if (pressing() && e.dataset.was) { clearTimeout(later); later = setTimeout(drawServers, 60); return; } // a finger on a row must not lose it
+  const near = net.dir.about.lan, h = `<h3>Official servers</h3>${list.official.map(serverRow).join('') || '<p class="dim">There are none yet.</p>'}${near ? `<h3>On your network</h3>${list.near.map(serverRow).join('') || '<p class="dim">No other server was found on this network. When somebody starts one, it appears here by itself.</p>'}` : ''}`;
+  if (e.dataset.was !== h) { e.dataset.was = h; e.innerHTML = h; }
+}
+async function servers() {
+  const d = net.dir, n = ++listing;
+  frame('Choose a server', `<div id="servers"><p class="dim">Asking for the list…</p></div><p class="dim">Signed in as ${esc(d.name)}. A server never stops. While you are away your burrow sleeps, and nothing goes hungry. You can have a burrow on every server.</p>`, btn('Sign out', 'r_out'));
+  drawServers(); // the list from last time, until the new one is here
+  while (n === listing && $('#servers')) {
+    if (!document.hidden) {
+      const r = await d.servers();
+      if (n !== listing || !$('#servers')) return;
+      if (r.code === 401) { signOut(true); toast('Please sign in again.', 1); return; }
+      if (r.why) { if (!list) $('#servers').innerHTML = `<p class="ill">${esc(r.why)}</p>`; else toast(r.why, 1); } else {
+        list = r; d.name = r.name; drawServers();
+        for (const s of [...r.official, ...r.near]) if (s.id && s.up) pingOf(placeOf(s.address, d.base)).then(ms => { const was = pings.get(s.id); pings.set(s.id, ms < 0 || was === undefined || was < 0 ? ms : Math.round(was * .6 + ms * .4)); if (n === listing) drawServers(); });
+      }
+    }
+    await new Promise(f => { setTimeout(f, 4000); });
+  }
+}
+
+// ---------- going to a server ----------
 async function join(id) {
-  if (!net.wire) { door(); return; }
+  const n = ++net.turn, d = net.dir;
+  listing++;
   waiting('Fetching the world…');
-  const link = new Link(net.wire), w = net.wire;
-  w.on = { lost: n => { const was = net.down; line(false); War.refresh(); if (!was) toast(n ? 'The connection is gone. Your last orders may be lost. Trying again…' : 'The connection is gone. Trying again…', 2); }, back: () => { line(true); toast('Back in the realm.', 1); }, refused: why => { toast(why, 2); stop(); door(); } };
+  const back = (why, lvl = 2) => { if (n !== net.turn) return; stop(); net.code = ''; servers(); toast(why, lvl); };
+  const t = await d.ticket(id);
+  if (n !== net.turn) return;
+  if (t.code === 401) { net.goal = id; signOut(true); toast('Please sign in again.', 1); return; }
+  if (t.why) { back(t.why); return; }
+  const w = net.wire = new Wire(urlOf(placeOf(t.address, d.base)), cache), r = await w.sign({ ticket: t.ticket });
+  if (n !== net.turn) { w.close(); return; }
+  if (r.why) { back(r.why); return; }
+  net.server = { id, name: t.name };
+  book.last = { base: d.base, id, name: t.name, burrow: '' }; keep();
+  const link = new Link(w);
+  w.renew = () => d.ticket(id);
+  w.on = {
+    lost: k => { const was = net.down; line(false); War.refresh(); if (!was) toast(k ? 'The connection is gone. Your last orders may be lost. Trying again…' : 'The connection is gone. Trying again…', 2); },
+    back: () => { line(true); toast('Back in the realm.', 1); }, refused: why => { stop(); door(); toast(why, 2); },
+  };
   begin(link);
   await w.join(id, link);
 }
-
-// ---------- a realm inside this page ----------
-const ioFor = id => ({
-  save: (k, b) => Store.set(`realm:${id}:${k}`, b).catch(e => toast(`Could not save the realm: ${e.message}`, 2)), load: k => Store.get(`realm:${id}:${k}`).catch(() => null), drop: k => Store.del(`realm:${id}:${k}`).catch(() => {}),
-  zip: b => b, log: t => console.warn(t),
-});
-let growing = 0;
-async function newLocal() {
-  await stop();
-  const n = ++growing, seed = Math.floor(Math.random() * 1e9), g = growWorld(seed, 'pocket', 100);
-  waiting('Raising the land…');
-  await new Promise(r => { setTimeout(r, 40); });
-  let s = g.next();
-  while (!s.done) {
-    const end = performance.now() + 30;
-    while (!s.done && performance.now() < end) s = g.next();
-    const e = $('#far');
-    if (n !== growing || !e) return;
-    if (!s.done) e.textContent = `Year ${Math.round(s.value * 100)} of 100`;
-    await new Promise(r => { setTimeout(r, 0); });
-  }
-  const id = `r${Date.now().toString(36)}`, world = s.value, R = newRealm(world, { id, rules: { pvp: false, solo: true, size: 'pocket', cap: 1, window: 600 } }), io = ioFor(id);
-  R.speed = 0;
-  await io.save('world', pack(world));
-  await io.save('realm', pack(R));
-  await Store.set('realms', [{ id, name: world.name[0].toUpperCase() + world.name.slice(1), sub: 'No burrow yet', t: Date.now() }, ...await localRealms()]);
-  if (n === growing) runLocal(world, R, io);
-}
-async function openLocal(id) {
-  await stop();
-  waiting('Unrolling the map…');
-  const io = ioFor(id), [w, r] = await Promise.all([io.load('world'), io.load('realm')]);
-  if (!w || !r) { toast('That realm is damaged and cannot be opened.', 2); door(); return; }
-  try { const R = unpack(r); R.speed = 0; await runLocal(unpack(w), R, io); } catch (e) { console.error(e); stop(); door(); toast(`Could not open that realm: ${e.message}`, 2); }
-}
-async function runLocal(world, R, io) {
-  useWorld(world);
-  const core = new Core(R, world, io), me = playersOf(R)[0];
-  await core.resume();
-  net.core = core;
-  const link = new Link(localWire(core, me ? me.id : 0));
-  begin(link);
-  link.wire.open(link);
-  net.clock = setInterval(() => { if (!document.hidden) try { core.step(); } catch (e) { console.error(e); } }, 100);
-}
-async function saveLocal() {
-  const c = net.core;
-  if (!c) return;
-  const me = playersOf(c.R)[0], l = await localRealms(), e = l.find(q => q.id === c.R.id);
-  if (e) { e.sub = me ? `${me.n}, ${me.folk} folk, day ${Math.floor(c.R.t / 60) + 1}` : 'No burrow yet'; e.t = Date.now(); }
-  await Promise.all([c.saveAll(), Store.set('realms', l.sort((a, b) => b.t - a.t))]);
-}
-async function dropLocal(id) {
-  const n = await localRealms(), io = ioFor(id), r = await io.load('realm');
-  await Store.set('realms', n.filter(q => q.id !== id));
-  if (r) { const R = unpack(r); for (const s in R.sides) await io.drop(`b${s}`); for (const f of R.fights) await io.drop(`f${f.id}`); }
-  await io.drop('world'); await io.drop('realm');
-  hideSheet(); door();
+function homeward(link) { // the directory remembers where the burrows of the player are, so that every device can show them
+  const p = link.person, n = p && p.seat !== null && p.seat !== undefined ? p.n : '';
+  if (!net.server || net.home === n) return;
+  net.home = n;
+  if (book.last && book.last.id === net.server.id) { book.last.burrow = n; keep(); }
+  net.dir.home(net.server.id, n);
 }
 
 // ---------- the running realm ----------
 const line = up => { net.down = !up; $('#noline').hidden = up; };
 let news = 0;
 function begin(link) {
-  app.link = link; line(true); net.want = null; news = 0;
+  app.link = link; line(true); net.want = null; net.home = null; news = 0;
   Guild.fresh();
   link.on = {
     role: m => { Guild.roleChanged(m); War.refresh(); }, club: () => { Guild.clubNews(); tickSheet(); War.refresh(); }, peers: Guild.peers, other: Guild.flash,
     welcome: () => { V.team = link.mine ? link.mine.team : ''; if (net.want) backTo(net.want, link.room); else if (!$('.warscr')) War.show(); called(); },
-    map: () => { V.team = link.mine ? link.mine.team : V.team; chatter(); War.refresh(); tickSheet(); },
+    map: () => { V.team = link.mine ? link.mine.team : V.team; homeward(link); chatter(); War.refresh(); tickSheet(); },
     open: (G, m, again) => { net.opened++; net.want = m.kind === 'burrow' && m.side === link.side ? 'home' : { at: m.fight ? m.fight.at : (link.sideOf(m.side) || {}).seat }; app.showRoom(G, again); if (again) redraw(); },
     out: (m, was) => { net.want = null; app.closeRoom(m, was); },
     note: n => app.tell(n),
     speed: () => app.look(), stray: n => { if (n === 4) toast('The picture had to be fetched again more than once. If it goes on, reload the page.', 1); }, fault: () => toast('Something went wrong with the map. It is fetched again.', 2),
   };
 }
+app.begin = begin;
 function called() { // the code from an invitation, used once
-  const c = net.call;
-  if (!c || net.core) return;
-  net.call = null;
+  if (!net.code) return;
+  const code = net.code;
+  net.code = '';
   window.history.replaceState(window.history.state, '', window.location.pathname);
-  Guild.byCode(c.code);
+  Guild.byCode(code);
 }
+app.invited = () => !!net.code || !!net.goal;
+app.inviteUrl = code => { // localhost would mean the device of the friend, so the address on the network takes its place
+  const d = net.dir, local = d && d.base === here, u = new window.URL(local && /^(localhost|127\.)/.test(window.location.hostname) && d.about.page ? d.about.page : here);
+  u.searchParams.set('server', net.server ? net.server.id : ''); u.searchParams.set('join', code);
+  if (d && !local && d.base !== baseOf(OFFICIAL)) u.searchParams.set('dir', d.base);
+  return u.href;
+};
 function chatter() { // show a new word from somebody else, once
   const l = app.link.map.get('chat') || [], e = l[l.length - 1], first = news === 0;
   if (!e || e.id <= news) { if (first) news = 1; return; }
@@ -193,17 +227,13 @@ async function backTo(where, was) {
 }
 for (const [t, k] of [[document, 'visibilitychange'], [window, 'online']]) t.addEventListener(k, () => { if (!document.hidden && net.wire) net.wire.nudge(); });
 function stop() {
-  growing++;
-  if (net.clock) clearInterval(net.clock);
-  net.clock = 0;
-  const l = app.link, w = net.wire, saved = net.core ? saveLocal() : null;
-  net.core = null; net.wire = null; net.want = null; app.link = null; line(true);
+  net.turn++; listing++;
+  const l = app.link, w = net.wire;
+  net.wire = null; net.want = null; net.server = null; app.link = null; line(true);
   V.team = '';
   if (l) { l.on = {}; l.close(); } else if (w) w.close();
-  return saved; // a promise when the realm is on this device
 }
 app.shut = stop;
-app.saveRealm = saveLocal;
 app.goTo = async where => {
   const l = app.link, r = l && l.room;
   if (where === 'home' && app.G && l.G === app.G && r && r.kind === 'burrow' && r.side === l.side) { app.closeMap(); return true; } // it is open already
@@ -213,22 +243,16 @@ app.found = async (site, plan, name) => {
   const link = app.link, r = await link.ask('found', { sq: site.i, plan, name });
   if (r.why) { toast(r.why, 2); return; }
   hideSheet();
-  if (net.core) { net.pace = 1; await saveLocal(); }
   if (!await goTo('home')) return;
-  sheet(name, () => `<p>Seven moles, a cart, and a hill nobody has dug yet. The square is yours, and so are the squares around it.</p><p>Dig a shaft, get everyone under a roof, and brew something. When you have a squad with weapons, open <b>Realm</b> below and march over the map.</p><div class="row wrap gap">${btn('Begin', 'begin', { cls: 'pri' })}${btn('How the war works', 'r_help')}</div>`);
+  sheet(name, () => `<p>Seven moles, a cart, and a hill nobody has dug yet. The square is yours, and so are the squares around it.</p><p>Dig a shaft, get everyone under a roof, and brew something. When you have a squad with weapons, open <b>Realm</b> below and march over the map.</p><div class="row wrap gap">${btn('Begin', 'begin', { cls: 'pri' })}${btn('How to play', 'thelp')}${btn('How the war works', 'r_help')}</div>`);
 };
-// Only a realm on this device can be paused.
-app.pace = v => { if (!net.core) { toast('Everybody shares one clock here, so nobody can stop it.'); return; } if (v) net.pace = v; app.link.wire.send({ k: 'speed', v }); };
-app.halt = () => app.pace(app.link.speed ? 0 : net.pace);
-app.solo = () => !!net.core;
 app.offline = () => !!net.down;
-app.address = () => book.address || '';
-app.invited = () => !!net.call;
 
 on({
-  online: door, r_in: () => signIn(false), r_make: () => signIn(true), r_again: () => signIn(false, true),
-  r_out: () => { const url = urlOf($('#saddr').value), k = book.known[url]; if (k) { const w = new Wire(url); w.sign({ token: k.token }).then(() => { w.send({ k: 'bye', token: k.token }); setTimeout(() => w.close(), 400); }); } delete book.known[url]; keep(); door(); },
-  r_join: d => join(d.k), r_new: newLocal, r_local: d => openLocal(d.k),
-  r_del: d => sheet('Delete this realm?', () => `<p>The whole realm and your burrow in it will be gone for good.</p><div class="row gap">${btn('Delete it', 'r_dely', { k: d.k, cls: 'bad' })}${btn('No', 'close')}</div>`), r_dely: d => dropLocal(d.k),
-  r_leave: () => sheet('Leave the realm?', () => `<p>${net.core ? 'The realm is saved, and waits for you.' : 'The realm goes on without you. Your burrow falls asleep a little after you leave, and nobody in it grows old or hungry. Hosts that you sent out stay where they are.'}</p><div class="row gap">${btn('Leave', 'title', { cls: 'pri' })}${btn('Stay', 'close')}</div>`),
+  online: door, r_stop: () => { stop(); net.goal = ''; if (net.dir && net.dir.token) servers(); else title(); },
+  r_in: () => signIn(false), r_make: () => signIn(true), r_out: () => signOut(), r_dir: other, r_reload: () => window.location.reload(),
+  r_last: () => { const l = app.last(); if (l) { if (net.dir && net.dir.base !== l.base) net.dir = null; book.base = l.base; net.goal = l.id; } door(); },
+  r_join: d => { if (d.k) join(d.k); },
+  r_leave: () => sheet('Leave the realm?', () => `<p>The realm goes on without you. Your burrow falls asleep a little after you leave, and nobody in it grows old or hungry. Hosts that you sent out stay where they are.</p><div class="row wrap gap">${btn('Leave', 'title', { cls: 'pri' })}${btn('Another server', 'r_other')}${btn('Stay', 'close')}</div>`),
+  r_other: () => { hideSheet(); app.leaveGame(); door(); },
 });

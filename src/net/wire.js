@@ -1,4 +1,4 @@
-// A wire to a server. It signs the player in, fetches the world once, and comes back by itself when the connection drops.
+// A wire to a server. It shows the ticket of the player, fetches the world once, and comes back by itself when the connection drops.
 import { unpack } from '../realm/pack.js';
 import { gunzip } from './link.js';
 import { VERSION } from '../version.js';
@@ -6,7 +6,7 @@ import { VERSION } from '../version.js';
 export function urlOf(address) {
   let a = String(address || '').trim().replace(/\/+$/, '');
   if (!a) return '';
-  if (!/^\w+:\/\//.test(a)) a = `${/^(localhost|127\.|\[|10\.|192\.168\.)/.test(a) ? 'ws' : 'wss'}://${a}`;
+  if (!/^\w+:\/\//.test(a)) a = `${/^(localhost|127\.|\[|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) ? 'ws' : 'wss'}://${a}`;
   a = a.replace(/^http/, 'ws');
   return a.endsWith('/play') ? a : `${a}/play`;
 }
@@ -21,7 +21,7 @@ const LOOK = 1000, QUIET = 10, LARGE = 30, FETCH = new Set(['join', 'enter', 'wa
 export class Wire {
   constructor(url, cache) { this.url = url; this.cache = cache; this.ws = null; this.link = null; this.token = ''; this.realm = ''; this.shut = false; this.tries = 0; this.on = {}; this.key = ''; this.quiet = 0; this.large = false; this.slow = 1; this.clock = 0; this.soon = 0; }
   emit(k, ...a) { if (this.on[k]) this.on[k](...a); }
-  // who: { token } or { name, pass, make }
+  // who: { ticket } from the directory, or { token }, the pass that this server gave for a ticket
   sign(who) {
     this.signing = true;
     return new Promise(ok => {
@@ -92,10 +92,16 @@ export class Wire {
   async again() {
     this.soon = 0;
     if (this.shut) return;
-    const r = await this.sign({ token: this.token });
-    if (r.why) { if (/sign in|version/.test(r.why)) { this.shut = true; this.emit('refused', r.why); } return; }
+    let r = await this.sign({ token: this.token });
+    if (r.why && /sign in/.test(r.why) && this.renew) { // the pass is too old, so the directory must write a new ticket
+      const t = await this.renew();
+      if (this.shut) return;
+      if (t.why && t.code !== 401) { if (this.ws) this.hang(this.ws); this.lost(); return; }
+      r = t.why ? t : await this.sign({ ticket: t.ticket });
+    }
+    if (r.why) { if (r.full || /sign in|version/.test(r.why)) { this.shut = true; this.emit('refused', r.why); } return; }
     this.emit('back');
     await this.join(this.realm, this.link);
   }
-  close() { this.shut = true; clearInterval(this.clock); clearTimeout(this.soon); if (this.ws) this.ws.close(); }
+  close() { this.shut = true; clearInterval(this.clock); clearTimeout(this.soon); if (this.ws) { if (this.ws.readyState === 1) this.ws.send('{"k":"bye"}'); this.ws.close(); } }
 }

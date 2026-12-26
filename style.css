@@ -161,7 +161,7 @@ canvas.big.model{display:block;width:100%;height:190px;object-fit:contain;backgr
 .name h1{font:800 clamp(58px,19vw,104px)/.86 var(--title);margin:0;letter-spacing:-.01em;text-shadow:0 2px 0 #1c1613,2px 0 0 #1c1613,-2px 0 0 #1c1613,0 6px 0 #1c1613}
 .name p{margin:12px auto 0;max-width:270px;font-size:17px;line-height:1.2;font-weight:800;text-shadow:0 1px 0 #1c1613,1px 0 0 #1c1613,-1px 0 0 #1c1613,0 2px 0 #1c1613}
 .btns{position:absolute;left:0;right:0;margin:auto;bottom:calc(var(--sb) + 5vh);width:min(330px,calc(100vw - 36px));display:grid;grid-template-columns:1fr 1fr;gap:9px;max-height:50vh;overflow-y:auto;touch-action:pan-y;scrollbar-width:none}
-.btns button{min-height:48px;font-weight:800}.btns .full-w{grid-column:1/3}.btns .pri{min-height:58px;font-size:19px}
+.btns button{min-height:48px;font-weight:800}.btns .full-w{grid-column:1/3}.btns a{min-height:48px}.btns .pri{min-height:58px;font-size:19px}
 .wait{align-items:center;justify-content:center;gap:18px;background:#1c1613;color:#efe8d8;text-align:center}.wait canvas{width:80px;height:96px;animation:dig .5s steps(2) infinite alternate}.wait h1{font:700 32px/1.1 var(--title);margin:0}
 @keyframes dig{to{transform:translate(4px,2px)}}
 
@@ -225,3 +225,9 @@ body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(-
 #peers button{pointer-events:auto;min-height:34px;padding:3px 9px 4px 7px;font-size:15px;font-weight:800;display:flex;align-items:center;gap:6px;flex:none;white-space:nowrap}#peers .dot{width:12px;height:12px}#peers span{align-self:center;font-weight:800}
 body:has(#peers:not([hidden])):not(:has(#screen>*)):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(--st) + 124px)}
 .code{text-align:center}.code b{font:700 30px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.08em;user-select:all;-webkit-user-select:all}.link{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+
+/* ---------- the list of servers ---------- */
+a.go,.btns a{display:grid;place-items:center;text-align:center;font-weight:800;line-height:1.15;text-decoration:none;color:var(--tx);background:var(--btn);border:2px solid var(--edge);border-bottom-width:4px;clip-path:var(--nick);padding:7px 12px;min-height:42px}
+.li em.srv{display:grid;justify-items:end;gap:3px;white-space:nowrap}.li .srv span{align-self:auto}
+#servers .li .grow small+small{color:var(--dim)}#servers .li .grow small.mine{color:var(--grn);font-weight:800}#servers button.li:disabled{opacity:1}#servers button.li:disabled b{color:var(--dim)}
+#screen header [data-a=r_out]{flex:none}

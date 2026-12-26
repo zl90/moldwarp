@@ -1,4 +1,4 @@
-// Long games played alone: a scripted player builds and trades, somebody else gives odd orders in between, and enemies come.
+// Long games of one burrow, without a server: a scripted player builds and trades, somebody else gives odd orders in between, and enemies come.
 // Now and then the game is saved and opened again. The opened copy must go on exactly like the one that was never put away.
 //   node scripts/years.mjs [first seed, 1] [number of seeds, 4] [years, 12] [odd orders per day, 6]
 import assert from 'node:assert/strict';

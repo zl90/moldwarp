@@ -108,7 +108,7 @@ export function show(sq) {
   if (V.tool) app.setTool(null);
   hooks.showOnMap = i => { hideSheet(); if (!here()) show(i); else { pickSquare(i); st.map.zoom = Math.max(3, st.map.zoom); st.map.centre(i); } };
   if (sq !== undefined) st.sel = sq;
-  $('#screen').innerHTML = `<div class="full mapscr warscr"><header>${btn(ic('left'), 'r_back', { aria: 'Back' })}<h2>${esc(L.realm.name[0].toUpperCase() + L.realm.name.slice(1))}</h2>${app.solo() ? btn(ic(L.speed ? 'pause' : 'play'), 'pause', { aria: 'Pause or resume', id: 'rpause', now: L.speed ? 'pause' : 'play', cls: L.speed ? '' : 'on' }) : ''}${btn('News', 'r_news')}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${SHOWN.map(([k, n]) => btn(n, 'r_layer', { k, cls: st.layer === k ? 'on' : '' })).join('')}${btn('ASCII', 'r_ascii', { cls: V.ascii ? 'on' : '' })}</div><div id="lkey" class="legend"></div><div class="body" id="below"></div></div>`;
+  $('#screen').innerHTML = `<div class="full mapscr warscr"><header>${btn(ic('left'), 'r_back', { aria: 'Back' })}<h2>${esc(L.realm.name[0].toUpperCase() + L.realm.name.slice(1))}</h2>${btn('News', 'r_news')}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${SHOWN.map(([k, n]) => btn(n, 'r_layer', { k, cls: st.layer === k ? 'on' : '' })).join('')}${btn('ASCII', 'r_ascii', { cls: V.ascii ? 'on' : '' })}</div><div id="lkey" class="legend"></div><div class="body" id="below"></div></div>`;
   const first = !st.map || st.map.w !== L.world, old = st.map, m = st.map = new WorldMap($('#wmap'), L.world);
   m.under = under; m.over = over; m.more = labels; m.onPick = (x, y) => pickSquare(x + y * WW); m.ascii = V.ascii;
   if (first) st.sel = sq ?? -1; else { m.zoom = old.zoom; m.x = old.x; m.y = old.y; }
@@ -130,8 +130,6 @@ export function frame(now) { // called for each frame while the war map is open
   if (!here() || now - drawn < 160 || st.map.g) return;
   drawn = now;
   st.map.draw();
-  const p = $('[data-id=rpause]'), want = link().speed ? 'pause' : 'play';
-  if (p && p.dataset.now !== want) { p.dataset.now = want; p.innerHTML = ic(want); p.classList.toggle('on', want === 'play'); }
   if (now - st.at > 900) panel();
 }
 function panel(fresh) {
@@ -160,7 +158,7 @@ function overview() {
   const own = hosts().filter(mine), foes = hosts().filter(h => !friend(h) && h.path.length && h.path[h.path.length - 1] === m.seat), siege = sieges().find(g => g.side === m.id);
   return `${down}${helpBox()}${siege ? `<div class="box"><p class="ill"><b>${esc(nameOf(siege.by))} stands before our gates.</b> ${siege.k === 'camp' ? `The assault begins in ${lasts(siege.due - link().now)}.` : 'They are inside!'}</p></div>` : ''}${foes.map(h => `<p class="ill">${esc(h.n)} marches on us, ${h.c} strong. They will be here in ${lasts(wayLeft(h))}.</p>`).join('')}
   ${callBoxes()}
-  <div class="row wrap">${btn('Go into the burrow', 'r_home', { cls: 'pri' })}${btn('Raise a host', 'r_raise')}${app.solo() ? '' : btn('Guild', 'guild')}</div>
+  <div class="row wrap">${btn('Go into the burrow', 'r_home', { cls: 'pri' })}${btn('Raise a host', 'r_raise')}${btn('Guild', 'guild')}</div>
   <p class="dim">${esc(m.n)}: ${count(m.folk, 'mole')}, ${count(m.land.length, 'square')} of land, score ${num(m.score)}.</p>
   <h3>Your hosts</h3>${own.map(hostRow).join('') || '<p class="dim">None are out. A host is one or more of your squads, on the march. Tap any square to send one there.</p>'}
   ${fights().length ? `<h3>Battles now</h3>${fights().map(fightRow).join('')}` : ''}
@@ -169,7 +167,6 @@ function overview() {
 }
 
 function together() { // for those who have no burrow: help somebody, or join a guild
-  if (app.solo()) return '';
   return `${callBoxes()}<h3>Build with a friend</h3>${openTo().map(s => btn(`${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)} lets you build here</small></span>${ic('right')}`, 'g_play', { k: s.id, cls: 'li' })).join('')}<p class="dim">You need no burrow of your own for that. Join the guild of your friend, and they can let you build in theirs.</p><div class="row wrap gap">${btn('Guild', 'guild')}</div>`;
 }
 
@@ -283,7 +280,7 @@ function findSpot() { // a safe place with water, not too far from the middle of
 
 // ---------- news, burrows, chat ----------
 const TABS = [['news', 'News'], ['rank', 'Burrows'], ['chat', 'Chat']];
-function news() { sheet('The realm', () => BODY[st.tab](), { live: 1, tall: 1, tabs: TABS.filter(t => t[0] !== 'chat' || !app.solo()).map(([k, n]) => btn(n, 'r_tab', { k, cls: k === st.tab ? 'on' : '' })).join('') }); }
+function news() { sheet('The realm', () => BODY[st.tab](), { live: 1, tall: 1, tabs: TABS.map(([k, n]) => btn(n, 'r_tab', { k, cls: k === st.tab ? 'on' : '' })).join('') }); }
 const dayOf = t => Math.floor(t / 60) + 1;
 const chatRows = () => (link().map.get('chat') || []).slice().reverse().map(c => `<div class="ev"><b>${dot(c.col)} ${esc(c.who)}</b>${esc(c.txt)}</div>`).join('') || '<p class="dim">Nobody has said anything yet.</p>';
 const BODY = {
@@ -313,5 +310,5 @@ on({
   r_raise: raise, r_tick: d => { if (st.squads.has(+d.k)) st.squads.delete(+d.k); else st.squads.add(+d.k); const e = $('#hostn'), n = e ? e.value : ''; redraw(); if (e) $('#hostn').value = n; }, r_go: goOut, r_send: send, r_halt: d => ask('halt', { h: +d.k }), r_merge: d => ask('merge', { a: +d.k, b: +d.w }, 'The two hosts are one now.'),
   r_name: d => { const h = hostOf(+d.k); if (h) sheet('Name the host', () => `<div class="row"><input id="nn" class="grow" maxlength="28" value="${esc(h.n)}" aria-label="Name of the host">${btn('Save', 'r_named', { k: h.id, cls: 'pri' })}</div>`); }, r_named: async d => { const v = $('#nn').value.trim(); hideSheet(); if (v) await ask('rename', { h: +d.k, name: v }); },
   r_spot: findSpot, r_settle: d => { setup.world = W_(); setup.site = infoOf(+d.k); st.sel = +d.k; fire({ dataset: {} }, 'pick'); },
-  r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: () => { if (app.link) show(); else app.mapSheet(); }, r_map: () => show(),
+  r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: () => { show(); }, r_map: () => show(),
 });

@@ -153,7 +153,6 @@ const HELP = {
 const actOf = (list, k) => (typeof k === 'string' && Object.hasOwn(list, k) ? list[k] : null);
 export const TALK = {
   guild(c, m) {
-    if (this.R.rules.solo) return { why: 'You are alone in this realm.' };
     const fn = actOf(ACTS, m.act);
     if (!fn) return GONE;
     const s = person(this, c), r = fn(this, s, guildOf(this.R, s.id), m);

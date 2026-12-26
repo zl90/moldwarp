@@ -1,14 +1,13 @@
-// The app: loop, view, touch input, saving, and switching between screens.
+// The app: loop, view, touch input, and switching between screens.
 import { W, H, D, L } from './data.js';
-import * as Sim from './sim/sim.js';
-import { strip, revive, dateStr, folk } from './sim/core.js';
+import { folk } from './sim/core.js';
 import { at } from './sim/path.js';
 import { drawMap, forget } from './render/frame.js';
 import { useWorld } from './world/dims.js';
-import { $, esc, on, fire, btn, sheet, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet, picCard, pullToClose } from './ui/dom.js';
+import { $, on, fire, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet, pullToClose } from './ui/dom.js';
 import { wearAll } from './ui/skin.js';
 import { V, app } from './ui/state.js';
-import { paint, pic } from './ui/icons.js';
+import { paint } from './ui/icons.js';
 import { drawHud, tickHud, drawDock, setTool, applyTool, previewRect } from './ui/hud.js';
 import { inspect } from './ui/look.js';
 import './ui/manage.js';
@@ -22,17 +21,14 @@ import { battleTap, aftermath, fresh, mineIn, troopAt } from './ui/battle.js';
 import { ours } from './ui/act.js';
 import { menIn } from './sim/host.js';
 import * as Setup from './ui/setup.js';
-import { legends, rich, setLegendWorld, hooks } from './ui/legends.js';
-import { WorldMap, LAYERS } from './ui/worldmap.js';
-import * as Store from './store.js';
+import { legends, rich, setLegendWorld } from './ui/legends.js';
 import * as Audio from './audio.js';
 
 const cv = $('#map'), ctx = cv.getContext('2d', { alpha: false });
-const RATE = { 1: 10, 2: 22, 4: 45, 8: 90 }; // ticks a second
 const store = { load(k) { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch { return {}; } }, save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 Object.assign(V, store.load('mw-view'));
 Object.assign(Audio.opt, store.load('mw-snd'));
-app.savePrefs = () => { store.save('mw-view', { ascii: V.ascii, css: V.css, autoPause: V.autoPause, bark: V.bark }); store.save('mw-snd', Audio.opt); };
+app.savePrefs = () => { store.save('mw-view', { ascii: V.ascii, css: V.css, bark: V.bark }); store.save('mw-snd', Audio.opt); };
 
 // ---------- the view ----------
 const dpr = () => Math.min(3, window.devicePixelRatio || 1);
@@ -65,31 +61,21 @@ sheetState.painter = paint;
 sheetState.onClose = () => { V.sel = 0; if (!V.tool) V.zone = 0; };
 
 // ---------- the loop ----------
-let last = 0, bank = 0, hudAt = 0, lost = false;
+let last = 0, hudAt = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const G = app.G, dt = Math.min(120, now - last);
-  if ((!G && !app.link) || dt < 15) return;
+  if (!app.link || dt < 15) return;
   last = now;
-  if (app.link) app.link.run(dt);
-  if (app.link && $('.warscr')) { War.frame(now); return; }
+  app.link.run(dt);
+  if ($('.warscr')) { War.frame(now); return; }
   if (!G || $('#hud').hidden) return;
-  if (app.link) V.frac = app.link.frac;
-  else if (!app.paused && !G.over && !document.hidden) {
-    bank += dt / 1000 * RATE[G.speed || 1];
-    const end = performance.now() + 34;
-    while (bank >= 1 && performance.now() < end) { Sim.tick(G); bank--; if (app.paused || G.over) bank = 0; }
-    if (bank > 4) bank = 0;
-    V.frac = Math.min(1, bank);
-  }
-  if (V.follow) follow(G); else if (V.troop && app.link && !ours() && !pts.size) march(G, dt);
+  V.frac = app.link.frac;
+  if (V.follow) follow(G); else if (V.troop && !ours() && !pts.size) march(G, dt);
   if (drag && drag.rect) edgePan(dt);
   drawMap(ctx, G, V, now);
-  if (app.link) tellPlace(now);
+  tellPlace(now);
   if (now - hudAt > 450) { hudAt = now; tickHud(); if (sheetOpen()) tickSheet(); }
-  if (app.link) return;
-  if (G.wantSave) { G.wantSave = false; save(true); }
-  if (G.over && !lost) { lost = true; fallen(G); }
 }
 function follow(G) {
   const u = G.unitById.get(V.follow);
@@ -192,23 +178,11 @@ const KEYS = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDo
 addEventListener('keydown', e => {
   if (!app.G || $('.warscr') || e.target.matches('input, select, textarea') || e.metaKey || e.ctrlKey) return;
   const m = KEYS[e.key];
-  if (m) { V.follow = 0; V.x += m[0]; V.y += m[1]; clamp(); } else if (e.key === '<') app.level(1); else if (e.key === '>') app.level(-1); else if (e.key === ' ') fire({ dataset: {} }, 'pause'); else if (e.key === 't') { V.ascii = !V.ascii; app.savePrefs(); app.look(); } else if (e.key === 'Escape') { if (V.tool) setTool(null); else closeSheet(); } else return;
+  if (m) { V.follow = 0; V.x += m[0]; V.y += m[1]; clamp(); } else if (e.key === '<') app.level(1); else if (e.key === '>') app.level(-1); else if (e.key === 't') { V.ascii = !V.ascii; app.savePrefs(); app.look(); } else if (e.key === 'Escape') { if (V.tool) setTool(null); else closeSheet(); } else return;
   e.preventDefault();
 });
 
-// ---------- starting, saving, leaving ----------
-function enter(G) {
-  app.G = G; app.paused = true; lost = false; bank = 0;
-  V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = V.plan = null;
-  useWorld(G.world); setLegendWorld(G.world);
-  G.onAlert = alert_; G.onSound = Audio.play;
-  Setup.clearScreen(); hideSheet(); forget();
-  $('#hud').hidden = false;
-  drawHud(); size();
-  const u = folk(G)[0];
-  app.goto(u ? u.i : G.start);
-  hooks.showOnMap = null;
-}
+// ---------- opening and closing maps ----------
 // A map of a shared realm. When it is opened again, only the game under the view is replaced.
 app.showRoom = (G, again) => {
   G.onAlert = alert_; G.onSound = Audio.play;
@@ -216,7 +190,7 @@ app.showRoom = (G, again) => {
   app.G = G; useWorld(app.link.world);
   newMap();
   if (same) { tickHud(true); return; }
-  lost = false; fresh();
+  fresh();
   V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = V.plan = null;
   setLegendWorld(G.world); Setup.clearScreen(); hideSheet(); forget();
   $('#hud').hidden = false;
@@ -242,7 +216,6 @@ app.closeRoom = (m, was) => {
 const WHY = { gates: 'The assault is over, and the gates are shut behind us.', asleep: 'The burrow has gone to sleep.', fault: 'Something went wrong on that map, and the realm closed it.' };
 app.tell = n => {
   if (n.end) { app.lastNote = n.txt; if (!ours() && !$('.warscr')) return; }
-  if (n.fight && V.autoPause && app.solo() && app.link.speed) app.pace(0);
   let tap = n.at === undefined ? null : () => War.show(n.at);
   if (n.page) tap = () => guildPage(n.page === 'guild' ? 'mine' : n.page);
   if (n.play) tap = () => play(n.play);
@@ -251,17 +224,8 @@ app.tell = n => {
 };
 function alert_(lvl, txt, i) {
   if (lvl) { toast(txt, lvl, i); Audio.play(lvl > 1 ? 'warn' : 'note'); }
-  if (lvl > 1 && V.autoPause && app.link) { if (app.solo() && app.link.speed && ours()) app.pace(0); } else if (lvl > 1 && V.autoPause) { app.paused = true; tickHud(true); }
 }
-app.enter = enter;
-app.mapSheet = () => mapSheet();
-app.start = (world, site, plan, name) => {
-  if (app.link) { app.found(site, plan, name); return; }
-  const G = Sim.newGame(world, site, plan, name);
-  enter(G);
-  save(true);
-  sheet(name, () => `<p>Seven moles, a cart, and a hill nobody has dug yet. The sun is up, the ground is soft, and winter is three seasons away.</p><p>Dig a shaft. Get everyone under a roof. Brew something.</p><div class="row wrap gap">${btn('Begin', 'begin', { cls: 'pri' })}${btn('How to play', 'help')}</div>`);
-};
+app.start = (world, site, plan, name) => app.found(site, plan, name);
 app.leaveGame = () => {
   if (app.link) app.shut();
   if (app.G) { app.G.onAlert = app.G.onSound = null; }
@@ -269,72 +233,10 @@ app.leaveGame = () => {
   $('#hud').hidden = true; $('#hud').innerHTML = '';
   ctx.fillStyle = '#1c1613'; ctx.fillRect(0, 0, cv.width, cv.height);
 };
-let saving = null;
-function save(quiet) {
-  const G = app.G;
-  if (app.link) return app.saveRealm();
-  if (!G || G.over) return Promise.resolve();
-  if (saving) return saving;
-  const n = folk(G).length;
-  saving = Store.putSave(G.id, { name: G.name, sub: `${n} folk, ${dateStr(G)}, ${G.world.name}` }, strip(G))
-    .then(() => { if (!quiet) toast('Saved.'); return true; })
-    .catch(e => { toast(`Could not save: ${e.message}`, 2); return false; })
-    .finally(() => { saving = null; });
-  return saving;
-}
-app.save = save;
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
-addEventListener('pagehide', () => save(true));
-async function load(id) {
-  try {
-    const o = await Store.get(`save:${id}`);
-    if (!o) throw new Error('it is missing');
-    enter(revive(o));
-  } catch (e) { toast(`Could not open that save: ${e.message}`, 2); }
-}
-async function bringIn() {
-  const f = document.createElement('input');
-  f.type = 'file';
-  f.onchange = async () => {
-    try { const o = await Store.fromFile(f.files[0]); enter(revive(o)); await save(true); toast('Save opened.'); } catch (e) { toast(`Could not read that file. ${e.message}`, 2); }
-  };
-  f.click();
-}
-async function sendOut() {
-  const G = app.G, a = document.createElement('a');
-  toast('Packing your save…');
-  a.href = URL.createObjectURL(await Store.toFile(strip(G)));
-  a.download = `${G.name.replace(/[^\w-]+/g, '-').toLowerCase() || 'burrow'}.moldwarp`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 8000);
-}
-function fallen(G) {
-  sheet(`${G.name} has fallen`, () => `<p>Nobody is left. The lamps burn down one by one, and the hill is quiet again.</p><p>It lasted from year ${G.y0} to ${dateStr(G)}. ${G.stats.dug} tiles were dug, ${G.stats.made} things were made, and ${G.stats.slain} foes were slain.</p><p>The world remembers. You can settle in it again, and find the ruins on the map.</p>${btn('Return to the world', 'rejoin', { k: 1, cls: 'pri wide' })}`);
-}
-async function rejoin(fell) { // the burrow joins the history of its world
-  const G = app.G, w = Sim.retire(G, fell), id = G.id;
-  app.leaveGame(); hideSheet();
-  Setup.setup.world = w; Setup.setup.site = null;
-  try { await Store.set('world', w); await Store.dropSave(id); } catch (e) { toast(`Could not save the world: ${e.message}`, 2); }
-  Setup.mapScreen();
-}
-function menu() {
-  sheet('Save and leave', () => `<div class="grid">${[['msave', 'Save now', 'It also saves each season and when you leave.', 'i:chest:#a87c48'], ['mleave', 'Save and quit', 'Back to the title.', 'b:door'], ['mexport', 'Export a file', 'Keep a copy, or move it to another device.', 'i:paper:#e8dcc0'], ['mretire', 'Retire', 'Leave the burrow to run itself. It joins the world’s history.', 'i:chair:#a87c48'], ['mquit', 'Abandon', 'Everyone leaves. It becomes a ruin.', 'i:bone']].map(([a, n, d, s]) => picCard(a, pic(s), n, d, { cls: a === 'mquit' ? 'bad' : '' })).join('')}</div>`, { back: 'more' });
-}
-const ask = (t, txt, a, k) => sheet(t, () => `<p>${esc(txt)}</p><div class="row gap">${btn('Yes', a, { k, cls: 'pri' })}${btn('No', 'close')}</div>`);
 app.rich = l => l.map(e => `<div class="ev"><b>${e.y}</b>${rich(app.G.world, e.t)}</div>`).join('') || '<p class="dim">Your story has yet to begin.</p>';
-function mapSheet() {
-  const G = app.G, w = G.world;
-  let layer = 'biome';
-  sheet(w.name[0].toUpperCase() + w.name.slice(1), () => `<canvas id="gmap" class="wmap"></canvas><div class="row scroll layers">${LAYERS.map(([k, n]) => btn(n, 'glayer', { k, cls: k === layer ? 'on' : '' })).join('')}</div><p class="dim">Your burrow is marked with a box. Pinch to zoom.</p>`, { back: 'more', tall: 1, after: () => { const m = mapSheet.m = new WorldMap($('#gmap'), w); m.ascii = V.ascii; m.layer = layer; m.sel = G.site.i; m.resize(); m.zoom = 3; m.centre(G.site.i); } });
-  on({ glayer: d => { layer = d.k; mapSheet.m.layer = d.k; mapSheet.m.draw(); document.querySelectorAll('[data-a=glayer]').forEach(b => b.classList.toggle('on', b.dataset.k === d.k)); } });
-}
 on({
-  cont: d => load(d.k), import: bringIn, begin: () => { hideSheet(); if (app.solo()) app.pace(1); else app.paused = false; tickHud(true); },
-  delslot: d => ask('Delete this save?', 'The burrow will be gone for good.', 'delyes', d.k), delyes: async d => { await Store.dropSave(d.k); hideSheet(); Setup.title(); },
-  menu, msave: () => save(), mexport: sendOut, mleave: async () => { await save(true); hideSheet(); Setup.title(); },
-  mretire: () => ask('Retire this burrow?', 'You will not be able to play it again. It will live on in the history of the world.', 'rejoin', 0), mquit: () => ask('Abandon this burrow?', 'Everyone leaves and it falls to ruin. You cannot undo this.', 'rejoin', 1),
-  rejoin: d => rejoin(d.k === '1'), legend: () => { legends(app.G.world, 'more'); }, openref: d => { legends(app.G.world, 'more'); fire({ dataset: { a: 'ref', k: d.k } }); },
+  begin: () => { hideSheet(); tickHud(true); },
+  legend: () => { legends(app.G.world, 'more'); }, openref: d => { legends(app.G.world, 'more'); fire({ dataset: { a: 'ref', k: d.k } }); },
 });
 
 // ---------- the back button of the phone ----------
@@ -342,7 +244,7 @@ on({
 function goBack() {
   if (sheetOpen()) { const b = document.querySelector('#sheet header [aria-label=Back]'); if (b) fire(b); else closeSheet(); return true; }
   if (V.tool) { setTool(null); return true; }
-  if (app.G && !$('.warscr')) { fire({ dataset: {} }, app.link ? 'wmap' : 'menu'); return true; }
+  if (app.G && !$('.warscr')) { fire({ dataset: {} }, 'wmap'); return true; }
   const b = document.querySelector('#screen header [aria-label=Back]');
   if (b) fire(b);
   return !!b;

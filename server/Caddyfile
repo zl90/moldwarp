@@ -1,0 +1,11 @@
+{$SITE} {
+	handle_path /s/free/* {
+		reverse_proxy free:8787
+	}
+	handle_path /s/rivals/* {
+		reverse_proxy rivals:8787
+	}
+	handle {
+		reverse_proxy directory:8700
+	}
+}
