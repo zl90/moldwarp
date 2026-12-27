@@ -6,7 +6,7 @@ import { obey } from '../sim/orders.js';
 import { unpack, namesOf, hashOf } from '../realm/pack.js';
 import { rebase } from '../realm/core.js';
 
-const TPS = { 0: 0, 1: 10, 2: 22, 4: 45, 8: 90 };
+const TPS = { 0: 0, 1: 10, 2: 22, 4: 45, 8: 90 }, LATE = 3, LOST = 3000; // LATE in seconds: more than this is not shown step by step. LOST in ticks: more than this needs a new copy.
 export async function gunzip(b) { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
 
 export class Link {
@@ -19,7 +19,7 @@ export class Link {
   // ---- messages ----
   hear(m, bytes) { this.work = this.work.then(() => this.take(m, bytes)).catch(e => { console.error(e); this.emit('fault', e); }); return this.work; }
   async take(m, bytes) {
-    if (m.k === 'turn') { if (this.room && m.r === this.room.r) { if (m.o) this.events.push(...m.o); this.to = Math.max(this.to, m.to); this.pace(m.s); } return; }
+    if (m.k === 'turn') { if (this.room && m.r === this.room.r) { if (m.o) this.events.push(...m.o); this.to = Math.max(this.to, m.to); this.pace(m.s); this.emit('turn'); } return; }
     if (m.k === 'map') { this.chart(m); return; }
     if (m.k === 'welcome') { this.me = m.you; this.side = m.side; this.self = m.self; this.realm = m.realm; this.peers = []; this.chart(m.map); this.emit('welcome', m); return; }
     if (m.k === 'snap') { await this.open(m, bytes); return; }
@@ -49,8 +49,8 @@ export class Link {
   run(dt, budget = 30) {
     const G = this.G;
     if (!G || this.astray) return;
-    if (this.to - G.tick > 9000) { this.stray(0); return; } // away too long to catch up
-    const lag = this.to - G.tick, rate = TPS[this.speed] || 10;
+    if (this.lag > LOST) { this.stray(0); return; }
+    const lag = this.lag, rate = TPS[this.speed] || 10;
     this.act();
     if (lag <= 0) { this.bank = 0; this.frac = Math.min(1, this.frac + dt / 1000 * rate); return; }
     // Stay a little behind the realm, so that the picture runs smoothly. Hurry when far behind.
@@ -59,6 +59,17 @@ export class Link {
     const end = performance.now() + budget;
     while (this.bank >= 1 && G.tick < this.to && performance.now() < end && this.G === G) { this.once(); this.bank--; }
     this.frac = Math.min(1, this.bank);
+  }
+  // How many ticks this copy is behind the realm, and whether that is too many to play them before the eyes of the player.
+  get lag() { return this.G && !this.astray ? this.to - this.G.tick : 0; }
+  get late() { return this.lag > LATE * (TPS[this.speed] || 10); }
+  rush(budget) { // go straight to the present, with no picture in between
+    const G = this.G;
+    if (!G || this.astray) return;
+    if (this.lag > LOST) { this.stray(0); return; }
+    const end = performance.now() + budget;
+    this.act(); this.bank = this.frac = 0;
+    while (this.G === G && this.lag > 0 && performance.now() < end) this.once();
   }
   once() {
     const G = this.G;

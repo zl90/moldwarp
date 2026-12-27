@@ -358,3 +358,25 @@ test('visitors of a sleeping burrow walk in a copy, and step into the burrow its
   const again = await player(C, '', null, as); await turn(C, [b, again], 30); assert.ok(C.burrow(as)); assert.equal(h.k, 'inside'); assert.equal(b.G, null); assert.ok(![...C.rooms.keys()].includes(`l${seat}`));
   await enter(C, b, 'watch', { at: seat }); assert.equal(b.room.r, `b${as}`); await enter(C, again); await turn(C, [b, again], 60); await same(C, b); healthy(C, io);
 });
+
+test('a page that was away goes straight to the present, and asks for a new copy after a long time', async () => {
+  const { C, R, w } = realm(), a = await player(C, 'Ashdown', goodSpot(R, w));
+  await enter(C, a);
+  begin(a);
+  await turn(C, [a], 40);
+  await turn(C, [], 400);
+  await a.work;
+  assert.ok(a.late && a.lag > 300, `only ${a.lag} ticks behind`);
+  a.rush(1e5);
+  assert.equal(a.lag, 0);
+  assert.ok(!a.late);
+  await same(C, a);
+  await turn(C, [], 3200);
+  await a.work;
+  const old = a.G;
+  a.rush(1e5);
+  await turn(C, [a], 10);
+  assert.notEqual(a.G, old, 'no new copy came');
+  await same(C, a);
+  assert.equal(a.faults, 0);
+});

@@ -83,6 +83,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm run war -- --guild` plays three people with their own accounts in one burrow, from the invitation link to the end of the right to build.
 - `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
 - `npm run player` plays only through taps, and reads only the screen. Its parts are `visit`, `asleep`, `town`, `rivals` and `errands`. To run one: `node scripts/player-check.cjs <folder> visit`.
+- `npm run hidden` leaves the game for another tab and comes back. It controls Chrome directly, because Playwright keeps every page visible. To hide the page for longer, set `SECS`.
 - `npm run desk` plays with a mouse and a keyboard. Its parts are `reach`, `mouse`, `keys` and `war`. `reach` finds each kind of control with the wheel and clicks it, in five sizes of window. To run one: `SIZE=low node scripts/desk-check.cjs <folder> reach`.
 - Playwright hides scroll bars and moves rows by itself when it clicks. `desk-check.cjs` shows the bars and moves rows only with the wheel, as a player does. Keep this in new checks.
 - `npm run together` and `npm run weather` test play in company and play over bad lines. Give `together` the kinds, the first seed and the number of seeds.

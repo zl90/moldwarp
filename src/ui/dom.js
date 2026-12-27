@@ -95,9 +95,24 @@ export function pullToClose(el) {
 }
 
 const SIGN = ['leaf', 'star', 'bell'];
-let toastTap = null;
+let toastTap = null, held = [], holding = false;
+// Messages that nobody can see yet wait here: the page is hidden, or it is catching up with the server.
+export const holdToasts = () => { holding = true; };
+export function freeToasts() { // show the most serious ones, and count the rest
+  holding = false;
+  if (!held.length) return;
+  const l = held.filter((a, k) => !held.slice(k + 1).some(b => b[0] === a[0])), top = new Set(l.map((a, k) => [a[1], k]).sort((a, b) => b[0] - a[0] || b[1] - a[1]).slice(0, 3).map(a => a[1])), more = l.length - top.size;
+  held = [];
+  if (more) toast(`You got ${more} more ${more > 1 ? 'messages' : 'message'} while you were away. Open News to see what happened.`);
+  l.forEach((a, k) => { if (top.has(k)) toast(...a); });
+}
+export function sweepToasts(places) { // places: only the messages that lead to a place
+  held = places ? held.filter(a => a[2] < 0 && !a[3]) : [];
+  document.querySelectorAll(places ? '#toasts .go' : '#toasts .toast').forEach(e => e.remove());
+}
 export const setToastTap = fn => { toastTap = fn; };
 export function toast(t, lvl = 0, i = -1, tap = null) {
+  if (holding || document.hidden) { held.push([t, lvl, i, tap]); if (held.length > 200) held.shift(); return; }
   const e = document.createElement('div');
   e.className = `toast l${lvl}`;
   e.innerHTML = `${ic(SIGN[lvl] || 'leaf')}<span>${esc(t)}</span>`;

@@ -1,5 +1,5 @@
 // The way in: the directory, the list of servers, the running connection, and what happens when the map under the player changes.
-import { $, esc, cap, btn, on, sheet, hideSheet, toast, redraw, tickSheet, pressing } from './dom.js';
+import { $, esc, cap, btn, on, sheet, hideSheet, toast, sweepToasts, redraw, tickSheet, pressing } from './dom.js';
 import { app, V, num } from './state.js';
 import { ic } from './glyphs.js';
 import { pic, paintAll } from './icons.js';
@@ -84,7 +84,7 @@ async function signIn(make) {
   net.busy = false;
   if (r.why) { toast(r.why, 2); return; }
   book.known[d.base] = { name: r.name, token: r.token }; keep();
-  $('#toasts').replaceChildren();
+  sweepToasts();
   door();
 }
 function signOut(quiet) {
@@ -180,7 +180,7 @@ function begin(link) {
     map: () => { V.team = link.mine ? link.mine.team : V.team; homeward(link); chatter(); War.refresh(); tickSheet(); },
     open: (G, m, again) => { net.opened++; net.want = m.kind === 'burrow' && m.side === link.side ? 'home' : { at: m.fight ? m.fight.at : (link.sideOf(m.side) || {}).seat }; app.showRoom(G, again); if (again) redraw(); },
     out: (m, was) => { net.want = null; app.closeRoom(m, was); },
-    note: n => app.tell(n),
+    note: n => app.tell(n), turn: () => app.heard(),
     speed: () => app.look(), stray: n => { if (n === 4) toast('The map had to load again several times. If this continues, reload the page.', 1); }, fault: () => toast('Something went wrong with the map. Loading it again…', 2),
   };
 }

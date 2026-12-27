@@ -4,7 +4,7 @@ import { folk } from './sim/core.js';
 import { at } from './sim/path.js';
 import { drawMap, forget } from './render/frame.js';
 import { useWorld } from './world/dims.js';
-import { $, on, fire, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet, pullToClose, whenUp } from './ui/dom.js';
+import { $, on, fire, toast, holdToasts, freeToasts, sweepToasts, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet, pullToClose, whenUp } from './ui/dom.js';
 import { wearAll } from './ui/skin.js';
 import { V, app } from './ui/state.js';
 import { paint } from './ui/icons.js';
@@ -63,16 +63,36 @@ sheetState.painter = paint;
 sheetState.onClose = () => { V.sel = 0; if (!V.tool) V.zone = 0; };
 
 // ---------- the loop ----------
-let last = 0, hudAt = 0;
+let last = 0, hudAt = 0, late = 0;
+// A browser gives no frames to a page that nobody sees. Then every word from the server moves the map instead, because timers become slow there.
+app.heard = () => {
+  const now = performance.now();
+  if (now - last < 500 || !app.link) return;
+  if (!document.hidden || app.link.late) late = late || now; // the page slept, so this is old news
+  if (late) holdToasts();
+  app.link.rush(100);
+  if (document.hidden && !app.link.lag) late = 0;
+};
+function catchUp(now) { // true while the map is too old to show
+  const l = app.link;
+  if (l && (l.late || (late && l.lag > 0))) { late = late || now; holdToasts(); l.rush(60); }
+  const busy = !!late && !!l && l.lag > 0;
+  $('#late').hidden = !busy || now - late < 400;
+  if (!busy) { late = 0; freeToasts(); }
+  return busy;
+}
+const sound = n => { if (!late && (!document.hidden || n === 'warn')) Audio.play(n); }; // a hidden page only warns
 function frame(now) {
   requestAnimationFrame(frame);
-  const G = app.G, dt = Math.min(120, now - last);
-  if (!app.link || dt < 15) return;
+  const dt = Math.min(120, now - last);
+  if (dt < 15) return;
   last = now;
-  app.link.run(dt);
+  const old = catchUp(now), G = app.G;
+  if (!app.link) return;
+  if (!old) app.link.run(dt);
   pan(dt);
   if ($('.warscr')) { War.frame(now); return; }
-  if (!G || $('#hud').hidden) return;
+  if (old || !G || $('#hud').hidden) return;
   V.frac = app.link.frac;
   if (V.follow) follow(G); else if (V.troop && !ours() && !pts.size) march(G, dt);
   if (drag && drag.rect) edgePan(dt); else hover(now);
@@ -215,14 +235,14 @@ document.addEventListener('input', e => { if (e.target.dataset.input) fire(e.tar
 // ---------- opening and closing maps ----------
 // A map of a shared realm. When it is opened again, only the game under the view is replaced.
 app.showRoom = (G, again) => {
-  G.onAlert = alert_; G.onSound = Audio.play;
+  G.onAlert = alert_; G.onSound = sound;
   const same = again && app.G && app.G.id === G.id && !$('#hud').hidden;
   app.G = G; useWorld(app.link.world);
   newMap();
   if (same) { tickHud(true); return; }
   fresh();
   V.tool = null; V.sel = V.follow = V.zone = 0; V.zones = V.keepZones = false; V.rect = V.mark = V.plan = null;
-  document.querySelectorAll('#toasts .go').forEach(e => e.remove());
+  sweepToasts(true);
   setLegendWorld(G.world); Setup.clearScreen(); hideSheet(); forget();
   $('#hud').hidden = false;
   drawHud(); size();
@@ -253,10 +273,10 @@ app.tell = n => {
   if (n.page) tap = () => guildPage(n.page === 'guild' ? 'mine' : n.page);
   if (n.play) tap = () => play(n.play);
   toast(n.txt, n.lvl, -1, n.home ? () => app.goTo('home') : tap);
-  Audio.play(n.lvl > 1 ? 'warn' : 'note');
+  sound(n.lvl > 1 ? 'warn' : 'note');
 };
 function alert_(lvl, txt, i) {
-  if (lvl) { toast(txt, lvl, i); Audio.play(lvl > 1 ? 'warn' : 'note'); }
+  if (lvl) { toast(txt, lvl, i); sound(lvl > 1 ? 'warn' : 'note'); }
 }
 app.start = (world, site, plan, name) => app.found(site, plan, name);
 app.leaveGame = () => {

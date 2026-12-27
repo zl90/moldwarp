@@ -27,6 +27,7 @@
     "weather": "node scripts/weather.mjs",
     "squares": "node scripts/squares.mjs",
     "engines": "node scripts/engines.mjs",
+    "hidden": "node scripts/hidden-check.mjs",
     "renew": "node scripts/renew-check.cjs",
     "upgrade": "node scripts/upgrade-check.cjs"
   },
