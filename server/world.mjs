@@ -89,7 +89,9 @@ export async function command(args, root) {
     if (bad) throw new Error(bad);
     await s.home.saveJson(ORDER, o);
     const next = what === 'reset' ? 'gets a new world' : `goes back to the world ${from}`;
-    console.log(s.runs ? `${s.world.name} ${next} in ${inWords(wait)}. The players see this now. To stop it: npm run world -- cancel ${s.key}` : `${s.world.name} is stopped. It ${next} when it starts.`);
+    let when = `is stopped. It ${next} when it starts.`;
+    if (s.runs) when = wait ? `${next} in ${inWords(wait)}. The players see this now. To stop it: npm run world -- cancel ${s.key}` : `${next} now.`;
+    console.log(`${s.world.name} ${when}`);
     console.log(`The present world will be kept as ${o.to}.`);
   }
 }
