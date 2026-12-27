@@ -69,7 +69,7 @@ function runFrom(G, u, from) {
 export function leave(G, u) {
   if (u.exit === undefined) u.exit = edge(G);
   if (u.exit < 0 || u.i === u.exit) return depart(G, u);
-  if (go(G, u, [u.exit], 1) < 0) { u.exit = undefined; u.stuck = (u.stuck || 0) + 1; if (u.stuck > 200) depart(G, u); }
+  if (go(G, u, [u.exit], u.key ? 2 : 1) < 0) { u.exit = undefined; u.stuck = (u.stuck || 0) + 1; if (u.stuck > 200) depart(G, u); }
   return undefined;
 }
 export function depart(G, u) {
@@ -135,7 +135,7 @@ function quarry(G, u) {
 }
 export function batter(G, u, d) {
   const door = near8(u.i).map(j => G.buildings.get(G.bAt[j])).find(b => b && b.built && (b.type === 'door' || b.type === 'hatch') && b.locked);
-  if (!door || !(u.path || u.angry)) return false;
+  if (!door || u.key || !(u.path || u.angry)) return false;
   const hard = MATS[door.m || 0].hard || (MATS[door.m || 0].k === 'stone' ? 1.2 : .7);
   door.hp = (door.hp ?? 70 * hard) - d.pw * (d.breaker ? 3 : .8);
   u.cd = 10; u.lunge = G.tick; u.face = door.tiles[0];
@@ -154,7 +154,7 @@ export function hunt(G, u, best) {
   }
   const n = u.path[0];
   if (n === undefined) { u.path = null; return undefined; }
-  if (G.walk[n] === 1) { u.path.shift(); step(G, u, n); trapCheck(G, u); } else if (G.walk[n] === 2) u.angry = 1; else u.path = null;
+  if (G.walk[n] === 1 || (G.walk[n] === 2 && u.key)) { u.path.shift(); step(G, u, n); trapCheck(G, u); } else if (G.walk[n] === 2) u.angry = 1; else u.path = null;
   return undefined;
 }
 // Sappers tunnel straight at their quarry when there is no other way.

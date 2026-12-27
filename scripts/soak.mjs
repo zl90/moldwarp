@@ -19,9 +19,10 @@ async function settler(C, name, R, w) { // hosts wander, so the first choice may
   throw new Error('there is no room left on the map');
 }
 const social = (rng, R, others) => ({ act: pick(rng, ['make', 'join', 'join', 'code', 'leave', 'invite', 'invite', 'let', 'deny', 'kick', 'rank', 'set', 'refuse']), name: `Guild ${ri(rng, 1, 5)}`, g: pick(rng, [0, ...Object.values(R.guilds).map(q => q.id)]), to: pick(rng, others.map(q => q.id)), v: ri(rng, 0, 2), open: ri(rng, 0, 1), code: pick(rng, ['x', ...Object.values(R.guilds).map(q => q.code)]) });
-function claims(rng, R, side, h, w) { // everything about land, sensible or not
+function claims(rng, R, side, h, w) {
+  for (const k in R.lots) if (R.lots[k].w && R.lots[k].w.fort < 1500) R.lots[k].w.fort += 40; // time is short here, so the work goes faster // everything about land, sensible or not
   const own = Object.keys(R.land).filter(k => R.land[k] === side).map(Number), at = own.length ? pick(rng, own) : 0, by = Math.max(0, Math.min(w.ww * w.wh - 1, at + ri(rng, -2, 2) + ri(rng, -2, 2) * w.ww));
-  return [['march', { h: h && h.id, to: by, goal: 'claim' }], ['march', { h: h && h.id, to: by, goal: 'claim' }], ['claim', { h: h && h.id }], ['post', { sq: rnd(rng) < .8 ? at : by, what: pick(rng, ['lodge', 'fort', 'fort', 'toString']) }], ['release', { sq: rnd(rng) < .5 ? at : by }]];
+  return [['march', { h: h && h.id, to: by, goal: 'claim' }], ['march', { h: h && h.id, to: by, goal: 'claim' }], ['claim', { h: h && h.id }], ...(rnd(rng) < .5 ? [['march', { h: h && h.id, to: at }]] : []), ['watch', { at }], ['post', { h: h && h.id, what: pick(rng, ['lodge', 'fort', 'fort', 'toString']) }], ['release', { sq: rnd(rng) < .5 ? at : by }]];
 }
 async function war(seed) {
   let { C, R, w, io } = realm({ pvp: true, window: 60, warn: 6, truce: 200, shieldDays: 0, shieldFolk: 0 }, 4);

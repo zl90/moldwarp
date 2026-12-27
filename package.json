@@ -1,6 +1,6 @@
 {
   "name": "moldwarp",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "private": true,
   "type": "module",
   "description": "An original woodland colony simulation for mobile browsers",
@@ -22,6 +22,7 @@
     "audit": "node scripts/ui-audit.cjs",
     "soak": "node scripts/soak.mjs",
     "lands": "node scripts/lands.mjs",
+    "forts": "node scripts/posts.mjs && node scripts/forts.mjs",
     "years": "node scripts/years.mjs",
     "storm": "node scripts/storm.mjs",
     "together": "node scripts/together.mjs",

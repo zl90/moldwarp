@@ -5,19 +5,21 @@ import { app, V } from './state.js';
 import { act, ours } from './act.js';
 import { ic } from './glyphs.js';
 import { teamOf, standing, menIn, lossLimit, breakPoint, lossesOf } from '../sim/host.js';
+import { isUp, broken } from '../sim/posts.js';
 import { sink } from '../render/cell.js';
 import { lasts, sendHere, placeNow, nextTo, nameAt, timeTo, survivors } from './war.js';
 import { lookerDock } from './guild.js';
+import { buildBody, ownerOf, working } from './lands.js';
 
 const B = { band: 0, look: false, from: 0, hosts: new Map() };
 const sideName = (G, id) => (G.sides[id] ? G.sides[id].n : 'An enemy');
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const fresh = () => { B.band = 0; B.look = false; B.from = 0; B.hosts.clear(); };
-export const mineIn = G => G.bands.filter(b => b.side === app.link.side && menIn(G, b).length);
+export const mineIn = G => G.bands.filter(b => b.side === app.link.side && b.host > 0 && menIn(G, b).length); // the guards of a fort take no orders in peace
 export function battleName(G) {
   const r = app.link && app.link.room;
   if (!G.field) return G.assault || G.raid ? `Battle in ${G.name}` : `Visiting ${G.name}`;
-  if (r && r.fight && r.fight.look) return `Camp in ${G.name}`;
+  if (r && r.fight && r.fight.look) return `${isUp(G, 'fort') ? 'Fort' : 'Camp'} in ${G.name}`;
   return `${G.field.over ? 'After the battle' : 'Battle'} in ${G.name}`;
 }
 // Nobody fights here: a camp, a visit to a friend, or the copy of a burrow that sleeps.
@@ -48,17 +50,20 @@ export function battleStat(G) {
   const label = o => { if (o.t === V.team) return '<em>Us</em>'; if (l.length > 2) return many ? '' : `<em>${esc(o.n.split(' ').pop().slice(0, 9))}</em>`; return o === first ? '<em>Them</em>' : ''; }; // four armies need the room of the word
   return l.map(o => `<span class="force${many}">${label(o)}<b>${o.up}</b><i class="str"><i style="width:${o.up / most * 100}%;background:${esc(o.col)}"></i></i></span>`).join('') || '<span>Nobody is here.</span>';
 }
-const ORDER = { fight: 'fighting', hold: 'holding position', move: 'moving', kill: 'attacking', leave: 'retreating' };
+const works = () => { const o = ownerOf(placeNow()), m = app.link.mine; return !!o && !!m && o.kind === 'player' && o.team === m.team && placeNow() !== o.seat && !!buildBody(placeNow()); };
+const ORDER = { build: 'building', fight: 'fighting', hold: 'holding position', move: 'moving', kill: 'attacking', leave: 'retreating' };
 export function battleDock(G) {
   const l = mineIn(G), quiet = calm(G), r = app.link.room;
   if (B.band && !l.some(b => b.id === B.band)) B.band = 0;
+  if (!l.length && G.field && quiet && !r.visit) return `<p class="hint"><b>Your land</b> ${G.bands.length ? 'The guards of the fort live here.' : 'Nobody is here now.'}${works() ? ' Send squads here to build more.' : ''}</p>`;
   if (!l.length) return lookerDock() || '<p class="hint"><b>Watching</b> You have no squads here, so you can only look.</p>';
   const k = B.band ? l.find(b => b.id === B.band).order.k : l.every(b => b.order.k === l[0].order.k) && l[0].order.k, up = b => menIn(G, b).filter(u => standing(G, u)).length;
   const state = b => (quiet && b.order.k !== 'move' ? count(up(b), 'fighter') : `${up(b)} of ${b.size}, ${ORDER[b.order.k]}`);
   const who = l.length > 1 || !quiet ? `<div class="row scroll">${btn(`Everybody<small>${count(l.reduce((n, b) => n + up(b), 0), 'fighter')}</small>`, 'b_band', { k: 0, cls: B.band ? '' : 'on' })}${l.map(b => btn(`${esc(b.n)}<small>${state(b)}</small>`, 'b_band', { k: b.id, cls: B.band === b.id ? 'on' : '' })).join('')}</div>` : '';
   const look = btn(ic('find'), 'b_look', { cls: B.look ? 'on' : '', aria: 'Inspect' }), hint = B.look ? '<b>Inspect</b> Tap anybody or anything to read about it. Tap the magnifier again to stop.' : '';
-  if (quiet) return `<p class="hint">${hint || `<b>Move</b> Tap the ground to walk there. Walk to the edge of the map to travel on.${r.visit ? ' This is a copy, because the owner is offline.' : ''}`}</p>${who}<div class="row gap orders">${btn('Bring home', 'b_home', { cls: 'pri' })}${btn('Send elsewhere', 'b_away')}<span class="grow"></span>${look}</div>`;
-  return `<p class="hint">${hint || '<b>Give orders</b> Tap the ground to move there. Tap an enemy to attack it.'}</p>${who}
+  if (quiet) return `<p class="hint">${hint || (l.some(b => b.order.k === 'build') && working(placeNow())) || `<b>Move</b> Tap the ground to walk there. Walk to the edge of the map to travel on.${r.visit ? ' This is a copy, because the owner is offline.' : ''}`}</p>${who}<div class="row gap orders">${btn('Bring home', 'b_home', { cls: 'pri' })}${btn('Send elsewhere', 'b_away')}${works() ? btn('Build', 'b_build') : ''}<span class="grow"></span>${look}</div>`;
+  const shut = G.field && G.field.gate && G.sides[G.field.owner] && G.sides[G.field.owner].team !== V.team && isUp(G, 'fort') && !broken(G);
+  return `<p class="hint">${hint || (shut ? '<b>The gate is shut</b> Tap Fight, and they break the gate. Archers shoot from the wall above it.' : '') || '<b>Give orders</b> Tap the ground to move there. Tap an enemy to attack it.'}</p>${who}
   <div class="row gap orders">${[['fight', 'Fight'], ['hold', 'Hold position'], ['leave', 'Retreat']].map(([o, n]) => btn(n, 'b_do', { k: o, cls: k === o ? 'on' : '' })).join('')}<span class="grow"></span>${look}</div>`;
 }
 // The bar over the menu while an enemy is at the gates or inside. It says how the defense stands.

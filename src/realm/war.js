@@ -20,7 +20,7 @@ export function march(C, h, to, goal = null) {
   const p = route(C.w, h.at, to);
   lift(C, h);
   h.stay = 0;
-  h.goal = goal; h.since = C.R.t; h.claim = 0;
+  h.goal = goal; h.since = C.R.t; h.claim = 0; h.work = null;
   if (!p.length) { h.path = []; h.k = 'camp'; reached(C, h); return true; }
   h.k = 'march'; h.path = p; h.due = C.R.t + crossing(C.w, h.at, p[0]);
   return true;
@@ -55,7 +55,8 @@ function meetFoes(C, h) {
   if (f) { f.hosts.push(h.id); if (!f.sides.includes(h.side)) f.sides.push(h.side); h.k = 'field'; h.path = []; C.enter(f, h); return true; }
   const foes = hostsAt(R, h.at).filter(q => q !== h && !busy(q) && hostile(R, q.side, h.side) && q.k !== 'home');
   if (!foes.length) return false;
-  startFight(C, h.at, [h, ...hostsAt(R, h.at).filter(q => q !== h && !busy(q) && q.k !== 'home' && (foes.includes(q) || !hostile(R, q.side, h.side)))]);
+  const g = Claim.garrison(C, h);
+  startFight(C, h.at, [h, ...(g ? [g] : []), ...hostsAt(R, h.at).filter(q => q !== h && !busy(q) && q.k !== 'home' && (foes.includes(q) || !hostile(R, q.side, h.side)))], g ? { lot: h.at, by: h.side, dare: 'fort' } : {});
   return true;
 }
 export function startFight(C, at, hosts, o = {}) { // o: a fight for land, with its square and the side that wants it
@@ -265,7 +266,7 @@ export function retreatFrom(C, h, at) {
   if (own.kind !== 'player') { turnBack(C, h); return; }
   const back = around(C.w, at).filter(sq => !hostsAt(R, sq).some(q => hostile(R, q.side, h.side)) && !fightAt(R, sq)).sort((a, b) => apart(C.w, a, own.seat ?? at) - apart(C.w, b, own.seat ?? at) || a - b)[0];
   if (back === undefined) return;
-  h.from = at; h.at = back; h.k = 'camp'; h.goal = null; h.since = R.t;
+  h.from = at; h.at = back; h.k = 'camp'; h.goal = null; h.work = null; h.since = R.t;
   atGate(C, h);
 }
 function spoils(R, pop) {

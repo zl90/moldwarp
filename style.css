@@ -292,3 +292,5 @@ body:has(#screen>*) #ways,body:has(#sheet:not([hidden])) #ways,body:has(#tool:no
   body:has(#sheet.book:not([hidden])) #dock{left:788px}body:has(#sheet.book:not([hidden])) #hud~#toasts{left:788px}
 }
 .stamp.tier{color:#17100c;border-color:#17100c}.landhead{gap:10px;align-items:center;margin-bottom:4px}.box.land{margin-top:10px}#sheet .foot button:disabled{opacity:1;color:var(--dim);background:var(--btn);border-color:var(--edge)}
+.build{margin:10px 0}.build .bar{margin:4px 0 8px}
+@media(max-width:380px){.war .orders{gap:6px}.war .orders button{padding-left:8px;padding-right:8px}}

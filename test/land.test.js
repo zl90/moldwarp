@@ -14,6 +14,7 @@ import * as Claim from '../src/realm/claim.js';
 import * as War from '../src/realm/war.js';
 import { lotAt, dareOf, harvest, strengthOf, guardsWord, titleOf, pointsOf, rankFor, RES, BOON, RANKS, POSTS, TAME, NEED } from '../src/realm/lots.js';
 import { ITEMS, M } from '../src/data.js';
+import { isUp, broken } from '../src/sim/posts.js';
 import { hashOf, pack, unpack } from '../src/realm/pack.js';
 
 const until = async (C, links, fn, most = 6000, what = 'it') => { for (let k = 0; k < most; k += 10) { if (fn()) return k; await turn(C, links, 10); } throw new Error(`${what} never happened`); };
@@ -238,15 +239,108 @@ test('the weekly carts, the ranks and their settlers arrive', async () => {
   assert.deepEqual(io.faults, []);
 });
 
-test('a lodge and a fort cost goods, and a fort must be beaten first', async () => {
-  const { C, R, w, io, a, me } = await strong({ pvp: true, shieldDays: 0, shieldFolk: 0 }, 4), b = await player(C, 'Birchwood', goodSpot(R, w, me.seat, 8)), links = [a, b], G = C.burrow(b.side).G, sq = C.landsOf(b.side).find(q => q !== R.sides[b.side].seat);
-  assert.match((await ask(C, links, b, 'post', { sq, what: 'fort' })).why, /20 stone blocks and 6 logs/);
-  assert.match((await ask(C, links, a, 'post', { sq, what: 'fort' })).why, /that you own/);
-  assert.ok((await ask(C, links, b, 'post', { sq, what: 'castle' })).why);
-  G.looking = 0; for (let k = 0; k < 30; k++) { C_.addItem(G, 'block', 'chalk', G.start); C_.addItem(G, 'log', 'oak', G.start); } G.looking = 1;
-  assert.ok((await ask(C, links, b, 'post', { sq, what: 'fort' })).ok);
-  assert.ok((await ask(C, links, b, 'post', { sq, what: 'lodge' })).ok);
-  assert.match((await ask(C, links, b, 'post', { sq, what: 'lodge' })).why, /already/);
+const stock = (G, n) => { G.looking = 0; for (let k = 0; k < n; k++) { C_.addItem(G, 'block', 'chalk', G.start); C_.addItem(G, 'log', 'oak', G.start); } G.looking = 1; };
+const built = (R, sq, k) => (R.lots[sq] || {}).lv & POSTS[k].bit;
+test('only a war party on the spot can build. The work takes days, stops when they leave, and shows on the ground', async () => {
+  const { C, R, io, a, me } = await strong({}, 4), links = [a], G = C.burrow(a.side).G, own = C.landsOf(a.side).filter(q => q !== me.seat), sq = own[0];
+  for (const o of [{ sq, what: 'lodge' }, { h: 7, what: 'fort' }, { what: 'fort' }]) assert.match((await ask(C, links, a, 'post', o)).why, /need a war party in camp/);
+  const h = await band(C, links, a);
+  assert.match((await ask(C, links, a, 'post', { h: h.id, what: 'lodge' })).why, /belongs to you/, 'they built in their own burrow');
+  put(h, sq);
+  assert.match((await ask(C, links, a, 'post', { h: h.id, what: 'fort' })).why, /40 stone blocks and 10 logs/);
+  assert.ok((await ask(C, links, a, 'post', { h: h.id, what: 'toString' })).why);
+  stock(G, 90);
+  const blocks = () => [...G.items.values()].filter(it => it.t === 'block').length, had = blocks();
+  R.sides[90] = { id: 90, kind: 'player', n: 'X', team: 'x', seat: null };
+  const wild = beside(C, sq);
+  R.land[wild] = 90; put(h, wild);
+  assert.match((await ask(C, links, a, 'post', { h: h.id, what: 'fort' })).why, /belongs to you/);
+  delete R.land[wild]; delete R.sides[90]; put(h, sq);
+  assert.ok((await ask(C, links, a, 'post', { h: h.id, what: 'fort' })).ok);
+  assert.equal(blocks(), had - 40);
+  assert.ok(!built(R, sq, 'fort'), 'the fort stood there at once');
+  await turn(C, links, 40);
+  await enter(C, a, 'watch', { at: sq });
+  assert.ok(isUp(a.G, 'fort') === false && a.G.field.up.fort > 0, 'nothing shows on the ground');
+  const men = Claim.hands(h), t0 = R.t, was = a.G.field.up.fort;
+  assert.ok(a.G.bands.every(b => b.order.k === 'build'));
+  await turn(C, links, 300);
+  assert.ok(a.G.field.up.fort > was + 10, 'the walls do not grow');
+  assert.equal(a.map.get(`l${sq >> 8}`)[sq][4].fort, Math.floor(R.lots[sq].w.fort / POSTS.fort.work * 100));
+  assert.equal(a.map.get(`h${h.id}`).work, 'fort');
+  // They leave, and nobody goes on. What stands there stays, and costs nothing when they come back.
+  await ask(C, links, a, 'march', { h: h.id, to: wild });
+  const left = R.lots[sq].w.fort;
+  await turn(C, links, 200);
+  assert.equal(R.lots[sq].w.fort, left, 'the walls grew by themselves');
+  put(h, sq);
+  await enter(C, a, 'watch', { at: sq });
+  assert.ok(a.G.field.up.fort >= was + 10 && a.G.bands.every(b => b.order.k === 'hold'));
+  assert.ok((await ask(C, links, a, 'post', { h: h.id, what: 'fort' })).ok);
+  assert.equal(blocks(), had - 40, 'they paid twice');
+  await turn(C, links, 3);
+  assert.ok(a.G.bands.every(b => b.order.k === 'build'), 'they do not work');
+  await until(C, links, () => built(R, sq, 'fort'), 40000, 'the fort');
+  assert.ok(R.t - t0 >= POSTS.fort.work / men, 'it was built too fast');
+  await turn(C, links, 10);
+  assert.ok(isUp(a.G, 'fort') && !broken(a.G));
+  assert.equal(a.G.bands.filter(b => b.host === -1).reduce((n, b) => n + b.men.length, 0), 6, 'nobody moved in');
+  check(C.rooms.get(`l${sq}`).G);
+  assert.match((await ask(C, links, a, 'post', { h: h.id, what: 'fort' })).why, /already/);
+  assert.ok(!h.work);
+  assert.ok((await ask(C, links, a, 'post', { h: h.id, what: 'lodge' })).ok);
+  await until(C, links, () => built(R, sq, 'lodge'), 40000, 'the lodge');
+  assert.equal(R.lots[sq].w, undefined);
+  // The owner can look at the fort when no squads are there, and sees those who live in it.
+  await ask(C, links, a, 'march', { h: h.id, to: wild });
+  await enter(C, a, 'watch', { at: sq });
+  assert.equal(a.G.units.filter(u => u.host).length, 6);
+  assert.equal(a.faults, 0);
+  assert.deepEqual(io.faults, []);
+});
+
+test('friends build together, a battle stops the work, and squads beside a fort fight from inside it', async () => {
+  const { C, R, w, io, a, me } = await strong({ pvp: true, shieldDays: 0, shieldFolk: 0 }, 4), b = await player(C, 'Birchwood', goodSpot(R, w, me.seat, 8)), links = [a, b], sq = C.landsOf(a.side).find(q => q !== me.seat);
+  arm(C, b.side, 9); stock(C.burrow(a.side).G, 60);
+  const h = await band(C, links, a, 1), q = await band(C, links, b);
+  put(h, sq); put(q, beside(C, sq));
+  assert.ok((await ask(C, links, a, 'post', { h: h.id, what: 'fort' })).ok);
+  R.sides[b.side].team = me.team; put(q, sq);
+  await turn(C, links, 21);
+  const slow = R.lots[sq].w.fort; await turn(C, links, 100); const one = R.lots[sq].w.fort - slow;
+  assert.ok((await ask(C, links, b, 'post', { h: q.id, what: 'fort' })).ok, 'a friend cannot help');
+  const from = R.lots[sq].w.fort; await turn(C, links, 100);
+  assert.ok(R.lots[sq].w.fort - from > one * 1.4, 'two parties are not faster than one');
+  // Soldiers of a warlord come by. Nobody builds in a battle, and the winners go on afterward.
+  const lord = livingLords(R)[0], raid = (n, y) => { const f = addHost(R, lord.id, beside(C, sq), 'Soldiers', [{ n: 'Company', men: hordeMen(R.rng, () => R.nid++, n, 'rat', y) }]); War.march(C, f, sq, { k: 'land', to: sq }); return f; };
+  raid(3, 0);
+  await until(C, links, () => R.fights.length, 900, 'the raid');
+  assert.ok(C.rooms.get(`f${R.fights[0].id}`).G.field.up.fort > 0, 'the battle is not beside the walls');
+  const still = R.lots[sq].w.fort; await turn(C, links, 60);
+  if (R.fights.length) assert.equal(R.lots[sq].w.fort, still);
+  await until(C, links, () => !R.fights.length, 6000, 'the end of the raid');
+  await until(C, links, () => built(R, sq, 'fort'), 30000, 'the fort');
+  raid(8, 1);
+  await until(C, links, () => R.fights.length, 900, 'the second raid');
+  await turn(C, links, 3);
+  const G = C.rooms.get(`f${R.fights[0].id}`).G, inside = u => G.sides[u.side].team === me.team;
+  assert.equal(G.units.filter(u => u.host && inside(u)).length, 6 + countOf(h) + countOf(q), 'the guards of the fort stayed in bed');
+  assert.ok(G.units.filter(u => u.host && inside(u)).every(u => u.key) && !broken(G));
+  await enter(C, a, 'watch', { at: sq });
+  a.order('band', { b: 0, k: 'fight' });
+  await until(C, links, () => !R.fights.length, 9000, 'the end of the second raid');
+  assert.equal(R.land[sq], a.side); assert.ok(built(R, sq, 'fort'), 'the fort is gone, but its side won');
+  assert.ok(R.hosts.every(o => o.lot === undefined));
+  // Land that is given up keeps nothing.
+  await ask(C, links, a, 'release', { sq });
+  assert.equal(R.lots[sq].lv, 0); assert.equal(R.lots[sq].w, undefined);
+  assert.equal(a.faults + b.faults, 0);
+  assert.deepEqual(io.faults, []);
+});
+
+test('a fort must be beaten first', async () => {
+  const { C, R, w, io, a, me } = await strong({ pvp: true, shieldDays: 0, shieldFolk: 0 }, 4), b = await player(C, 'Birchwood', goodSpot(R, w, me.seat, 8)), links = [a, b], sq = C.landsOf(b.side).find(q => q !== R.sides[b.side].seat);
+  R.lots[sq] = { ...R.lots[sq], lv: 3 };
   await turn(C, links, 12);
   assert.equal(b.map.get(`l${sq >> 8}`)[sq][1], 3, 'the page does not know what stands there');
   const d = Claim.dareAt(C, sq);
@@ -257,6 +351,7 @@ test('a lodge and a fort cost goods, and a fort must be beaten first', async () 
   await until(C, links, () => R.fights.length, 600, 'the raid');
   await enter(C, b, 'watch', { at: sq });
   const field = C.rooms.get(`f${R.fights[0].id}`).G, ours = field.bands.find(q => q.side === b.side);
+  assert.ok(ours.order.fort, 'the guards do not hold the fort');
   b.order('band', { b: 0, k: 'hold' });
   await turn(C, links, 4);
   assert.equal(ours.order.k, 'hold', 'the guards do not listen to their owner');
@@ -270,6 +365,7 @@ test('a lodge and a fort cost goods, and a fort must be beaten first', async () 
   assert.equal(await take(C, links, a, h, sq), '');
   assert.equal(R.land[sq], a.side);
   assert.equal(R.lots[sq].lv, 0, 'the winner found the buildings standing');
+  assert.ok(R.lots[sq].w.fort > 0 && R.lots[sq].w.lodge === undefined, 'the broken fort cannot be repaired');
   assert.equal(me.beasts || 0, 0);
   assert.equal(b.faults, 0);
   assert.deepEqual(io.faults, []);
@@ -278,7 +374,7 @@ test('a lodge and a fort cost goods, and a fort must be beaten first', async () 
 
 test('a horde that beats a fort takes the land', async () => {
   const { C, R, io, a } = await strong({}, 4), links = [a], sq = C.landsOf(a.side).find(q => q !== R.sides[a.side].seat), lord = livingLords(R)[0];
-  Claim.post(C, sq, 'fort');
+  R.lots[sq] = { ...R.lots[sq], lv: POSTS.fort.bit };
   const foe = addHost(R, lord.id, beside(C, sq), 'Soldiers', [{ n: 'Company', men: hordeMen(R.rng, () => R.nid++, 22, 'rat', 3) }]);
   War.march(C, foe, sq, { k: 'land', to: sq });
   await until(C, links, () => R.land[sq] === lord.id, 9000, 'the loss of the land');

@@ -253,19 +253,40 @@ export class Core {
   openField(f, hosts) {
     this.shutLook(f.at, 'A battle started here.');
     useWorld(this.w);
-    const G = newField(viewOf(this.w), f.at, { id: `${this.R.id}f${f.id}`, season: Math.floor(this.R.t / 420) % 4, realm: { id: this.R.id, side: 0, team: '' }, sides: this.sidesFor(Object.keys(this.R.sides)) });
+    const G = newField(viewOf(this.w), f.at, { id: `${this.R.id}f${f.id}`, season: Math.floor(this.R.t / 420) % 4, realm: { id: this.R.id, side: 0, team: '' }, sides: this.sidesFor(Object.keys(this.R.sides)), fight: f.look ? 0 : 1, posts: this.postsOn(f.at) });
     f.fight = f.look ? 0 : 1;
     const r = this.add(f.look ? `l${f.at}` : `f${f.id}`, G, { kind: 'field', fight: f });
     for (const h of hosts) this.enter(f, h, r);
+    if (f.look) this.keepers(r);
     return r;
   }
+  // What the owner of a square built there, as the ground needs to know it.
+  postsOn(sq) {
+    const o = this.R.lots[sq], l = [], own = this.R.sides[this.R.land[sq]];
+    if (!o || !own || own.kind !== 'player') return null;
+    for (const k in POSTS) if (o.lv & POSTS[k].bit) l.push([k, 1, 1]); else if (o.w && o.w[k] !== undefined) l.push([k, o.w[k], POSTS[k].work]);
+    return l.length ? { side: own.id, l } : null;
+  }
+  fortFor(sq, side) { const o = this.R.lots[sq], own = this.R.sides[this.R.land[sq]]; return !!o && !!(o.lv & POSTS.fort.bit) && !!own && own.team === this.R.sides[side].team; }
+  keepers(r) { // whoever looks at a fort sees those who live in it
+    const sq = r.fight.at, side = this.R.land[sq];
+    if (!side || !this.fortFor(sq, side) || Claim.dareAt(this, sq).k !== 'fort') return;
+    r.order(0, '_join', { host: -1, side, inner: 1, fort: 1, calm: 1, bands: Claim.keepers(this, sq) });
+  }
+  raised(sq, k) { // the work went on. Whoever stands there sees it
+    const r = this.rooms.get(`l${sq}`), p = r && !r.visit && this.postsOn(sq), q = p && p.l.find(o => o[0] === k);
+    if (!q) return;
+    r.order(0, '_raise', { k, d: q[1], n: q[2] });
+    if (k === 'fort' && q[1] === q[2]) this.keepers(r);
+  }
+  toil(h) { const r = this.rooms.get(`l${h.at}`); if (r && !r.visit) r.order(0, '_toil', { host: h.id, w: h.work.k }); }
   enter(f, h, r = this.rooms.get(f.look ? `l${f.at}` : `f${f.id}`)) {
     if (!r) return;
     let [dx, dy] = heading(this.w, h.from, h.at);
     if (!dx && !dy && h.k !== 'guard' && h.site === undefined && h.lot === undefined) dx = h.id % 2 ? 1 : -1;
-    const guard = h.site !== undefined || h.lot !== undefined;
+    const guard = h.site !== undefined || h.lot !== undefined, fort = !f.look && this.fortFor(f.at, h.side), rest = h.work && h.work.sq === h.at ? { k: 'build', w: h.work.k } : { k: 'hold' };
     if (f.hold && guard) [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][(h.id + (h.wave || 0)) % 4]; // they come from all sides, and those who hold the ground stand in the middle
-    r.order(0, '_join', { host: h.id, side: h.side, dx: -dx, dy: -dy, inner: (f.hold ? !guard && h.side === f.by : guard) ? 1 : 0, ...(h.more ? { more: h.more } : {}), ...(f.lot === undefined ? {} : { mercy: 1 }), calm: f.look ? 1 : 0, at: f.look ? this.spotOf(h) : undefined, bands: f.look ? h.bands.map(b => ({ ...b, order: { k: 'hold' } })) : h.bands });
+    r.order(0, '_join', { host: h.id, side: h.side, dx: -dx, dy: -dy, inner: fort || (f.hold ? !guard && h.side === f.by : guard) ? 1 : 0, ...(fort ? { fort: 1 } : {}), ...(h.more ? { more: h.more } : {}), ...(f.lot === undefined ? {} : { mercy: 1 }), calm: f.look ? 1 : 0, at: f.look ? this.spotOf(h) : undefined, bands: f.look ? h.bands.map(b => ({ ...b, order: rest })) : h.bands });
   }
   shutLook(at, why = 'The war party left this place.') {
     const r = this.rooms.get(`l${at}`);
@@ -502,7 +523,7 @@ export class Core {
     const R = this.R, m = new Map(), land = {};
     for (const k in R.land) (land[R.land[k]] = land[R.land[k]] || []).push(Number(k));
     for (const s of Object.values(R.sides)) m.set(`s${s.id}`, { id: s.id, kind: s.kind, n: s.n, who: s.who, col: s.col, team: s.team, seat: s.seat, folk: s.folk, guard: s.guard, day: s.day, score: s.score || 0, guild: s.guild || 0, rank: s.rank || 0, help: s.help || [], share: s.share || 0, roam: s.kind === 'player' && s.born === undefined ? 1 : 0, won: s.won || 0, lost: s.lost || 0, slain: s.slain || 0, lords: s.lords || 0, dead: s.dead ? 1 : 0, awake: s.kind === 'player' && this.burrow(s.id) ? 1 : 0, land: land[s.id] || [], pts: s.pts || 0, hold: s.hold || 0, boons: s.boons || [], beasts: s.beasts || 0, power: s.power || 0, lord: s.lord, young: s.kind === 'player' && R.rules.pvp && War.shielded(R, s) ? 1 : 0, trib: s.tribute && s.tribute.until > R.t ? s.tribute.to : 0, truce: s.truce ? Object.keys(s.truce).filter(k => s.truce[k] > R.t).map(Number) : [] });
-    for (const h of R.hosts) if (h.bands.length) m.set(`h${h.id}`, { id: h.id, side: h.side, n: h.n, at: h.at, from: h.from, path: h.path.slice(0, 80), due: h.due, since: h.since, k: h.k, c: countOf(h), m: Math.round(mightOfHost(h)), goal: h.goal ? h.goal.k : '', loot: h.loot ? h.loot.length : 0, bands: h.bands.map(b => [b.n, b.men.length]), hurt: menOfHost(h).filter(q => (q.blood ?? 100) < 70 || (q.wo && q.wo.length)).length, inside: h.k === 'inside' ? 1 : 0, stay: h.stay ? 1 : 0, claim: h.claim || 0, lot: h.lot ?? -1, pack: h.pack ? h.pack.sq : -1 });
+    for (const h of R.hosts) if (h.bands.length) m.set(`h${h.id}`, { id: h.id, side: h.side, n: h.n, at: h.at, from: h.from, path: h.path.slice(0, 80), due: h.due, since: h.since, k: h.k, c: countOf(h), m: Math.round(mightOfHost(h)), goal: h.goal ? h.goal.k : '', loot: h.loot ? h.loot.length : 0, bands: h.bands.map(b => [b.n, b.men.length]), hurt: menOfHost(h).filter(q => (q.blood ?? 100) < 70 || (q.wo && q.wo.length)).length, inside: h.k === 'inside' ? 1 : 0, stay: h.stay ? 1 : 0, claim: h.claim || 0, work: h.work && h.work.sq === h.at ? h.work.k : '', lot: h.lot ?? -1, pack: h.pack ? h.pack.sq : -1 });
     for (const f of R.fights) m.set(`f${f.id}`, { id: f.id, at: f.at, hosts: f.hosts, t: f.t });
     for (const s of R.sieges) m.set(`g${s.id}`, { id: s.id, side: s.side, by: s.by, at: s.at, k: s.k, due: s.due, hosts: s.hosts });
     for (const id in R.sites) { const o = R.sites[id]; if (o.side || o.pop !== this.w.sites[id].pop) m.set(`t${id}`, { id: Number(id), side: o.side, pop: o.pop }); }
@@ -510,7 +531,7 @@ export class Core {
     m.set('age', R.age);
     m.set('slain', R.slain);
     const lots = {};
-    for (const k in R.lots) { const o = R.lots[k], q = [o.f || 0, o.lv || 0, o.c || 0, ...(o.g ? [o.g.n, o.g.s, o.g.until] : [])]; if (o.g || o.f || o.lv || o.c > R.t) (lots[k >> 8] = lots[k >> 8] || {})[k] = q; }
+    for (const k in R.lots) { const o = R.lots[k], q = [o.f || 0, o.lv || 0, o.c || 0, o.g ? [o.g.n, o.g.s, o.g.until] : 0, ...(o.w ? [Object.fromEntries(Object.entries(o.w).map(([a, v]) => [a, Math.floor(v / POSTS[a].work * 100)]))] : [])]; if (o.g || o.f || o.lv || o.w || o.c > R.t) (lots[k >> 8] = lots[k >> 8] || {})[k] = q; }
     for (const k in lots) m.set(`l${k}`, lots[k]); // in pieces, so that one new square does not send all of them again
     if (this.end) m.set('end', this.end);
     m.set('news', R.news.filter(n => !n.side).slice(-40));
@@ -553,7 +574,7 @@ const TALK = {
       return await this.visitSleeping(b) && await this.join(c, `l${at}`) ? { ok: 1 } : { why: 'That burrow could not be opened. Try again.' };
     }
     const mine = here.filter(h => friend(h) && h.k === 'camp');
-    if (!mine.length) return { why: 'You have no squads there. Send some first.' };
+    if (!mine.length && !((this.postsOn(at) || {}).l && R.sides[R.land[at]].team === me.team)) return { why: 'You have no squads there. Send some first.' };
     if (!this.rooms.has(`l${at}`)) this.openField({ id: `l${at}`, at, hosts: mine.map(h => h.id), t: R.t, look: 1 }, mine);
     return (await this.join(c, `l${at}`)) ? { ok: 1 } : { why: 'That place could not be opened. Try again.' };
   },
@@ -625,14 +646,21 @@ const TALK = {
     const why = await this.supply(c, o, o.at) || (o.k === 'camp' ? Claim.tryClaim(this, o) : 'This war party must camp on the land first.');
     return why ? { why } : { ok: 1 };
   },
-  async post(c, { sq, what }) { // build on land that you own. The goods come from the burrow
-    const why = Claim.whyNoPost(this, c.side, sq, what);
+  async post(c, { h, what }) { // a war party builds on the land under its feet. The goods come from the burrow
+    const o = own(this, c, h), why = Claim.whyNoPost(this, o, what);
     if (why) return { why };
+    const sq = o.at;
+    if (Claim.begun(this, sq, what)) { Claim.post(this, o, what); return { ok: 1 }; }
+    if (this.packing.has(o.id)) return { why: 'They are still packing. Try again in a moment.' };
+    if (!this.burrow(c.side)) return { why: 'Your burrow is still loading. Try again in a moment.' };
+    this.packing.add(o.id);
     const l = await this.pay(c.side, POSTS[what].need);
+    this.packing.delete(o.id);
     if (!l) return { why: `You need ${needWord(POSTS[what].need)} in your burrow for this.` };
-    const late = Claim.whyNoPost(this, c.side, sq, what);
-    if (late) { this.goods(c.side, l, 'These supplies were not used'); return { why: late }; }
-    Claim.post(this, sq, what);
+    const gone = !this.R.hosts.includes(o) || o.at !== sq, late = gone ? 'Your war party is not there any more.' : Claim.whyNoPost(this, o, what);
+    if (late || Claim.begun(this, sq, what)) this.goods(c.side, l, 'These supplies were not used'); // or a friend was faster
+    if (late) return { why: late };
+    Claim.post(this, o, what);
     return { ok: 1 };
   },
   release(c, { sq }) {

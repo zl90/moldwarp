@@ -286,7 +286,8 @@ async function allies() {
   const seat = R.sides[side].seat, asked = b.p.evaluate(() => moldwarp.link.ask('raise', { squads: moldwarp.G.squads.map(q => q.id) })), host = (await asked).host;
   ok(host, 'bryn raises another host');
   await b.p.evaluate(([h, to]) => moldwarp.link.ask('march', { h, to }), [host, seat + 1]); const hb = R.hosts.find(q => q.id === host); await hurry(() => hb.k === 'camp' && hb.at === seat + 1, 9000);
-  War.sendRaid(core, R.sides[side], 14, 1);
+  const raid = War.sendRaid(core, R.sides[side], 14, 1), ww = core.w.ww;
+  if (raid.path.includes(hb.at)) hb.at = [seat - 1, seat - ww, seat + ww].find(q => !raid.path.includes(q)); // or the friend would stop them on the road
   await hurry(() => G().raid, 9000); ok(G().raid, 'the raiders are inside');
   await b.p.evaluate(([h, to]) => moldwarp.link.ask('march', { h, to }), [host, seat]); await hurry(() => hb.k === 'inside' || !G().raid, 600);
   ok(hb.k === 'inside', 'the friend went in to help');

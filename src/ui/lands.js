@@ -8,15 +8,15 @@ import { BIOMES } from '../data/biomes.js';
 import { useWorld, WW, wx, wy } from '../world/dims.js';
 import { around, apart } from '../realm/map.js';
 import { landLimit } from '../realm/state.js';
-import { lotAt, dareOf, harvest, titleOf, guardsWord, needWord, pointsOf, cart, giveOf, marksOf, TIERS, POSTS, RANKS, RANK_LAND, BOON, RES, SET, VARIETY, NEED } from '../realm/lots.js';
-import { show } from './war.js';
+import { lotAt, dareOf, harvest, titleOf, guardsWord, needWord, pointsOf, cart, giveOf, marksOf, TIERS, POSTS, CREW, RANKS, RANK_LAND, BOON, RES, SET, VARIETY, NEED } from '../realm/lots.js';
+import { show, placeNow } from './war.js';
 import { TINT } from './worldmap.js';
 
 const link = () => app.link, W_ = () => link().world, me = () => link().mine;
 const count = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 export const GEM = '#58ecdc';
 const slain = () => link().map.get('slain') || [];
-const recOf = sq => { const q = (link().map.get(`l${sq >> 8}`) || {})[sq]; return q ? { f: q[0], lv: q[1], c: q[2], ...(q.length > 3 ? { g: { n: q[3], s: q[4], until: q[5] } } : {}) } : null; };
+const recOf = sq => { const q = (link().map.get(`l${sq >> 8}`) || {})[sq]; return q ? { f: q[0], lv: q[1], c: q[2], ...(q[3] ? { g: { n: q[3][0], s: q[3][1], until: q[3][2] } } : {}), w: q[4] || {} } : null; };
 let owners = null, ownersAt = -1;
 export function ownerOf(sq) { // drawn many times for one message of the server, so the list is kept for a moment
   if (ownersAt !== link().mapAt || !owners) { owners = new Map(); ownersAt = link().mapAt; for (const s of link().all('s')) for (const q of s.land || []) owners.set(q, s); }
@@ -85,11 +85,38 @@ export function landBody(sq) {
   ];
   const pal = o && !mine && m && o.team === m.team, head = `<div class="row landhead">${art(d, l)}<b class="grow">${name ? esc(name) : esc(kind(d, l))}</b>${stamp(d, l)}</div>`;
   const text = mine ? `<p>${far ? 'This land is yours, but it does not touch the rest of your land. The way is long, so it gives only half as much.' : 'This land is yours.'}</p>` : `<p>${pal ? '' : sayDare(d)}</p>`;
-  return `<div class="box land">${head}${text}<div class="kv">${rows.filter(Boolean).map(([a, b]) => `<span>${a}</span><span>${esc(b)}</span>`).join('')}</div>${why.trim() ? `<p class="dim">${esc(why)}</p>` : ''}${mine ? ownBody(sq, r) : ''}</div>`;
+  return `<div class="box land">${head}${text}<div class="kv">${rows.filter(Boolean).map(([a, b]) => `<span>${a}</span><span>${esc(b)}</span>`).join('')}</div>${why.trim() ? `<p class="dim">${esc(why)}</p>` : ''}${mine || pal ? buildBody(sq) : ''}${r.lv || Object.keys(r.w || {}).length ? `<div class="row wrap gap">${mine || pal ? btn('Look at the ground', 'r_watch', { k: sq }) : ''}</div>` : ''}${mine && !link().helping ? `<div class="row wrap gap">${btn('Give up this land', 'n_drop', { k: sq })}</div>` : ''}</div>`;
 }
 const kind = (d, l) => ({ quiet: 'Quiet land', beasts: 'Wild land', dead: 'Cursed ground', outlaws: 'Outlaw land', hard: 'Harsh land', folk: 'Smallholders', fort: 'A fort', patrol: 'Warlord land', vigil: 'Haunted land' }[d.k] || cap(RES[l.res].n));
-function ownBody(sq, r) {
-  return `${Object.entries(POSTS).filter(([, P]) => !(r.lv & P.bit)).map(([k, P]) => btn(`<b>Build a ${P.n.toLowerCase()}</b><small>${P.say} Costs ${needWord(P.need)}.</small>`, 'n_post', { k: sq, w: k, cls: 'card wide' })).join('')}${link().helping ? '' : `<div class="row wrap gap">${btn('Give up this land', 'n_drop', { k: sq })}</div>`}`;
+// ---------- building ----------
+const crewAt = (sq, k) => link().all('h').filter(h => h.at === sq && h.k === 'camp' && h.work === k);
+const handsOf = h => Math.max(1, Math.min(CREW, h.c - h.hurt));
+const campers = sq => link().all('h').filter(h => h.at === sq && h.side === link().side && h.k === 'camp');
+// How the work goes, or an empty text when nobody has begun it.
+export function progress(sq, k) {
+  const r = recOf(sq), P = POSTS[k], pct = r && r.w ? r.w[k] : undefined, crew = crewAt(sq, k), n = crew.reduce((a, h) => a + handsOf(h), 0);
+  if (pct === undefined) return null;
+  const left = n ? P.work * (1 - pct / 100) / n : 0;
+  let say = 'Nobody is building it now.';
+  if (n) say = `${count(n, 'fighter is', 'fighters are')} building it. It is ready in about ${lasts(left)}.`; else if (!campers(sq).length) say += ' A war party must camp here to go on.';
+  return { pct, n, left, say };
+}
+export const buildWord = (sq, k) => { const p = progress(sq, k); return `building a ${POSTS[k].n.toLowerCase()} (${p ? p.pct : 0}% done). ${p && p.n ? `It is ready in about ${lasts(p.left)}` : 'They have just started'}`; };
+export function working(sq) { // for those who watch the work on the ground
+  const k = Object.keys(POSTS).find(q => { const p = progress(sq, q); return p && p.n; });
+  return k ? `<b>${POSTS[k].n}</b> ${progress(sq, k).pct}% done. ${progress(sq, k).say}` : '';
+}
+export function buildBody(sq) { // everything that can still be built on this square
+  const r = recOf(sq) || {}, open = Object.entries(POSTS).filter(([, P]) => !(r.lv & P.bit)), h = campers(sq)[0], names = open.map(([, P]) => `a ${P.n.toLowerCase()}`).join(' or ');
+  if (!open.length) return '';
+  const fresh = open.filter(([k]) => !progress(sq, k));
+  let out = open.filter(([k]) => progress(sq, k)).map(([k, P]) => {
+    const p = progress(sq, k), idle = campers(sq).find(q => q.work !== k);
+    return `<div class="build"><p><b>${P.n}: ${p.pct}% done</b></p>${meter(p.pct, 'var(--gold)')}<p class="dim">${p.say}</p>${idle ? btn(p.n ? 'Help to build it' : `Go on building the ${P.n.toLowerCase()}`, 'n_post', { k: idle.id, w: k, cls: p.n ? '' : 'pri' }) : ''}</div>`;
+  }).join('');
+  if (h) out += fresh.map(([k, P]) => btn(`<b>Build a ${P.n.toLowerCase()}</b><small>${P.say} Costs ${needWord(P.need)} from your burrow. ${esc(h.n)} would need about ${lasts(P.work / handsOf(h))}.</small>`, 'n_post', { k: h.id, w: k, cls: 'card wide' })).join('');
+  else if (fresh.length) out += `<p class="dim">${fresh.length === open.length ? `You can build ${names} here.` : `You can also build a ${fresh[0][1].n.toLowerCase()} here.`} Your fighters do the work, so send squads here first.</p>`;
+  return out;
 }
 // What the page that sends squads says about a claim. ours: the strength of those who were chosen.
 export function claimWord(sq, ours, n, stock) {
@@ -158,17 +185,20 @@ export function marks(x, C, map) { // landmarks that give something, and what th
   useWorld(w);
   if (map.near < 1.4) return;
   for (const [sq] of marksOf(w)) if (map.seen(sq)) gem(x, (wx(sq) + .5) * C, (wy(sq) + .5) * C);
-  for (const [k, part] of link().map) if (k[0] === 'l' && k[1] <= '9') for (const s in part) if (part[s][1] && map.seen(+s)) posts(x, +s % WW * C, Math.floor(+s / WW) * C, part[s][1]);
+  for (const [k, part] of link().map) if (k[0] === 'l' && k[1] <= '9') for (const s in part) if ((part[s][1] || part[s][4]) && map.seen(+s)) posts(x, +s % WW * C, Math.floor(+s / WW) * C, part[s][1], part[s][4] || {});
 }
 function gem(x, X, Y) { x.fillStyle = '#120c0a'; x.beginPath(); x.moveTo(X, Y - 5); x.lineTo(X + 5, Y); x.lineTo(X, Y + 5); x.lineTo(X - 5, Y); x.fill(); x.fillStyle = GEM; x.beginPath(); x.moveTo(X, Y - 3.2); x.lineTo(X + 3.2, Y); x.lineTo(X, Y + 3.2); x.lineTo(X - 3.2, Y); x.fill(); }
-function posts(x, X, Y, lv) {
+function posts(x, X, Y, lv, w) {
   const r = (c, a, b, w, h) => { x.fillStyle = c; x.fillRect(X + a, Y + b, w, h); };
   if (lv & POSTS.fort.bit) { r('#120c0a', 6, 1, 6, 9); r('#c8c8d4', 7, 3, 4, 6); r('#c8c8d4', 7, 2, 1, 1); r('#c8c8d4', 10, 2, 1, 1); r('#120c0a', 8, 6, 2, 3); }
   if (lv & POSTS.lodge.bit) { r('#120c0a', 0, 5, 6, 6); r('#d88848', 1, 6, 4, 2); r('#f0d8a0', 1, 8, 4, 2); r('#120c0a', 2, 8, 1, 2); }
+  if (w.fort !== undefined) { r('#120c0a', 6, 5, 6, 5); r('#8c7a5c', 7, 6, 1, 3); r('#8c7a5c', 10, 6, 1, 3); r('#c8c8d4', 7, 8, 4, 1); } // not finished yet
+  if (w.lodge !== undefined) { r('#120c0a', 0, 6, 6, 5); r('#8c7a5c', 1, 7, 1, 3); r('#8c7a5c', 4, 7, 1, 3); r('#d88848', 1, 9, 4, 1); }
 }
 async function ask(k, o, good) { const r = await link().ask(k, o); if (r.why) toast(r.why, 1); else if (good) toast(good, 1); return !r.why; }
 on({
-  lands, n_go: d => { hideSheet(); show(+d.k); }, n_post: d => ask('post', { sq: +d.k, what: d.w }, `The ${POSTS[d.w].n.toLowerCase()} is ready.`),
+  lands, n_go: d => { hideSheet(); show(+d.k); }, n_post: d => ask('post', { h: +d.k, what: d.w }, `They started to build the ${POSTS[d.w].n.toLowerCase()}. Tap Look at the ground to watch them.`),
+  b_build: () => { const sq = placeNow(); sheet('Build here', () => buildBody(sq) || '<p>Everything is built here already.</p>', { live: 1 }); },
   n_drop: d => sheet('Give up this land?', () => `<p>It will not be yours any more, and everything that you built there is lost. Nobody guards it for 14 days in the game.</p><div class="row wrap gap">${btn('Give it up', 'n_drop2', { k: d.k, cls: 'pri' })}${btn('Keep it', 'close')}</div>`),
   n_drop2: d => { hideSheet(); ask('release', { sq: +d.k }, 'This land is not yours any more.'); },
 });

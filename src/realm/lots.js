@@ -41,12 +41,12 @@ export const RANKS = [
 ];
 export const RANK_LAND = 3; // squares that each rank adds to the limit
 export const rankFor = pts => { let k = 0; while (k + 1 < RANKS.length && pts >= RANKS[k + 1].at) k++; return k; };
-// What an owner can build on land that lies far from home.
+// What a war party can build on the land of its owner, while it camps there. work: how long one fighter would need, in beats.
 export const POSTS = {
-  lodge: { bit: 1, n: 'Lodge', need: [['log', 10]], say: 'The land gives twice as many goods.' },
-  fort: { bit: 2, n: 'Fort', need: [['block', 20], ['log', 6]], say: 'Six guards live there. Anybody who wants this land must beat them first.' },
+  lodge: { bit: 1, n: 'Lodge', need: [['log', 15]], work: 600, say: 'The land gives twice as many goods.', done: 'This land gives twice as many goods now.' },
+  fort: { bit: 2, n: 'Fort', need: [['block', 40], ['log', 10]], work: 1800, say: 'Six guards live there. Anybody who wants this land must break the gate and beat them.', done: 'Six guards moved in, and they defend this land for you.' },
 };
-export const MILITIA = 6;
+export const MILITIA = 6, CREW = 12; // guards in a fort, and the most who can work on one square at the same time
 // What travellers must bring, by the item that is asked for. `food` is anything that can be eaten.
 export const NEED = { log: ['log', 'logs'], cloth: ['piece of cloth or leather', 'pieces of cloth or leather'], food: ['portion of food', 'portions of food'], block: ['stone block', 'stone blocks'], bar: ['metal bar', 'metal bars'] };
 export const needWord = l => l.map(([k, n]) => `${n} ${NEED[k][n === 1 ? 0 : 1]}`).join(' and ');
@@ -140,7 +140,7 @@ function wonder(o, m, h, bare, biome) {
     default: return o;
   }
 }
-const OURS = { militia: 14, soldier: 14 };
+const OURS = { militia: 21, soldier: 14 };
 const each = q => (q.k === 'outlaw' ? EACH[q.t] : (WORTH[q.k] || OURS[q.k]) + (q.lvl || 0) * LVL);
 export const strengthOf = g => Math.round(g.reduce((a, q) => a + each(q) * q.n, 0));
 

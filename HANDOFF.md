@@ -44,6 +44,9 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `src/realm/war.js` holds the rules of the war, and `src/sim/host.js` holds the fighters of a host on a map.
 - `src/realm/lots.js` says what each square of land is like: its goods, its danger, its guards and its points. It is pure, so the server and the page work out the same answer. Do not send that answer over the line.
 - `src/realm/claim.js` holds the claims, the prizes, the ranks, lodges and forts. `src/ui/lands.js` shows all of it. `whyNot` exists in both files, and the two must agree.
+- `src/sim/posts.js` holds the plans of the fort and the lodge, and puts them on the ground. `clearing` in `src/sim/site.js` levels the place for them on every square.
+- `R.lots[sq].w` says how far each building is. A war party with `h.work` adds to it on each beat. `raised` in `src/realm/core.js` shows the progress to people who watch the ground.
+- `u.key` marks the fighters who live in a fort. The shut gate opens only for them.
 - `R.lots` holds only what players changed: `f` (somebody found the treasure), `lv` (what stands there), `c` (no guards until then) and `g` (guards who are still weak).
 - Guards are hosts with `h.lot`. `partiesOf` in `src/realm/state.js` leaves them out. Use it when you count the war parties of a player.
 - `WORTH` in `src/data/creatures.js` says how strong each creature is. Trial battles set these numbers, so that equal strength means an even fight. Measure again when you change combat.
@@ -80,6 +83,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
 - `test/land.test.js` covers land: every kind of guard, supplies, prizes, ranks, lodges, forts and old saves.
+- `npm run forts` puts a fort on hundreds of squares and attacks it. It prints how often the attackers win, so run it when you change the fort or the guards.
 - `test/tales.test.js` covers the five stories. `tell(G)` in `test/tell.js` starts all of them at once for the browser checks.
 - `test/castle.test.js` covers the plans, the works and fighting from walls. `setDown` and `rush` in `test/tell.js` raise a building at once.
 - `test/field.test.js`, `test/realm.test.js`, `test/guild.test.js` and `test/server.test.js` cover battles, the realm, the guilds and the server. `test/realm-kit.js` has players and a clock for them. `test/live-kit.js` starts a directory with servers, and signs people in.
@@ -88,7 +92,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `WITH=firefox,webkit npm run war -- --server` gives each of the two people another browser. First run `npx playwright install firefox webkit`.
 - `npm run war -- --guild` plays three people with their own accounts in one burrow, from the invitation link to the end of the right to build.
 - `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
-- `npm run player` plays only through taps, and reads only the screen. Its parts are `visit`, `asleep`, `town`, `land`, `rivals` and `errands`. To run one: `node scripts/player-check.cjs <folder> visit`.
+- `npm run player` plays only through taps, and reads only the screen. Its parts are `visit`, `asleep`, `town`, `land`, `build`, `rivals` and `errands`. To run one: `node scripts/player-check.cjs <folder> visit`.
 - `npm run hidden` leaves the game for another tab and comes back. It controls Chrome directly, because Playwright keeps every page visible. To hide the page for longer, set `SECS`.
 - `npm run desk` plays with a mouse and a keyboard. Its parts are `reach`, `mouse`, `keys` and `war`. `reach` finds each kind of control with the wheel and clicks it, in five sizes of window. To run one: `SIZE=low node scripts/desk-check.cjs <folder> reach`.
 - Playwright hides scroll bars and moves rows by itself when it clicks. `desk-check.cjs` shows the bars and moves rows only with the wheel, as a player does. Keep this in new checks.

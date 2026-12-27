@@ -1,7 +1,7 @@
 // Taking land: what stands in the way of a claim, the fight or the work that it needs, the prize, and what an owner can do with land.
 // What each square is like comes from lots.js. This file knows what players did with it.
 import { DAY, WILD_SIDE, addHost, dropHost, hostsAt, hostile, siteOn, seatOf, countOf, menOfHost, mightOfHost, landLimit, playersOf, townsOf, tell, nid, pick } from './state.js';
-import { lotAt, dareOf, harvest, cart, shares, guardsWord, titleOf, needWord, rankFor, RANKS, RES, POSTS, TAME, BOON, VARIETY } from './lots.js';
+import { lotAt, dareOf, harvest, cart, shares, guardsWord, titleOf, needWord, rankFor, RANKS, RES, POSTS, CREW, TAME, BOON, VARIETY } from './lots.js';
 import { truceBetween, shielded, startFight, fightAt, placeOf } from './war.js';
 import { hordeMen } from './men.js';
 import { NAMES } from '../data/names.js';
@@ -18,12 +18,12 @@ export const freeRing = (C, sq) => { const d = dareAt(C, sq); return !d.mark && 
 export function loose(C, sq) { // nobody owns it any more
   const R = C.R, o = book(R, sq);
   delete R.land[sq]; delete o.g;
-  o.lv = 0; o.c = R.t + TAME;
+  o.lv = 0; delete o.w; o.c = R.t + TAME;
 }
 export function give(C, sq, side) {
   const R = C.R, o = book(R, sq);
   R.land[sq] = side;
-  o.lv = 0; delete o.g;
+  o.lv = 0; delete o.g; delete o.w;
   if (R.sides[side].kind === 'player') o.c = R.t + TAME;
 }
 export function whyNot(C, side, sq) {
@@ -56,6 +56,7 @@ export function tryClaim(C, h) {
 }
 export function claimBeat(C, h) { // for a war party in camp
   const R = C.R;
+  if (h.work) buildBeat(C, h);
   if (h.claim) {
     if (R.t < h.claim) return;
     h.claim = 0;
@@ -78,10 +79,10 @@ const cap = s => s[0].toUpperCase() + s.slice(1);
 
 // ---- the guards ----
 const plain = (R, q, o = {}) => ({ uid: nid(R), k: q.k, name: q.name || `a ${UNITS[q.k].n}`, lvl: q.lvl || 0, blood: 100, arms: [], sk: {}, ...o });
-const FOLK = [['axe', 'copper'], ['spear', 'copper'], ['bow', 'ash']];
-function recruit(R, k) {
-  const [t, m] = FOLK[k % 3];
-  return { uid: nid(R), k: 'host', peo: 'mole', name: pick(R.rng, NAMES), blood: 100, at: { str: .5, agi: .5, tough: .5, heal: .5, wit: .5 }, sk: { fight: 150, [t === 'bow' ? 'shot' : t]: 200 }, arms: [['weapon', { t, m: M[m] }], ['helm', { t: 'helm', m: M.copper }], ['shield', { t: 'shield', m: M.oak }]], ...(t === 'bow' ? { ammo: 16 } : {}) };
+const FOLK = [['bow', 'ash'], ['axe', 'bronze'], ['bow', 'ash'], ['spear', 'bronze']];
+export function recruit(R, k) {
+  const [t, m] = FOLK[k % 4];
+  return { uid: nid(R), k: 'host', peo: 'mole', name: pick(R.rng, NAMES), blood: 100, at: { str: .5, agi: .5, tough: .5, heal: .5, wit: .5 }, sk: { fight: 500, [t === 'bow' ? 'shot' : t]: 900, dodge: 300, shield: 300 }, arms: [['weapon', { t, m: M[m] }], ['helm', { t: 'helm', m: M.copper }], ['shield', { t: 'shield', m: M.oak }]], ...(t === 'bow' ? { bolts: { m: M.iron, n: 30 } } : {}) };
 }
 function soldiers(C, d, q) {
   const R = C.R;
@@ -94,13 +95,23 @@ function soldiers(C, d, q) {
 const muster = (C, d) => { const o = C.R.lots[d.sq], old = d.left && o.g.men; return old ? old.map(m => ({ ...m, uid: nid(C.R) })) : d.g.flatMap(q => soldiers(C, d, q)); };
 function guard(C, d, wave = 0) {
   const R = C.R, side = d.k === 'fort' || d.k === 'patrol' ? R.land[d.sq] : WILD_SIDE;
-  return addHost(R, side, d.sq, cap(guardsWord(d.g)), [{ n: cap(guardsWord(d.g)).slice(0, 40), men: muster(C, d) }], { k: 'guard', lot: d.sq, dare: d.k, wave, ...(d.waves > 1 && !wave ? { more: d.waves - 1 } : {}) });
+  return addHost(R, side, d.sq, cap(guardsWord(d.g)), d.k === 'fort' ? keepers(C, d.sq) : [{ n: cap(guardsWord(d.g)).slice(0, 40), men: muster(C, d) }], { k: 'guard', lot: d.sq, dare: d.k, wave, ...(d.waves > 1 && !wave ? { more: d.waves - 1 } : {}) });
 }
 function fight(C, h, d) {
   const R = C.R, pals = hostsAt(R, h.at).filter(q => q !== h && q.k === 'camp' && R.sides[q.side].kind === 'player' && !hostile(R, q.side, h.side)), g = guard(C, d);
   for (const q of pals) q.goal = null;
   startFight(C, h.at, [h, ...pals, g], { lot: h.at, by: h.side, dare: d.k, hold: d.waves > 1 ? 1 : 0, txt: `Your squads are fighting ${guardsWord(d.g)} ${placeOf(C, h.at)}!` });
   if (d.k === 'fort') C.warn(R.land[d.sq], `${R.sides[h.side].n} is attacking your fort ${placeOf(C, d.sq)}!`, { fight: R.fights[R.fights.length - 1].id, at: d.sq });
+}
+// Those who live in a fort. Their archers stand over the gate, and the others behind it.
+export function keepers(C, sq) {
+  const l = muster(C, dareAt(C, sq)), bow = m => !!m.bolts;
+  return [{ n: 'Guards', men: l.filter(m => !bow(m)) }, { n: 'Archers', men: l.filter(bow), up: 1 }];
+}
+// An enemy walks into the camp of a war party beside a fort, so the guards of the fort join in.
+export function garrison(C, h) {
+  const d = dareAt(C, h.at);
+  return d.k === 'fort' && hostile(C.R, C.R.land[h.at], h.side) ? guard(C, d) : null;
 }
 export function defend(C, h) { // raiders of a warlord reach land with a fort on it. True when the guards came out
   const d = dareAt(C, h.at);
@@ -129,7 +140,10 @@ export function settle(C, f, hosts, winners) {
   }
   const mine = winners.filter(h => h.lot === undefined && R.hosts.includes(h));
   if (left.length || !mine.length) return null;
-  if (f.dare === 'fort') book(R, sq).lv &= ~POSTS.fort.bit;
+  if (f.dare === 'fort') {
+    if (!hostile(R, R.land[sq], mine[0].side)) return null; // the guards fell, but their friends held the fort
+    ruin(R, sq);
+  }
   const first = mine.find(h => h.side === f.by) || mine.find(h => R.sides[h.side].kind === 'player');
   if (!first || R.sides[first.side].kind !== 'player') return null;
   const why = whyNot(C, first.side, sq);
@@ -137,8 +151,10 @@ export function settle(C, f, hosts, winners) {
   delete book(R, sq).g;
   // The monster of a lair is dead by now, and the land forgot it. The prize is for the lair as it was.
   if (why) C.note(first.side, why); else win(C, first, mine.filter(h => h !== first && R.sides[h.side].kind === 'player'), f.dare === 'lair' ? lotAt(C.w, sq) : undefined);
+  if (f.dare === 'fort') ruin(R, sq); // the walls still stand, more or less, and the new owner can repair them
   return first;
 }
+function ruin(R, sq) { const o = book(R, sq); o.lv &= ~POSTS.fort.bit; o.w = { ...(o.w || {}), fort: Math.round(POSTS.fort.work * .4) }; }
 function weaken(R, sq, h, d) { // those who are left lick their wounds, and are easier to beat for some days
   const men = menOfHost(h), all = d.g.reduce((n, q) => n + q.n, 0), s = Math.round(mightOfHost(h));
   if (d.waves > 1 || (men.length === all && s >= d.s * .9)) return;
@@ -212,12 +228,35 @@ export function weekly(C, s) { // the carts from the land, and the mood that goo
   return c.list;
 }
 // ---- an owner at work ----
-export function whyNoPost(C, side, sq, k) {
-  const P = Object.hasOwn(POSTS, k) ? POSTS[k] : null, R = C.R, o = R.lots[sq];
+// Only a war party that camps on the land can build there. Answers why it cannot, or nothing.
+export function whyNoPost(C, h, k) {
+  const P = Object.hasOwn(POSTS, k) ? POSTS[k] : null, R = C.R;
   if (!P) return 'This cannot be built.';
-  if (R.land[sq] !== side || seatOf(R, sq) || siteOn(R, C.w, sq)) return 'You can only build on land that you own, outside your burrow and your towns.';
+  if (!h || h.k !== 'camp') return 'You need a war party in camp on this land to build here. Send squads there first.';
+  const sq = h.at, own = R.sides[R.land[sq]], o = R.lots[sq];
+  if (!own || own.kind !== 'player' || hostile(R, own.id, h.side) || seatOf(R, sq) || siteOn(R, C.w, sq)) return 'You can only build on land that belongs to you or to your guild, outside burrows and towns.';
   if (o && o.lv & P.bit) return 'This is already built here.';
   return fightAt(R, sq) ? 'There is a battle here. Wait until it is over.' : '';
 }
-export function post(C, sq, k) { const o = book(C.R, sq); o.lv = (o.lv || 0) | POSTS[k].bit; }
+export const begun = (C, sq, k) => { const o = C.R.lots[sq]; return !!o && !!o.w && o.w[k] !== undefined; }; // the goods are there already
+export function post(C, h, k) { // they start to build, or go on with what somebody left unfinished
+  const o = book(C.R, h.at);
+  o.w = { ...(o.w || {}) }; o.w[k] = o.w[k] || 0;
+  h.work = { k, sq: h.at }; h.claim = 0;
+  C.raised(h.at, k);
+  C.toil(h);
+}
+export const hands = h => Math.max(1, Math.min(CREW, menOfHost(h).filter(m => (m.blood ?? 100) >= 70).length)); // the wounded rest
+function buildBeat(C, h) {
+  const R = C.R, { k, sq } = h.work, o = book(R, sq), own = R.sides[R.land[sq]];
+  if (sq !== h.at || !own || hostile(R, own.id, h.side) || !o.w || o.w[k] === undefined) { h.work = null; return; }
+  o.w[k] += hands(h);
+  if (o.w[k] < POSTS[k].work) { if (R.t % 2) C.raised(sq, k); return; }
+  delete o.w[k];
+  if (!Object.keys(o.w).length) delete o.w;
+  o.lv = (o.lv || 0) | POSTS[k].bit;
+  for (const q of hostsAt(R, sq)) if (q.work && q.work.k === k) q.work = null;
+  for (const id of new Set([own.id, h.side])) C.to(id, { k: 'note', txt: `The ${POSTS[k].n.toLowerCase()} ${placeOf(C, sq)} is finished! ${POSTS[k].done} Tap here to see it.`, lvl: 1, at: sq, go: 1 });
+  C.raised(sq, k);
+}
 export const whyKeep = (C, side, sq) => { const R = C.R; if (R.land[sq] !== side) return 'You do not own this land.'; if (seatOf(R, sq) || siteOn(R, C.w, sq)) return 'You cannot give up your burrow or a town.'; return fightAt(R, sq) ? 'There is a battle here. Wait until it is over.' : ''; };

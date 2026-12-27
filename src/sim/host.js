@@ -13,6 +13,7 @@ import { menOf } from './squads.js';
 import { sellable, migrants } from './visitors.js';
 import { askBell } from './bell.js';
 import { recordOf, enterMan, mergeMan, deed } from './men.js';
+import { labour, yardOf, wallOf, isUp } from './posts.js';
 
 export const WILD = 'wild';
 const fighters = n => `${n} ${n === 1 ? 'fighter' : 'fighters'}`;
@@ -78,7 +79,7 @@ export function hostTick(G, u) {
   if (u.cd > 0 || downed(G, u) || u.webbed > t) return undefined;
   const b = bandOf(G, u), o = b ? b.order : { k: 'leave' };
   if (!b || o.k === 'leave' || (u.until && t > u.until)) return retreat(G, u, b);
-  const my = teamOf(G, u), firm = o.k === 'hold' || o.k === 'move';
+  const my = teamOf(G, u), firm = o.k === 'hold' || o.k === 'move' || o.k === 'build';
   let m = o.k === 'kill' ? G.unitById.get(o.who) : null;
   if (o.k === 'kill' && (!m || m.gone || teamOf(G, m) === my)) { b.order = { k: 'fight' }; m = null; }
   // Whoever stands right beside us comes first, whatever the order says.
@@ -88,9 +89,10 @@ export function hostTick(G, u) {
   if (firm) {
     const f = close || nearShot(G, u, my);
     if (f && volley(G, u, f, 14)) return undefined;
-    if (close && o.k === 'hold') return hunt(G, u, close);
+    if (close && o.k !== 'move' && !o.fort) return hunt(G, u, close);
+    if (o.k === 'build') return labour(G, u, o.w);
     const at = slotOf(G, u, b, o.at ?? u.i);
-    if (u.i !== at) { if (go(G, u, [at]) < 0) roam(G, u, .1); else if (!welcome(G, my)) trapCheck(G, u); }
+    if (u.i !== at) { if (go(G, u, [at], u.key ? 2 : 1) < 0) roam(G, u, .1); else if (!welcome(G, my)) trapCheck(G, u); }
     return undefined;
   }
   m = m || close;
@@ -159,13 +161,18 @@ export function arrive(G, a) {
   if (at < 0) at = G.start;
   else if (a.calm && G.field) at = inward(G, door);
   const hall = a.calm && !G.field && at === door ? meeting(G) : -1; // guests come in by the edge of the map, and walk to where the folk gather
-  const all = a.bands.reduce((s, b) => s + b.men.length, 0), spots = spread(G, at, all);
-  let k = 0;
+  const all = a.bands.reduce((s, b) => s + b.men.length, 0), fort = a.fort && isUp(G, 'fort');
+  let k = 0, spots = spread(G, at, all);
   for (const b of a.bands) {
     if (!b.men.length) continue;
+    if (fort) { // those who hold a fort wait behind the gate, and their archers stand over it
+      const post = b.up ? wallOf(G) : yardOf(G);
+      spots = spread(G, post, b.up ? b.men.length : all);
+      b.order = { k: 'hold', at: post, fort: b.up ? 2 : 1 };
+    }
     const band = { id: G.nid++, host: a.host, side: a.side, n: b.n, men: [], order: hall >= 0 && b.order && b.order.k === 'hold' ? { k: 'move', at: hall } : b.order || { k: 'fight' }, edge: a.inner ? gate(G, 0, 1) : door, size: b.men.length };
     for (const r of b.men) {
-      const u = enterMan(G, r, spots[k++ % spots.length], { host: a.host, band: band.id, side: a.side, ...(a.foe ? { enemy: 1, raid: 1 } : {}) });
+      const u = enterMan(G, r, spots[k++ % spots.length], { host: a.host, band: band.id, side: a.side, ...(a.foe ? { enemy: 1, raid: 1 } : {}), ...(fort ? { key: 1 } : {}) });
       if (u.peo === 'mole' || r.sapper) u.sapper = 1;
       band.men.push(u.id);
     }
@@ -403,6 +410,7 @@ export const SYSTEM = {
   _withdraw(G, { host }) { for (const b of G.bands) if (b.host === host) b.order = { k: 'leave' }; for (const u of G.units) if (u.host === host && u.until) u.until = G.tick; },
   _cheer(G, { txt, v, days, key, why }) { if (txt) say(G, txt, 2, -1, 'fight'); for (const u of folk(G)) think(G, u, key || 'realmjoy', why || 'heard good news from the war', v || 12, days || 10); },
   _pay: pay,
+  _toil(G, { host, w }) { for (const b of G.bands) if (b.host === host) { b.spots = null; b.order = w ? { k: 'build', w } : { k: 'hold' }; for (const u of menIn(G, b)) { u.path = null; u.spot = undefined; u.wait = 0; } } },
   _settlers(G, { n, txt }) { migrants(G, n, txt); },
   _slain(G, { ids }) { for (const id of ids) { const b = G.world.beasts[id]; if (b && b.alive && !G.units.some(u => u.beast === id && !u.gone)) { b.alive = false; b.died = G.world.year; } } }, // killed somewhere else
 };

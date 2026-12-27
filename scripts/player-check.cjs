@@ -1,6 +1,6 @@
 // Plays the war as people do: with a finger, on what the screen shows. Nothing here gives an order through the code.
 // The script reads the page only to learn where things are. Three people play on a server that it starts by itself.
-//   node scripts/player-check.cjs [folder for screenshots] [part]      parts: visit, asleep, errands, town, land, rivals (all when absent)
+//   node scripts/player-check.cjs [folder for screenshots] [part]      parts: visit, asleep, errands, town, land, build, rivals (all when absent)
 const { chromium, devices } = require('playwright');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
@@ -171,6 +171,38 @@ async function town() {
   if (ok(await a.sees('Bring them home'), 'Ada: the way home is offered')) { await a.tap('Bring them home'); await a.shot('on the way home'); await a.tap('My burrow'); await a.homeAgain(1); }
   await a.shot('home after the battle'); await healthy(a); await L.end();
 }
+// A fort and a lodge go up under the eyes of the player. The war party camps on that square already.
+async function works(a, q) {
+  const lot = (k, bit) => a.until(([s, b]) => { const l = moldwarp.link.map.get(`l${s >> 8}`); return l && l[s] && l[s][1] & b; }, [q, bit], `the ${k} is finished`, 400000), zoom = async (z, dz = 0) => { await a.p.evaluate(async ([v, d]) => { const { V } = await import('./src/ui/state.js'), c = moldwarp.G.field.clear; V.troop = false; V.ts = v * devicePixelRatio; V.z = c.z + d; const e = document.querySelector('#view') || document.querySelector('canvas'); V.x = c.x + 12 - e.width / V.ts / 2; V.y = c.y + 11 - e.height / V.ts / 2; }, [z, dz]); await a.wait(500); };
+  await a.wait(400); await a.p.evaluate(() => { document.querySelector('#below').scrollTop = 260; }); await a.shot('what can be built'); await a.tap('Build a fort'); await a.until(([s]) => (moldwarp.link.map.get(`l${s >> 8}`)[s][4] || {}).fort >= 0, [q], 'the work begins'); await a.wait(1500); await a.shot('they begin');
+  await a.tap('Look at the ground'); await a.until(() => moldwarp.G && moldwarp.G.field && !document.querySelector('.warscr'), 0, 'the ground opens'); await a.wait(800); await a.shot('on the ground');
+  for (const n of [12, 35, 60, 85]) { await a.until(([s, v]) => { const l = moldwarp.link.map.get(`l${s >> 8}`)[s]; return !l[4] || l[4].fort >= v; }, [q, n], `${n} parts of a hundred stand`, 400000); await zoom(16); await a.shot(`fort at ${n}`); }
+  await lot('fort', 2); await a.wait(1500); await zoom(16); await a.shot('the fort'); await zoom(16, 1); await a.shot('the walls from above'); await zoom(16, 2); await a.shot('the turrets');
+  ok(await a.p.evaluate(() => moldwarp.G.bands.filter(b => b.host === -1).length === 2), 'the guards live there');
+  await a.p.evaluate(async () => { const { V } = await import('./src/ui/state.js'); V.ascii = !V.ascii; }); await zoom(16); await a.shot('the fort in letters'); await a.p.evaluate(async () => { const { V } = await import('./src/ui/state.js'); V.ascii = !V.ascii; }); await zoom(16);
+  await a.tap('Build'); await a.wait(400); await a.shot('build from the ground'); await a.tap('Build a lodge'); await a.p.locator('#sheet [data-a=close]').first().tap(); await a.wait(400); await lot('lodge', 1); await a.wait(900); await zoom(12); await a.shot('lodge and fort on the ground');
+  await a.tap('Bring home'); await a.until(() => document.querySelector('.warscr'), 0, 'the war map comes back'); await a.until(() => moldwarp.link.all('h').every(h => h.side !== moldwarp.link.side), 0, 'they are home', 200000);
+  await a.p.evaluate(s => moldwarp.warMap(s), q); await a.wait(400); await a.shot('lodge and fort'); await a.tap('Look at the ground'); await a.until(() => moldwarp.G && moldwarp.G.field && !document.querySelector('.warscr'), 0, 'the fort can be seen from afar'); await zoom(12); await a.shot('the fort without squads'); await a.icon('War map'); await a.wait(400);
+}
+// Building on land that is ours from the start. Nobody can do it from home.
+async function build() {
+  const L = await world({}, 41207), a = await person(L, 'Ada', 'Galaxy S5'), { arm } = L.kit;
+  await a.join('The Test Hills'); await a.settle('Ashdown', L.first); const side = await a.side(), G = arm(L.core, side, 10), { addItem } = await load('src/sim/core.js'), { M } = await load('src/data.js');
+  for (const [t, m] of [['log', 'oak'], ['block', 'granite']]) for (let k = 0; k < 60; k++) { G.looking = 0; addItem(G, t, M[m], G.units.find(u => u.k === 'mole').i); }
+  await a.p.evaluate(() => moldwarp.link.wire.send({ k: 'sync' })); await a.wait(1200);
+  const q = L.core.landsOf(side).find(s => s !== L.first);
+  await a.tap('War map'); await a.square(q); await a.p.evaluate(() => { document.querySelector('#below').scrollTop = 200; }); await a.shot('own land from afar');
+  ok(!await a.sees('Build a fort') && /send squads here first/.test(await a.p.locator('#below').innerText()), 'nobody can build from home');
+  await a.p.evaluate(() => { document.querySelector('#below').scrollTop = 0; }); await a.tap('Send squads here'); await a.p.locator('#sheet [data-a=r_tick]:not([disabled])').first().waitFor(); const l = a.p.locator('#sheet [data-a=r_tick]:not([disabled])'), n = await l.count(); for (let k = 0; k < n; k++) await l.nth(k).tap(); await a.wait(200); await a.shot('who goes to build'); await a.tap('Send'); await a.at('camp', q);
+  await works(a, q);
+  // Soldiers of a warlord come for the land. The owner watches the guards from home, with no squads there.
+  const State = await load('src/realm/state.js'), War = await load('src/realm/war.js'), { hordeMen } = await load('src/realm/men.js'), { around } = await load('src/realm/map.js'), lord = State.livingLords(L.R)[0], from = around(L.w, q).find(s => s !== L.first && !State.siteOn(L.R, L.w, s));
+  const foe = State.addHost(L.R, lord.id, from, 'Soldiers', [{ n: 'Company', men: hordeMen(L.R.rng, () => L.R.nid++, 7, 'rat', 1) }]); War.march(L.core, foe, q, { k: 'land', to: q });
+  await a.until(() => moldwarp.link.all('f').length, 0, 'the soldiers attack the fort', 100000); await a.wait(600); await a.shot('the fort is attacked'); await a.p.evaluate(s => moldwarp.warMap(s), q); await a.tap('Go to the battle'); await a.until(() => moldwarp.G && moldwarp.G.field && !document.querySelector('.warscr'), 0, 'the battle opens');
+  for (const k of [1, 2, 3, 4]) { await a.p.evaluate(async () => { const { V } = await import('./src/ui/state.js'), c = moldwarp.G && moldwarp.G.field && moldwarp.G.field.clear; if (!c) return; V.troop = false; V.ts = 14 * devicePixelRatio; V.z = c.z + (window.up = !window.up ? 1 : 0); V.x = c.x + 12.5 - V.w / V.ts / 2; V.y = c.y + 19 - V.h / V.ts / 2; }); await a.wait(500); await a.shot(`fight at the gate ${k}`); await a.wait(9000); }
+  await a.until(() => !moldwarp.link.all('f').length, 0, 'the battle ends', 400000); await a.wait(800); await a.shot('after the attack');
+  await healthy(a); await L.end();
+}
 // Taking land by every way there is: a camp, supplies, a gift and a fight. Then the page about the land, a lodge, and giving land up.
 async function land() {
   const L = await world({}, 41207), a = await person(L, 'Ada', 'Galaxy S5'), Claim = await load('src/realm/claim.js'), { apart } = await load('src/realm/map.js'), { arm } = L.kit;
@@ -195,7 +227,7 @@ async function land() {
   // camp there first, and claim it later
   const q = near_(d => d.k === 'hard'); await a.square(q); await a.tap('Only camp here'); await all(); await a.shot('only camp'); await a.tap('Send'); await a.at('camp', q); await a.wait(400); await a.tap('Claim this land'); await a.wait(600); await a.shot('claim from the camp'); await a.tap('Claim it'); await a.wait(800); await a.shot('claiming'); await mine(q);
   // what an owner can do
-  await a.wait(400); await a.tap('Build a lodge'); await a.until(([s]) => { const l = moldwarp.link.map.get(`l${s >> 8}`); return l && l[s] && l[s][1] & 1; }, [q], 'the lodge stands'); await a.tap('Build a fort'); await a.until(([s]) => moldwarp.link.map.get(`l${s >> 8}`)[s][1] === 3, [q], 'the fort stands'); await a.wait(500); await a.shot('lodge and fort');
+  await works(a, q);
   await a.tap('Close'); await a.tap('Your lands'); await a.wait(700); await a.shot('your lands'); await a.p.evaluate(() => { const s = document.querySelector('#sheet .body') || document.querySelector('#sheet'); s.scrollTop = 500; }); await a.shot('your lands below'); await a.p.locator('#sheet [data-a=close]').first().tap(); await a.wait(300);
   await a.square(q); await a.tap('Give up this land'); await a.shot('give up'); await a.tap('Give it up'); await a.until(([s]) => !moldwarp.link.mine.land.includes(s), [q], 'the land is given up'); await a.shot('given up');
   await healthy(a); await L.end();
@@ -213,7 +245,7 @@ async function rivals() {
 }
 (async () => {
   browser = await chromium.launch({ channel: 'chrome' });
-  for (const [n, fn] of Object.entries({ visit, asleep, errands, town, land, rivals })) { if (only && n !== only) continue; console.log(`---- ${n}`); try { await fn(); } catch (e) { ok(false, `${n}: ${e.message.split('\n')[0]}`); } }
+  for (const [n, fn] of Object.entries({ visit, asleep, errands, town, land, build, rivals })) { if (only && n !== only) continue; console.log(`---- ${n}`); try { await fn(); } catch (e) { ok(false, `${n}: ${e.message.split('\n')[0]}`); } }
   await browser.close();
   console.log(bad ? `${bad} faults, screenshots in ${OUT}` : `all is well, screenshots in ${OUT}`);
   process.exit(bad ? 1 : 0);

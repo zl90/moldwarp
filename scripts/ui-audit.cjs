@@ -115,6 +115,9 @@ async function warScreens({ p, tap, check }) {
   await tap('[data-a=r_layer][data-k=war]');
   await tap('[data-a=r_help]'); await check('war guide'); await tap('#sheet [data-a=close]');
   await tap('#below [data-a=lands]'); await p.waitForTimeout(500); await check('war lands'); await run(() => { document.querySelector('#sheet .body').scrollTop = 1e5; }); await check('war lands below'); await tap('#sheet [data-a=close]');
+  const plot = await run(() => { const L = moldwarp.link, m = L.mine; return m.land.find(q => q !== m.seat); }), lot = async (v, h) => { await p.evaluate(([q, e, w]) => { const L = moldwarp.link, k = `l${q >> 8}`; L.map.set(k, { ...(L.map.get(k) || {}), [q]: e }); L.map.delete('h95'); if (w !== null) L.map.set('h95', { id: 95, side: L.side, n: 'The Underbramble Company', at: q, from: q, path: [], due: 0, since: 0, k: 'camp', c: 9, m: 150, goal: '', loot: 0, bands: [['The Low Lanterns', 9]], hurt: 1, inside: 0, stay: 0, claim: 0, work: w, lot: -1, pack: -1 }); L.mapAt++; moldwarp.warMap(q); }, [plot, v, h]); };
+  for (const [n, v, h] of [['from afar', [1, 0, 0, 0], null], ['with squads', [1, 0, 0, 0], ''], ['at work', [1, 0, 0, 0, { fort: 43 }], 'fort'], ['left alone', [1, 1, 0, 0, { fort: 43 }], null], ['help', [1, 0, 0, 0, { fort: 43, lodge: 7 }], ''], ['finished', [1, 3, 0, 0], null]]) { await lot(v, h); await check(`war build ${n}`); await check(`war build ${n} below`); }
+  await lot([1, 0, 0, 0], null); await run(() => { moldwarp.link.mapAt++; });
   for (const [k, sq] of await run(async () => { const { dareHere, whyNot } = await import('./src/ui/lands.js'), w = moldwarp.link.world, m = new Map(); for (let q = 0; q < w.ww * w.wh; q++) if (!whyNot(q)) { const d = dareHere(q); if (!m.has(d.k)) m.set(d.k, q); } return [...m]; })) {
     await p.evaluate(q => moldwarp.warMap(q), sq); await check(`war land ${k}`); await tap('#below [data-a=r_to]'); await until(() => document.querySelector('[data-a=r_tick]')); await run(() => document.querySelector('[data-a=r_tick]:not([disabled])')?.click()); await check(`war claim ${k}`); await tap('#sheet [data-a=close]');
   }
@@ -185,7 +188,7 @@ async function warScreens({ p, tap, check }) {
     };
     p.on('pageerror', e => note([['error', '', e.stack.split('\n').slice(0, 4).join(' ')]]));
     p.on('console', m => { if (m.type() === 'error' && !/status of 40[134]|ERR_FAILED|ERR_UNSAFE_PORT|ERR_CONNECTION_REFUSED/.test(m.text())) note([['console', '', m.text()]]); });
-    const check = async at => { where = at; await p.waitForTimeout(30); await note(await p.evaluate(look)); if (process.env.ALL) await keep(at); };
+    const check = async at => { where = at; await p.waitForTimeout(30); await note(await p.evaluate(look)); if (!process.env.ALL) return; if (/ below$/.test(at)) await p.evaluate(() => { for (const b of document.querySelectorAll('.body, #below')) b.scrollTop = 1e5; }); await keep(at); };
     // ALL=1 keeps a picture and the words of every screen, for somebody who reviews them.
     const keep = async at => { const f = `${String(++kept).padStart(3, '0')}-${at.replace(/[^\w]+/g, '-').slice(0, 50)}`; await p.screenshot({ path: join(OUT, `all-${name}-${f}.png`) }); appendFileSync(join(OUT, `words-${name}.txt`), `\n===== ${f}\n${await p.evaluate(() => (document.querySelector('#sheet:not([hidden])') || (document.querySelector('#screen').children.length ? document.querySelector('#screen') : document.querySelector('#hud'))).innerText)}\n`); };
     const tap = s => p.evaluate(q => { const e = document.querySelector(q); if (!e) throw new Error(`no ${q}`); e.click(); }, s);

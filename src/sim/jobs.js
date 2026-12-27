@@ -28,7 +28,7 @@ export function go(G, u, goals, lvl = 1) { // 1 arrived, 0 moving, -1 impossible
   if (u.cd > 0) return 0;
   const n = u.path[0];
   if (!G.walk[n] || G.walk[n] > lvl) { u.path = null; return 0; }
-  if (G.walk[n] === 2) return 0;
+  if (G.walk[n] === 2 && !u.key) return 0; // u.key: they live here, and the gate opens for them
   u.path.shift();
   step(G, u, n);
   return goals.includes(u.i) ? 1 : 0;

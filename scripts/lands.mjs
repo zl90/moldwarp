@@ -40,7 +40,6 @@ class Player {
     }
     G.looking = 1;
     if (d >= 4 && !process.argv.includes('peace')) await this.war(C, s, G);
-    if (d % 5 === 0) await this.build(C, s, G);
   }
   ask(k, o) { return this.link.ask(k, o); }
   targets(C, s, from, might, n) { // good land in reach, the best first
@@ -64,6 +63,7 @@ class Player {
     }
     if (h) {
       if (h.k !== 'camp' || h.claim) return;
+      if (!process.argv.includes('nobuild') && await this.build(C, s, G, h)) return;
       const hurt = menOfHost(h).filter(m => (m.blood ?? 100) < 70 || (m.wo && m.wo.length)).length, l = this.targets(C, s, h.at, mightOfHost(h), countOf(h));
       if (hurt > countOf(h) * (1 - this.style.keep) || (h.loot || []).length > 25 || !l.length || G.raid) { this.why(await this.ask('march', { h: h.id, to: s.seat }), 'home'); return; }
       await this.send(C, h, l[0]);
@@ -86,12 +86,15 @@ class Player {
     const r = this.why(await this.ask('march', { h: h.id, to: sq, goal: 'claim' }), 'claim');
     if (!r.why) this.aim = { sq, k: o.k, t: o.t, m: Math.round(m), s: o.s, n: `${n} moles`, w: guardsWord(o.g) || o.k };
   }
-  async build(C, s, G) {
-    const R = C.R, own = C.landsOf(s.id).filter(q => !seatOf(R, q) && !siteOn(R, C.w, q)), stock = stockFor(G);
-    for (const what of ['lodge', 'fort']) if (POSTS[what].need.every(([k, n]) => stock[k] >= n * 2)) {
-      const l = own.filter(q => !((R.lots[q] || {}).lv & POSTS[what].bit)).sort((a, b) => Claim.lotOf(C, b).t - Claim.lotOf(C, a).t);
-      if (l.length && !this.why(await this.ask('post', { sq: l[0], what }), what).why) this.posts[what]++;
+  // The war party stays on some land of ours and builds there. Answers true while it is busy with that.
+  async build(C, s, G, h) {
+    const R = C.R, stock = stockFor(G), at = h.at, r = o => (R.lots[o] || {}), sites = C.landsOf(s.id).filter(q => !seatOf(R, q) && !siteOn(R, C.w, q));
+    if (h.work) { if (menOfHost(h).length && !G.raid) return true; return false; }
+    for (const what of ['lodge', 'fort']) {
+      const go = q => !(r(q).lv & POSTS[what].bit) && (Claim.begun(C, q, what) || POSTS[what].need.every(([k, n]) => stock[k] >= n * 2));
+      if (R.land[at] === s.id && sites.includes(at) && go(at)) { const had = Claim.begun(C, at, what); if (!this.why(await this.ask('post', { h: h.id, what }), what).why) { this.posts[what] += had ? 0 : 1; return true; } }
     }
+    return false;
   }
 }
 async function game(seed) {
@@ -121,7 +124,7 @@ async function game(seed) {
       if ((d + 1) % 28 === 0) for (const p of ps) { const s = R.sides[p.link.side]; if (s.seat === null) continue; const l = C.landsOf(s.id), h = Claim.countryOf(C, s); p.log.push(`   day ${d + 1}: ${s.folk} moles, ${l.length}/${landLimit(s)} squares, ${s.pts} points, ${RANKS[s.hold || 0].n}, ${h.list.length} goods a week of ${h.res.size} kinds, ${h.far.length} cut off, boons ${s.boons.join(' ') || 'none'}, wealth ${Math.round(s.wealth)}, happy ${mood(C, s)}`); }
     }
     console.log(`ok   game ${seed} on ${w.ww} × ${w.wh}: ${days} days, ${kept} restarts, ${raids} times somebody took land from an owner, ${R.slain.length} old monsters dead`);
-    for (const p of ps) { const s = R.sides[p.link.side]; console.log(` ${s.n} (${p.style.n})${s.seat === null ? ' LOST' : ''}: score ${s.score}, claims ${p.won} won ${p.lost} lost, dead ${dead(C, s)}, lodges ${p.posts.lodge}, forts ${p.posts.fort}, beaten ${JSON.stringify(p.beat)}, tried ${JSON.stringify(p.tried)}, refused ${JSON.stringify(p.no)}\n${p.log.join('\n')}`); }
+    for (const p of ps) { const s = R.sides[p.link.side]; console.log(` ${s.n} (${p.style.n})${s.seat === null ? ' LOST' : ''}: score ${s.score}, claims ${p.won} won ${p.lost} lost, dead ${dead(C, s)}, lodges ${p.posts.lodge}, forts ${p.posts.fort} begun, ${C.landsOf(s.id).filter(q => (R.lots[q] || {}).lv & 1).length} and ${C.landsOf(s.id).filter(q => (R.lots[q] || {}).lv & 2).length} stand, beaten ${JSON.stringify(p.beat)}, tried ${JSON.stringify(p.tried)}, refused ${JSON.stringify(p.no)}\n${p.log.join('\n')}`); }
     return [0, ps.flatMap(p => p.fights)];
   } catch (e) { console.log(`FAIL game ${seed} at beat ${R.t}: ${e.stack.split('\n').slice(0, 9).join('\n')}`); return [1, []]; }
 }

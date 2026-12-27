@@ -1,6 +1,7 @@
 // Local site generation: 96x96 tiles, 32 levels. Surface, soils, stone, three caverns, the ember sea, and what lies under it.
 import { W, H, D, L, N, T, F, M, MATS, BASE, BIOMES } from '../data.js';
 import { ROCKS } from '../world/lands.js';
+import { ROOM } from './posts.js';
 import { makeRng, rnd, ri, pick, fbm, noise } from '../rng.js';
 
 export const CAVES = [{ z: 16, th: .55, tall: 1 }, { z: 11, th: .55, tall: 1 }, { z: 6, th: .56, tall: 1 }];
@@ -139,9 +140,10 @@ function aquifer({ s, tile, flag, surf }) {
     if (tile[i] === T.WALL && noise(x * .05, y * .05, s + 77) > .42) flag[i] |= F.AQUIFER;
   }
 }
-function cutStream({ tile, mat, water, flag, surf }, stream) {
+function cutStream(S, stream) {
+  const { tile, mat, water, flag, surf } = S;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!stream.isWater(x, y)) continue;
+    if (!stream.isWater(x, y) || onSite(S, x, y)) continue;
     const c = x + y * W, i = c + surf[c] * L, b = i - L;
     if (tile[i] === T.EMBER || tile[b] === T.EMBER) continue;
     tile[i] = T.AIR; flag[i] = F.OUTSIDE;
@@ -174,6 +176,7 @@ function genField(S) {
   const { B, info } = S, stream = B.flood ? { off: () => 99, isWater: () => false } : waterCourse(S);
   if (!info.brook) { stream.off = () => 99; stream.isWater = () => false; }
   shapeLand(S, stream);
+  if (!info.village) S.clear = clearing(S, stream);
   fillStrata(S);
   if (B.flood) flood(S); else cutStream(S, stream);
   if (info.volcano) lavaPools(S);
@@ -181,21 +184,44 @@ function genField(S) {
   if (info.village) village(S);
   openWays(S);
   S.seen.fill(1);
-  return { tile: S.tile, mat: S.mat, water: S.water, mag: S.mag, seen: S.seen, flag: S.flag, surf: S.surf, wood: S.wood };
+  return { tile: S.tile, mat: S.mat, water: S.water, mag: S.mag, seen: S.seen, flag: S.flag, surf: S.surf, wood: S.wood, clear: S.clear || null };
 }
+// Level, dry ground near the middle, where the owner of the land can build. The slopes around it stay gentle.
+function clearing({ surf }, stream) {
+  let best = null, bd = 1e9;
+  for (let y = 4; y <= H - 4 - ROOM.h; y += 2) for (let x = 4; x <= W - 4 - ROOM.w; x += 2) {
+    const d = (x + ROOM.w / 2 - W / 2) ** 2 + (y + ROOM.h / 2 - H / 2) ** 2;
+    if (d >= bd) continue;
+    let wet = 0;
+    for (let b = 0; b <= ROOM.h; b += 2) for (let a = 0; a <= ROOM.w; a += 2) if (stream.off(x + a, y + b) < 4) wet++;
+    if (d + wet * 1e4 < bd) { bd = d + wet * 1e4; best = [x, y]; }
+  }
+  const [cx, cy] = best;
+  let sum = 0;
+  for (let y = 0; y < ROOM.h; y++) for (let x = 0; x < ROOM.w; x++) sum += surf[cx + x + (cy + y) * W];
+  const z = Math.round(sum / (ROOM.w * ROOM.h));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const c = x + y * W, d = Math.max(cx - x, x - cx - ROOM.w + 1, cy - y, y - cy - ROOM.h + 1, 0);
+    surf[c] = Math.min(z + d, Math.max(z - d, surf[c]));
+  }
+  return { x: cx, y: cy, z };
+}
+const onSite = ({ clear: c }, x, y, r = 0) => !!c && x >= c.x - r && y >= c.y - r && x < c.x + ROOM.w + r && y < c.y + ROOM.h + r;
 // The sea and the lakes are fought over in the shallows, between sandbars.
-function flood({ s, tile, mat, water, flag, surf }) {
+function flood(S) {
+  const { s, tile, mat, water, flag, surf } = S;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const c = x + y * W, i = c + surf[c] * L, v = fbm(x * .05, y * .05, s + 21);
     mat[i] = M.sand; flag[i] = F.OUTSIDE | F.SOURCE; tile[i] = T.FLOOR;
-    if (v > .56) { flag[i] = F.OUTSIDE; continue; }
+    if (v > .56 || onSite(S, x, y)) { flag[i] = F.OUTSIDE; continue; }
     water[i] = v > .4 ? 3 : 7;
   }
 }
-function lavaPools({ rng, tile, mat, flag, surf }) {
+function lavaPools(S) {
+  const { rng, tile, mat, flag, surf } = S;
   for (let k = 0; k < 4; k++) {
     const cx = ri(rng, 12, W - 13), cy = ri(rng, 12, H - 13);
-    if (Math.hypot(cx - W / 2, cy - H / 2) < 16) continue;
+    if (Math.hypot(cx - W / 2, cy - H / 2) < 16 || onSite(S, cx, cy, 5)) continue;
     for (let y = cy - 3; y <= cy + 3; y++) for (let x = cx - 3; x <= cx + 3; x++) {
       const d = Math.hypot(x - cx, y - cy), c = x + y * W, i = c + surf[c] * L;
       if (d > 3.4) continue;

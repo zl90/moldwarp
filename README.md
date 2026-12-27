@@ -96,7 +96,8 @@ Each server runs one world map with many burrows on it. Each player runs a burro
 - Every square of land has its own goods, its own danger and its own guards. Some land needs a battle, some needs supplies, and smallholders join you for a gift.
 - The first player who claims a square finds treasure there. Landmarks and the lairs of old monsters give special rewards.
 - Land gives points, and points give your burrow a higher rank. Each rank brings settlers and room for more land.
-- You can build a lodge on your land for more goods, or a fort to protect it. Warlords and rivals can take land that nobody protects.
+- You can build a lodge on your land for more goods, or a fort to protect it. Your squads do the work, so they must camp there until it is finished.
+- A fort is a real place with walls, a gate and six guards. Enemies must break the gate. Warlords and rivals can take land that nobody protects.
 - Land and captured towns send goods home. Score decides who stands first when the last warlord falls.
 - In a world of rivals, players can attack the burrows of each other. The assault runs inside the real halls of the defender. Attackers who lose half of their fighters run.
 - Players can found a guild. The members of a guild never fight each other, and they hear at once when an enemy comes to one of them.

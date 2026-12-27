@@ -17,7 +17,7 @@ import { sendHamper, COMPANY } from './bell.js';
 import { untold, wantNext } from './tapestry.js';
 import { builts } from './match.js';
 import { WAR, SYSTEM } from './host.js';
-import { join as joinField } from './field.js';
+import { join as joinField, raise as raiseHere } from './field.js';
 
 // ---- what an argument may be ----
 const whole = v => Number.isInteger(v) && Math.abs(v) < 2 ** 40;
@@ -175,6 +175,7 @@ export function carryOut(G, name, a, by) {
 export function obey(G, name, a, by) {
   if (by !== 0) return carryOut(G, name, a, by);
   if (name === '_join') return joinField(G, a);
+  if (name === '_raise') return raiseHere(G, a);
   return Object.hasOwn(SYSTEM, name) ? SYSTEM[name](G, a) : undefined;
 }
 export const forHosts = name => Object.hasOwn(WAR, name);
