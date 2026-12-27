@@ -132,8 +132,9 @@ async function reachAll() {
     const home = async () => { for (let n = 0; n < 5; n++) { if (await p.locator('#sheet').isVisible()) { await a.click('#sheet [aria-label=Close]'); continue; } if (await p.locator('.warscr').count()) { await a.click('.warscr [data-a=r_home]'); continue; } if (await p.locator('#tool [data-a=tdone]').count()) { await a.click('#tool [data-a=tdone]'); continue; } return; } };
     for (const n of ['dig', 'build', 'areas', 'folk', 'stores', 'more']) { const open = async () => { await home(); await a.click(`#nav [data-a=${n}]`); }; await open(); await a.shot(n); await walk('#hud', open); }
     // the two pages with the longest lists: one mole, and one kind of goods
-    const mole = async () => { await home(); await a.click('#nav [data-a=folk]'); await a.click('#sheet .tabs button'); await a.click(p.locator('#sheet .body button.li').filter({ hasNotText: 'Child' })); }; await mole(); await a.shot('mole'); await walk('#hud', mole);
-    const goods = async () => { await home(); await a.click('#nav [data-a=stores]'); await a.click('#sheet .tabs button'); }; await goods(); await walk('#hud', goods);
+    const mole = async () => { await home(); await a.click('#nav [data-a=folk]'); await a.click('#sheet .tabs button'); await a.click(p.locator('#sheet .body button.li').filter({ hasNotText: 'Child' })); }; for (const s of [...done]) if (/^(utab|stab)/.test(s)) done.delete(s); // these tabs lead to the lists, so open them again
+    await mole(); await a.shot('mole'); await walk('#hud', mole);
+    const goods = async () => { await home(); await a.click('#nav [data-a=stores]'); await a.click('#sheet .tabs button'); if (await p.locator('#sheet [data-a=scat][data-k=""]').count()) await a.click('#sheet [data-a=scat][data-k=""]'); }; await goods(); await walk('#hud', goods);
     await home(); await a.click('#ways [data-a=wmap]'); const map = async () => { if (await p.locator('#sheet').isVisible()) await a.click('#sheet [aria-label=Close]'); else if (!await p.locator('.warscr').count()) await a.click('#ways [data-a=wmap]'); }; done.add('r_home||'); done.add('r_back||'); await a.shot('war map'); await walk('#screen', map);
     for (const [s, why] of faults) ok(false, `${name}: ${s}: ${why}`);
     const never = [...lost].filter(s => !done.has(s));
