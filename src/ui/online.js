@@ -53,7 +53,7 @@ function nowhere() {
   frame('No servers found', `<p>${OFFICIAL || book.base ? 'The list of servers could not be loaded. Check your internet connection, or try again in a few minutes.' : 'The official servers are not open yet.'}</p>
   <p>You can play alone until then. The offline game opens on its own page. It is a separate game, so its burrows do not appear on the servers.</p><div class="row wrap gap"><a class="go" href="${OFFLINE}">Play offline</a>${btn('Try again', 'online')}</div>
   <h3>Use another server list</h3><p class="dim">Does a friend run their own servers? Type the address that they gave you.</p>
-  <div class="row"><input id="daddr" class="grow" value="${esc(book.base || '')}" placeholder="moldwarp.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address of the server list">${btn('Connect', 'r_dir')}</div>`);
+  <div class="row"><input id="daddr" data-enter="r_dir" class="grow" value="${esc(book.base || '')}" placeholder="moldwarp.example.org" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address of the server list">${btn('Connect', 'r_dir')}</div>`);
 }
 async function other() { // a directory that the player typed in
   const base = baseOf($('#daddr').value);
@@ -71,8 +71,8 @@ async function other() { // a directory that the player typed in
 function signForm() {
   const invited = net.code ? '<div class="box"><p><b>A friend invited you to their guild.</b> Sign in or create an account to join them.</p></div>' : '';
   frame('Sign in', `${invited}<p>New here? Choose a name and a password, then tap Create account. One account works on every server.</p>
-  <div class="gap"><input id="sname" class="wide0" value="" placeholder="Your name" maxlength="20" autocomplete="username" autocapitalize="words" aria-label="Your name"></div>
-  <div class="gap"><input id="spass" class="wide0" type="password" placeholder="Password, at least 8 characters" maxlength="200" autocomplete="current-password" aria-label="Password"></div>
+  <div class="gap"><input id="sname" data-enter="r_in" class="wide0" value="" placeholder="Your name" maxlength="20" autocomplete="username" autocapitalize="words" aria-label="Your name"></div>
+  <div class="gap"><input id="spass" data-enter="r_in" class="wide0" type="password" placeholder="Password, at least 8 characters" maxlength="200" autocomplete="current-password" aria-label="Password"></div>
   <div class="row wrap gap">${btn('Sign in', 'r_in', { cls: 'pri' })}${btn('Create account', 'r_make')}</div><p class="dim">Use a password that you use nowhere else, and write it down. A lost password cannot be reset.</p>`);
 }
 async function signIn(make) {

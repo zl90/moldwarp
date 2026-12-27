@@ -4,7 +4,7 @@ import { folk } from './sim/core.js';
 import { at } from './sim/path.js';
 import { drawMap, forget } from './render/frame.js';
 import { useWorld } from './world/dims.js';
-import { $, on, fire, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet, pullToClose } from './ui/dom.js';
+import { $, on, fire, toast, setToastTap, sheetOpen, sheetState, tickSheet, hideSheet, closeSheet, pullToClose, whenUp } from './ui/dom.js';
 import { wearAll } from './ui/skin.js';
 import { V, app } from './ui/state.js';
 import { paint } from './ui/icons.js';
@@ -21,6 +21,8 @@ import { battleTap, aftermath, fresh, mineIn, troopAt } from './ui/battle.js';
 import { ours } from './ui/act.js';
 import { menIn } from './sim/host.js';
 import * as Setup from './ui/setup.js';
+import { useDesk, pan, turn, notch } from './ui/desk.js';
+import { wheelZoom } from './ui/worldmap.js';
 import { legends, rich, setLegendWorld } from './ui/legends.js';
 import * as Audio from './audio.js';
 
@@ -50,7 +52,7 @@ function zoomTo(css, px, py) { // keep the point under the fingers still
 app.level = d => { V.troop = false; V.z = Math.max(0, Math.min(D - 1, V.z + d)); tickHud(true); };
 app.at = at;
 app.zoom = css => zoomTo(css, V.w / 2, V.h * .42);
-app.look = () => { if (app.G) { drawDock(); tickHud(true); } };
+app.look = () => whenUp('dock', () => { if (app.G) { drawDock(); tickHud(true); } });
 app.goto = (i, soft) => {
   V.z = (i / L) | 0; V.x = i % W + .5 - V.w / V.ts / 2; V.y = ((i / W) | 0) % H + .5 - V.h / V.ts * (soft ? .3 : .42);
   V.mark = { i, t: performance.now() + 1600 };
@@ -68,11 +70,12 @@ function frame(now) {
   if (!app.link || dt < 15) return;
   last = now;
   app.link.run(dt);
+  pan(dt);
   if ($('.warscr')) { War.frame(now); return; }
   if (!G || $('#hud').hidden) return;
   V.frac = app.link.frac;
   if (V.follow) follow(G); else if (V.troop && !ours() && !pts.size) march(G, dt);
-  if (drag && drag.rect) edgePan(dt);
+  if (drag && drag.rect) edgePan(dt); else hover(now);
   drawMap(ctx, G, V, now);
   tellPlace(now);
   if (now - hudAt > 450) { hudAt = now; tickHud(); if (sheetOpen()) tickSheet(); }
@@ -102,7 +105,7 @@ function edgePan(dt) { // dragging a mark near the edge scrolls the map
   stretch();
 }
 
-// ---------- touch ----------
+// ---------- touch and mouse ----------
 const pts = new Map();
 let drag = null;
 const pos = e => { const r = dpr(); return [e.clientX * r, e.clientY * r]; };
@@ -112,18 +115,22 @@ function stretch() { V.rect = previewRect(V.tool, V.tool.k === 'aim' ? tileAt(dr
 function pinch() { const [a, b] = [...pts.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; }
 cv.addEventListener('pointerdown', e => {
   if (!app.G) return;
+  if (e.button === 1) e.preventDefault();
   Audio.unlock();
   try { cv.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
   const p = pos(e);
   pts.set(e.pointerId, p);
   if (pts.size === 1) {
-    drag = { start: p, at: p, x: V.x, y: V.y, moved: false, rect: !!V.tool && inside(p) && e.button !== 1, from: tileAt(p), t: performance.now() };
+    const other = e.button !== 0 || e.ctrlKey; // the other buttons of a mouse only move the map
+    drag = { start: p, at: p, x: V.x, y: V.y, moved: false, other, right: e.button === 2 || e.ctrlKey, rect: !!V.tool && inside(p) && !other, from: tileAt(p), t: performance.now() };
     if (drag.rect) stretch();
   } else if (pts.size === 2) { V.rect = null; drag = { two: true, ...pinch(), css: V.css }; }
 });
 cv.addEventListener('pointermove', e => {
-  if (!pts.has(e.pointerId) || !drag) return;
   const p = pos(e);
+  over = e.pointerType === 'mouse' ? p : null;
+  if (!pts.has(e.pointerId) || !drag) return;
+  if (drag.rect && e.pointerType === 'mouse' && e.buttons & 2) { drop(); return; } // the right button takes back what the left one began
   pts.set(e.pointerId, p);
   if (drag.two) {
     if (pts.size < 2) return;
@@ -138,6 +145,7 @@ cv.addEventListener('pointermove', e => {
   if (Math.hypot(p[0] - drag.start[0], p[1] - drag.start[1]) > 9 * dpr()) drag.moved = true;
   if (drag.rect) { stretch(); return; }
   if (!drag.moved) return;
+  cv.style.cursor = 'grabbing';
   V.follow = 0; V.troop = false;
   V.x = drag.x - (p[0] - drag.start[0]) / V.ts; V.y = drag.y - (p[1] - drag.start[1]) / V.ts;
   clamp();
@@ -151,14 +159,43 @@ function lift(e) {
   V.rect = null;
   if (!d || d.two || e.type === 'pointercancel') return;
   if (d.rect && V.tool) { applyTool(V.tool, d.from, tileAt(d.at)); Audio.play('ui'); return; }
-  if (d.moved || !inside(d.at)) return;
+  if (d.moved) { cursor = ''; return; }
+  if (d.right && V.tool) setTool(null);
+  if (d.other || !inside(d.at)) return;
   const t = tileAt(d.at), i = at(t.x, t.y, V.z), near = unitsNear(d.at);
   if (!battleTap(i, near)) inspect(i, near);
 }
 for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, lift);
 for (const t of ['touchstart', 'touchmove', 'touchend']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
-cv.addEventListener('contextmenu', e => { e.preventDefault(); if (V.tool) setTool(null); });
-cv.addEventListener('wheel', e => { e.preventDefault(); const r = dpr(); zoomTo(V.css * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX * r, e.clientY * r); app.savePrefs(); }, { passive: false });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('pointerleave', () => { over = null; });
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  if (!app.G) return;
+  if (e.shiftKey) { turn(e); return; }
+  const r = dpr(), f = Math.abs(notch(e)[1]) ? wheelZoom(e) : 1;
+  if (f === 1) return;
+  V.troop = false;
+  zoomTo(V.css * f, e.clientX * r, e.clientY * r); app.savePrefs(); anchor();
+}, { passive: false });
+// The view moved under a mouse that holds the map, so the hold starts again from here.
+function anchor() { if (!drag || drag.two) return; if (drag.rect) stretch(); else { drag.start = drag.at; drag.x = V.x; drag.y = V.y; } }
+function drop() { // give up what the pointer is dragging
+  if (!drag) return false;
+  drag = null; pts.clear(); V.rect = null;
+  if (V.tool && V.tool.k === 'plan') V.tool.from = null;
+  return true;
+}
+// A mouse shows where a tool would work before it is used.
+let over = null, overKey = '', cursor = '';
+function hover(now) {
+  const want = V.tool ? 'crosshair' : 'default';
+  if (!drag && cursor !== want) { cursor = want; cv.style.cursor = want; }
+  if (drag || !V.tool || V.tool.k === 'plan') return;
+  if (!over || !inside(over)) { if (overKey) { overKey = ''; V.rect = null; } return; }
+  const t = tileAt(over), k = [t.x, t.y, V.z, JSON.stringify(V.tool), Math.floor(now / 500)].join();
+  if (k !== overKey || !V.rect) { overKey = k; V.rect = previewRect(V.tool, t, t); }
+}
 function unitsNear([px, py]) { // creatures drawn under the finger, nearest first
   const G = app.G, x = V.x + px / V.ts, y = V.y + py / V.ts, l = [];
   for (const u of G.units) {
@@ -174,13 +211,6 @@ function unitsNear([px, py]) { // creatures drawn under the finger, nearest firs
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el || el.disabled) return; Audio.unlock(); if (fire(el)) Audio.play('ui'); });
 document.addEventListener('change', e => { if (e.target.dataset.change) fire(e.target, e.target.dataset.change); });
 document.addEventListener('input', e => { if (e.target.dataset.input) fire(e.target, e.target.dataset.input); });
-const KEYS = { ArrowLeft: [-3, 0], ArrowRight: [3, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] };
-addEventListener('keydown', e => {
-  if (!app.G || $('.warscr') || e.target.matches('input, select, textarea') || e.metaKey || e.ctrlKey) return;
-  const m = KEYS[e.key];
-  if (m) { V.follow = 0; V.x += m[0]; V.y += m[1]; clamp(); } else if (e.key === '<') app.level(1); else if (e.key === '>') app.level(-1); else if (e.key === 't') { V.ascii = !V.ascii; app.savePrefs(); app.look(); } else if (e.key === 'Escape') { if (V.tool) setTool(null); else closeSheet(); } else return;
-  e.preventDefault();
-});
 
 // ---------- opening and closing maps ----------
 // A map of a shared realm. When it is opened again, only the game under the view is replaced.
@@ -256,6 +286,11 @@ let guarded = false;
 document.addEventListener('click', () => { if (!guarded) { guarded = true; window.history.pushState({ guard: 1 }, ''); } }, true);
 addEventListener('popstate', () => { guarded = false; if (goBack()) { guarded = true; window.history.pushState({ guard: 1 }, ''); } else window.history.back(); });
 
+useDesk({
+  pan(dx, dy) { V.follow = 0; V.troop = false; V.x += dx * 26 / V.css; V.y += dy * 26 / V.css; clamp(); anchor(); },
+  zoom(f) { app.zoom(V.css * f); app.savePrefs(); anchor(); },
+  drop, back: goBack,
+});
 Object.assign(Setup.setup, { app });
 wearAll();
 pullToClose($('#sheet'));

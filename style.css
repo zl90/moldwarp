@@ -237,3 +237,15 @@ a.go,.btns a{display:grid;place-items:center;text-align:center;font-weight:800;l
 #ways button:first-child{background:var(--on);color:#241505}#ways b{font-size:14px;padding:1px 7px;background:#241505;color:var(--gold)}
 body:has(#screen>*) #ways,body:has(#sheet:not([hidden])) #ways,body:has(#tool:not(.war)) #ways{display:none}
 .li.slim{padding:0;border:0;min-height:44px}.foot{position:sticky;bottom:0}
+
+
+/* ---------- mouse ---------- */
+.mouse .tabs,.mouse .scroll,.mouse #lkey,.mouse #tool .hint,.mouse .btns{scrollbar-width:auto}
+.mouse .tabs::-webkit-scrollbar,.mouse .scroll::-webkit-scrollbar,.mouse #lkey::-webkit-scrollbar,.mouse #tool .hint::-webkit-scrollbar,.mouse .btns::-webkit-scrollbar{display:block;width:12px;height:12px;background:transparent}
+.mouse ::-webkit-scrollbar-thumb{background:var(--dim);border:3px solid var(--bg)}.mouse ::-webkit-scrollbar-thumb:hover{background:var(--tx)}
+@supports not selector(::-webkit-scrollbar){.mouse .tabs,.mouse .scroll,.mouse #lkey,.mouse #tool .hint,.mouse .btns{scrollbar-width:thin;scrollbar-color:var(--dim) transparent}}
+.pulling,.pulling *{cursor:grabbing!important}
+#sheet:focus{outline:none}
+[tabindex]:not(#sheet):focus-visible{outline:3px solid var(--link);outline-offset:-3px}
+@media(hover:hover){.tabs button:not(.on):hover,#nav button:hover{background:var(--btn)}.ev.tap:hover{background-color:var(--btn)}}
+@media(min-width:680px) and (min-height:700px){.mouse .tabs:not(:has(>:nth-child(11))),.mouse .scroll.kit,.mouse .scroll:not(:has(>:nth-child(11))){flex-wrap:wrap}}

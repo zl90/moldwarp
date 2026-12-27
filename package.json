@@ -13,6 +13,7 @@
     "test": "node --test --test-timeout=300000 test/*.test.js",
     "e2e": "node scripts/touch-check.cjs",
     "player": "node scripts/player-check.cjs",
+    "desk": "node scripts/desk-check.cjs",
     "war": "node scripts/war-check.cjs",
     "four": "node scripts/four.cjs",
     "crowd": "node scripts/crowd.mjs",

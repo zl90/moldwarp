@@ -49,6 +49,10 @@ To add another server from the local network, run `npm run server` in a second t
 
 The game has no build step. The servers need one package, `ws`.
 
+### Mouse and keyboard
+
+On a computer, the wheel zooms the map. Over a row of buttons, the wheel moves the row. The right button moves the map, and a right click closes a tool. The game explains all keys in How to play, under Mouse and keyboard.
+
 ### Checks in the browser
 
 These checks need Chrome. The first three also need `npm run pages` in a second terminal.
@@ -59,6 +63,7 @@ These checks need Chrome. The first three also need `npm run pages` in a second 
 | `npm run audit` | Opens every screen at ten layouts and reports layout faults |
 | `npm run war` | Plays a march, a battle and a raid. With `-- --server`, `-- --guild` or `-- --allies`, several people play on a real server |
 | `npm run player` | Plays the war with taps alone: visits, trips home, attacks and small errands. It starts its own server |
+| `npm run desk` | Plays with a real mouse and a real keyboard in windows of a computer. It starts its own servers |
 | `npm run four` | Opens one window with four players who fight over one square. It needs Firefox and WebKit from `npx playwright install firefox webkit` |
 
 These longer checks look for rare faults. Each one names its arguments at the top of its file.

@@ -1,7 +1,7 @@
 // Preparing the journey: a name, a crew, skills and a cart full of goods.
 import { LOADOUTS, PL1, PL2, UNITS, LABOR_GROUPS, COMBAT, SKILLS, NAMES, MATS } from '../data.js';
 import { POINTS, SKILL_COST, GOODS, BEASTS, kit, spent, goodName } from '../sim/embark.js';
-import { $, esc, cap, btn, on, sheet, redraw, hideSheet, toast } from './dom.js';
+import { $, esc, cap, btn, on, sheet, redraw, hideSheet, toast, whenUp, showTab } from './dom.js';
 import { SUR1, SUR2 } from '../data/names.js';
 import { app } from './state.js';
 import { pic, paintAll } from './icons.js';
@@ -24,11 +24,11 @@ const TABS = [['kit', 'Start'], ['crew', 'Moles'], ['goods', 'Goods'], ['beasts'
 function draw() {
   const left = POINTS - spent(P.plan), y = $('.full .body') ? $('.full .body').scrollTop : 0;
   $('#screen').innerHTML = `<div class="full"><header>${btn(ic('left'), 'mapback', { aria: 'Back' })}<h2>New burrow</h2><b class="${left < 0 ? 'ill' : 'gold'}">${left} points left</b></header><div class="tabs">${TABS.map(([k, n]) => btn(n, 'ptab', { k, cls: P.tab === k ? 'on' : '' })).join('')}</div><div class="body">${BODY[P.tab]()}</div><div class="foot">${btn('Start my burrow', 'embark', { cls: 'pri wide', off: left < 0 })}</div></div>`;
-  $('.full .body').scrollTop = P.same ? y : 0;
+  $('.full .body').scrollTop = P.same ? y : 0; showTab($('.full .tabs'));
   P.same = false;
   paintAll($('#screen'));
 }
-const again = () => { keep(); P.same = true; draw(); };
+const again = () => { if ($('#screen .foot [data-a=embark]')) whenUp('prepare', () => { if ($('#screen .foot [data-a=embark]')) { keep(); P.same = true; draw(); } }); };
 const keep = () => { const e = $('#bname'); if (e) P.name = e.value; };
 const step = (n, a, d) => `${btn(ic('minus'), a, { ...d, n: -1, off: !n, aria: 'Less' })}<b class="n">${n}</b>${btn(ic('plus'), a, { ...d, n: 1, aria: 'More' })}`;
 const good = k => { const [t, m] = GOODS[k]; return pic(`i:${t}:${itemColour({ t, m: Math.max(0, MATS.findIndex(q => q && q.n === (m === 'wood' ? 'oak' : m))), bm: MATS.findIndex(q => q && q.n === 'oak') })}`); };

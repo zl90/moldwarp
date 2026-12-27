@@ -4,7 +4,7 @@ import { HANDS } from '../sim/jobs.js';
 import { PLANS, firstSizes, draft } from '../sim/plans.js';
 import { survey, levels, bill, inStore, progress, missing, shortOf, workOf, pending } from '../sim/works.js';
 import { act } from './act.js';
-import { esc, cap, btn, chips, meter, kv, sheet, on, redraw, hideSheet, toast } from './dom.js';
+import { $, esc, cap, btn, chips, meter, kv, sheet, on, redraw, hideSheet, toast, whenUp } from './dom.js';
 import { app, V, num } from './state.js';
 import { pic } from './icons.js';
 import { ic } from './glyphs.js';
@@ -151,7 +151,7 @@ on({
   work: d => workSheet(d.k), whold: d => act('whold', { k: +d.k }), wskip: d => act('wskip', { i: +d.i }), wmend: d => act('wmend', { k: +d.k }),
   whands: d => act('whands', { k: +d.w, n: +d.k }),
   worder: d => act('worder', { t: d.t, n: +d.n }, r => { toast(r.shop ? `Ordered at the ${BUILD[r.shop].n.toLowerCase()}.` : r.why); redraw(); }),
-  wname: (d, el) => { if (el.value && el.value.trim()) act('wname', { k: +d.k, n: el.value.trim() }, () => workSheet(+d.k)); },
+  wname: (d, el) => { if (el.value && el.value.trim()) act('wname', { k: +d.k, n: el.value.trim() }, () => whenUp('work', () => { if ($('#sheet #wname')) workSheet(+d.k); })); },
   wstop: d => { const w = workOf(G_(), d.k); if (w) sheet('Stop building it?', () => `<p>${esc(w.name)} will stay as it is now. Nobody will finish it, and you cannot start it again.</p><div class="row gap">${btn('Yes, stop', 'wdrop', { k: w.id, cls: 'bad' })}${btn('Keep building', 'work', { k: w.id })}</div>`, { back: 'work', backData: { k: w.id } }); },
   wdrop: d => { hideSheet(); act('wdrop', { k: +d.k }); },
 });

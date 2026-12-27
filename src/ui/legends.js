@@ -13,7 +13,7 @@ export function rich(w, t, low) {
   let s = '', p = 0;
   for (const m of t.matchAll(/\{(\w\d+)\}/g)) {
     const o = getRef(w, m[1]), n = o ? o.n : '???';
-    s += esc(t.slice(p, m.index)) + `<a class="ref" data-a="ref" data-k="${m[1]}">${esc((m.index === 0 && !low) || /[.?!] $/.test(t.slice(0, m.index)) ? cap(n) : n)}</a>`;
+    s += esc(t.slice(p, m.index)) + `<a class="ref" role="link" tabindex="0" data-a="ref" data-k="${m[1]}">${esc((m.index === 0 && !low) || /[.?!] $/.test(t.slice(0, m.index)) ? cap(n) : n)}</a>`;
     p = m.index + m[0].length;
   }
   return s + esc(t.slice(p));
@@ -94,7 +94,7 @@ function show(tab, page = 0) {
   if (tab === 'replay') return replay();
   return sheet('World history', () => {
     const [L, draw] = found(), n = Math.max(1, Math.ceil(L.length / PER)), p = Math.min(st.page, n - 1);
-    const head = `<div class="row" style="margin-bottom:8px"><input id="lq" class="grow" placeholder="Search ${tab === 'events' ? 'all events' : 'names'}" value="${esc(st.q)}" aria-label="Search the world history">${btn('Search', 'lfind')}</div>`;
+    const head = `<div class="row" style="margin-bottom:8px"><input id="lq" data-enter="lfind" class="grow" placeholder="Search ${tab === 'events' ? 'all events' : 'names'}" value="${esc(st.q)}" aria-label="Search the world history">${btn('Search', 'lfind')}</div>`;
     const filter = tab === 'events' ? `<div class="row scroll" style="margin-bottom:6px">${KINDS.map(([k, t]) => btn(t, 'lkind', { k, cls: st.kind === k ? 'on' : '' })).join('')}</div><div class="row"><span class="grow dim">${esc(W0.name)}, year ${W0.year}, ${ageName(W0)}. ${count(L.length, 'event')}</span>${st.kind ? '' : btn(st.all ? 'Show fewer' : 'Show all', 'lall', { cls: st.all ? 'on' : '' })}</div>` : `<p class="dim">${L.length ? `${L.length} in this list` : ''}</p>`;
     const pager = n > 1 ? `<div class="row" style="margin-top:10px">${btn(`${ic('left')} Previous`, 'lpg', { k: p - 1, off: !p })}<span class="grow" style="text-align:center">${p + 1} / ${n}</span>${btn(`Next ${ic('right')}`, 'lpg', { k: p + 1, off: p >= n - 1 })}</div>` : '';
     const none = `<p class="dim">${st.q ? 'Nothing found. Try another word.' : 'Nothing here yet. This list grows as the years go by.'}</p>`;
@@ -272,7 +272,6 @@ function saveText() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const readQ = () => { const q = $('#lq'); if (q) st.q = q.value; };
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lq') { readQ(); st.page = 0; e.target.blur(); redraw(); } });
 export const hooks = { showOnMap: null };
 on({
   ltab: d => { trail = []; st.q = ''; clearInterval(play); show(d.k); },

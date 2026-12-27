@@ -123,6 +123,12 @@ function siteIcon(x, X, Y, s, col, big) {
   if (big) { px(x, shade(col, .35), X + o, Y + o, k, 2); px(x, '#fff2b0', X + 3, Y + 5, 1, 1); px(x, '#fff2b0', X + 8, Y + 5, 1, 1); }
 }
 
+// How much one turn of the wheel zooms. A trackpad sends many small turns, and a pinch on it comes with ctrlKey.
+export function wheelZoom(e) {
+  const d = e.deltaY * ([1, 32, 400][e.deltaMode] || 1);
+  return Math.abs(e.deltaX) > Math.abs(e.deltaY) ? 1 : Math.exp(-Math.max(-120, Math.min(120, d)) * (e.ctrlKey ? .012 : .0016));
+}
+
 export class WorldMap {
   constructor(canvas, world) {
     this.cv = canvas; this.w = world; this.layer = 'biome'; this.ascii = false; this.sel = -1; this.hits = null; this.snap = null; this.onPick = null; this.under = null; this.over = null; this.more = null;
@@ -130,7 +136,8 @@ export class WorldMap {
     canvas.addEventListener('pointerdown', e => this.down(e));
     canvas.addEventListener('pointermove', e => this.move(e));
     for (const t of ['pointerup', 'pointercancel']) canvas.addEventListener(t, e => this.up(e));
-    canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoomAt(e.offsetX, e.offsetY, e.deltaY < 0 ? 1.2 : .83); }, { passive: false });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); const f = wheelZoom(e); if (f !== 1) this.zoomAt(e.offsetX, e.offsetY, f); }, { passive: false });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
     new ResizeObserver(() => { if (canvas.isConnected && canvas.clientWidth) this.resize(); }).observe(canvas); // the phone was turned
   }
   get dpr() { return Math.min(3, window.devicePixelRatio || 1); }
@@ -154,16 +161,21 @@ export class WorldMap {
     this.x = X - px0 / this.scale; this.y = Y - py0 / this.scale;
     this.clamp(); this.draw();
   }
+  reveal(i) { // move the map only if that square is outside the view
+    const s = this.scale, X = (wx(i) + .5) * C, Y = (wy(i) + .5) * C, m = C * 1.5, vw = this.cv.clientWidth / s, vh = this.cv.clientHeight / s;
+    if (X < this.x + m || Y < this.y + m || X > this.x + vw - m || Y > this.y + vh - m) this.centre(i);
+  }
   centre(i) {
     this.x = (wx(i) + .5) * C - this.cv.clientWidth / this.scale / 2;
     this.y = (wy(i) + .5) * C - this.cv.clientHeight / this.scale / 2;
     this.clamp(); this.draw();
   }
   down(e) {
+    if (e.button === 1) e.preventDefault();
     this.cv.setPointerCapture?.(e.pointerId);
     this.pts.set(e.pointerId, e);
     const a = [...this.pts.values()];
-    if (a.length === 1) this.g = { x: e.clientX, y: e.clientY, mx: this.x, my: this.y, moved: false };
+    if (a.length === 1) this.g = { x: e.clientX, y: e.clientY, mx: this.x, my: this.y, moved: false, other: e.button !== 0 };
     if (a.length === 2) this.g = { two: true, d: Math.hypot(a[0].clientX - a[1].clientX, a[0].clientY - a[1].clientY), moved: true };
   }
   move(e) {
@@ -188,7 +200,7 @@ export class WorldMap {
     this.pts.delete(e.pointerId);
     if (this.pts.size) return;
     this.g = null;
-    if (!g || g.moved || e.type === 'pointercancel') return;
+    if (!g || g.moved || g.other || e.type === 'pointercancel') return;
     const b = this.cv.getBoundingClientRect();
     const X = Math.floor(((e.clientX - b.left) / this.scale + this.x) / C), Y = Math.floor(((e.clientY - b.top) / this.scale + this.y) / C);
     if (X < 0 || Y < 0 || X >= WW || Y >= WH) return;

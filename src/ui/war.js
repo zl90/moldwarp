@@ -132,6 +132,15 @@ function key() {
   e.innerHTML = l.map(([c, n]) => `<span><i style="background:${c}"></i>${esc(cap(n))}</span>`).join(''); e.hidden = !l.length;
 }
 function pickSquare(sq) { if (st.pick) { const k = st.pick; st.pick = 0; st.sel = sq; st.map.sel = sq; st.map.draw(); panel(true); sendTo(sq, k); return; } st.sel = sq; st.map.sel = sq; st.map.draw(); panel(true); }
+// The same with keys: the arrows move the yellow square, and Enter chooses it when a place is asked for.
+export function step(dx, dy) {
+  const m = st.map, w = W_(), mid = seated() ? me().seat : (w.ww >> 1) + (w.wh >> 1) * w.ww, from = m.sel >= 0 ? m.sel : mid, x = Math.max(0, Math.min(w.ww - 1, from % w.ww + dx)), y = Math.max(0, Math.min(w.wh - 1, Math.floor(from / w.ww) + dy));
+  if (st.pick) { m.sel = x + y * w.ww; m.draw(); } else pickSquare(x + y * w.ww);
+  m.reveal(m.sel);
+}
+export function choose() { if (!st.pick || st.map.sel < 0) return false; pickSquare(st.map.sel); return true; }
+export function pan(dx, dy) { st.map.x += dx / st.map.scale; st.map.y += dy / st.map.scale; st.map.clamp(); st.map.draw(); }
+export function zoom(f) { const c = st.map.cv; st.map.zoomAt(c.clientWidth / 2, c.clientHeight / 2, f); }
 export function refresh() { followWalk(); if (here()) panel(); if ($('#chatlog')) $('#chatlog').innerHTML = chatRows(); }
 let drawn = 0;
 export function frame(now) { // called for each frame while the war map is open
@@ -391,7 +400,7 @@ const chatRows = () => (link().map.get('chat') || []).slice().reverse().map(c =>
 const BODY = {
   news: () => (link().map.get('news') || []).slice().reverse().map(n => `<div class="ev l${n.lvl > 2 ? 2 : n.lvl}"><b>Day ${dayOf(n.t)}</b>${esc(n.txt)}</div>`).join('') || '<p class="dim">Nothing has happened yet.</p>',
   rank: () => `<p class="dim">The score counts 1 point for each square of land, 10 for a town, 15 for each player who surrendered to you in the last 28 days of the game, and 25 for each warlord that you defeated.</p>${sides().filter(s => s.kind === 'player' && !s.roam).sort((a, b) => b.score - a.score || b.folk - a.folk).map((s, k) => btn(`<b class="n">${k + 1}</b>${dot(s.col)}<span class="grow"><b>${esc(s.n)}</b><small>${esc(s.who)}${link().map.get(`u${s.guild}`) ? ` of ${esc(link().map.get(`u${s.guild}`).n)}` : ''}. ${s.seat === null ? 'Burrow lost' : `${count(s.folk, 'mole')}, ${count(s.land.length, 'square')} of land, ${count(s.slain, 'enemy', 'enemies')} defeated`}</small></span><em>${num(s.score)}</em>`, 'r_see', { k: s.seat ?? -1, cls: 'li', off: s.seat === null })).join('') || '<p class="dim">Nobody has a burrow on this server yet.</p>'}`,
-  chat: () => `<div class="row"><input id="say" class="grow" maxlength="200" placeholder="Message to all players" autocomplete="off" aria-label="Message">${btn('Send', 'r_say', { cls: 'pri' })}</div><div id="chatlog" class="gap">${chatRows()}</div>`,
+  chat: () => `<div class="row"><input id="say" data-enter="r_say" class="grow" maxlength="200" placeholder="Message to all players" autocomplete="off" aria-label="Message">${btn('Send', 'r_say', { cls: 'pri' })}</div><div id="chatlog" class="gap">${chatRows()}</div>`,
 };
 async function say() { const e = $('#say'), t = e ? e.value.trim() : ''; if (!t) return; const r = await link().ask('chat', { t }); if (r.why) toast(r.why); else { const q = $('#say'); if (q) q.value = ''; } }
 
@@ -418,7 +427,7 @@ on({
   r_squads: async () => { hideSheet(); if (ours() && app.G && app.link.room) app.closeMap(); else if (!await app.goTo('home')) return; fire({ dataset: { k: 'squads' } }, 'fopen'); },
   r_visit: d => ask('visit', { h: +d.k, out: d.out ? 1 : 0 }), r_gift: d => ask('gift', { h: +d.k }, 'You gave them the loot.'), r_shoo: d => ask('sendout', { h: +d.k }, 'They wait outside now.'),
   r_send: d => { send(d); }, r_halt: d => ask('halt', { h: +d.k }, 'They stopped and made a camp.'), r_merge: d => ask('merge', { a: +d.k, b: +d.w }, 'They are one war party now.'),
-  r_name: d => { const h = hostOf(+d.k); if (h) sheet('Rename the war party', () => `<div class="row"><input id="nn" class="grow" maxlength="28" value="${esc(h.n)}" aria-label="Name of the war party">${btn('Save', 'r_named', { k: h.id, cls: 'pri' })}</div>`); }, r_named: async d => { const v = $('#nn').value.trim(); hideSheet(); if (v) await ask('rename', { h: +d.k, name: v }); },
+  r_name: d => { const h = hostOf(+d.k); if (h) sheet('Rename the war party', () => `<div class="row"><input id="nn" data-enter="r_named" class="grow" maxlength="28" value="${esc(h.n)}" aria-label="Name of the war party">${btn('Save', 'r_named', { k: h.id, cls: 'pri' })}</div>`); }, r_named: async d => { const v = $('#nn').value.trim(); hideSheet(); if (v) await ask('rename', { h: +d.k, name: v }); },
   r_spot: findSpot, r_settle: d => { setup.world = W_(); setup.site = infoOf(+d.k); st.sel = +d.k; fire({ dataset: {} }, 'pick'); },
   r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: overall, r_map: () => { hideSheet(); overall(); },
 });

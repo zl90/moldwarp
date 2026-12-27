@@ -6,7 +6,7 @@ import { folk, dateStr, hour, season, ofType } from '../sim/core.js';
 import { countFood, countDrink } from '../sim/match.js';
 import { an } from '../sim/units.js';
 import { weatherName } from '../sim/life.js';
-import { $, esc, btn, on, sheet, picCard, toast, hideSheet, closeSheet, pressing } from './dom.js';
+import { $, esc, btn, on, sheet, picCard, toast, hideSheet, closeSheet, pressing, rowsAt } from './dom.js';
 import { app, V, num } from './state.js';
 import { pic, paintAll } from './icons.js';
 import { ic } from './glyphs.js';
@@ -23,7 +23,7 @@ const away = () => !ours(); // on a battlefield, or in the burrow of somebody el
 export function drawHud() {
   const G = app.G;
   $('#hud').innerHTML = `<div id="top"><canvas id="sky" width="22" height="22"></canvas><div class="info"><div class="nm" id="hname"></div><div class="st" id="hstat"></div></div></div>
-  <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Show pictures or letters' })}${away() ? '' : btn(ic('areas'), 'overlay', { aria: 'Show zones' }) + btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="peers" hidden></div><div id="ways"></div><div id="dock"></div>`;
+  <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" tabindex="0" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Show pictures or letters' })}${away() ? '' : btn(ic('areas'), 'overlay', { aria: 'Show zones' }) + btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="peers" hidden></div><div id="ways"></div><div id="dock"></div>`;
   coreTouch($('#core canvas'), z => { if (z !== V.z) app.level(z - V.z); });
   new ResizeObserver(() => { const d = $('#dock'); if (d) document.documentElement.style.setProperty('--dock', `${d.offsetHeight}px`); }).observe($('#dock'));
   new ResizeObserver(([e]) => { e.target.classList.toggle('tight', e.contentRect.height < 290); }).observe($('#side')); // no room for one column
@@ -37,7 +37,7 @@ export function drawHud() {
 function drawWays() {
   const e = $('#ways');
   if (!e || !app.link) return;
-  const n = partiesOut().length, m = app.link.mine, h = btn(`${ic('map')}<span>War map</span>${n ? `<b>${n} out</b>` : ''}`, 'wmap') + (away() && m && m.seat !== null ? btn('My burrow', 'r_home') : '');
+  const n = partiesOut().length, m = app.link.mine, h = btn(`${ic('map')}<span>War map</span>${n ? `<b>${n} out</b>` : ''}`, 'wmap', { title: 'War map (M)' }) + (away() && m && m.seat !== null ? btn('My burrow', 'r_home', { title: 'My burrow (H)' }) : '');
   if (e.dataset.was !== h && !pressing()) { e.dataset.was = h; e.innerHTML = h; }
 }
 let last = '', hadCore = '';
@@ -156,10 +156,11 @@ const CH = new Set(['gate', 'portcullis', 'banner', 'lever', 'plate', 'drawbridg
 export function drawDock() {
   const d = $('#dock');
   if (!d) return;
-  if (away()) { const s = d.querySelector('.scroll'), x = s ? s.scrollLeft : 0; lastDock = battleDock(app.G); d.innerHTML = `<div id="tool" class="war">${lastDock}</div>`; if (x && d.querySelector('.scroll')) d.querySelector('.scroll').scrollLeft = x; return; }
-  d.innerHTML = V.tool ? `<div id="tool">${toolPanel(V.tool)}</div>` : `<div id="siege"></div><div id="nav">${NAV.map(([a, n, s]) => btn(`${pic(s)}${n}`, a)).join('')}</div>`;
+  const xs = rowsAt(d);
+  if (away()) { lastDock = battleDock(app.G); d.innerHTML = `<div id="tool" class="war">${lastDock}</div>`; xs(d); return; }
+  d.innerHTML = V.tool ? `<div id="tool">${toolPanel(V.tool)}</div>` : `<div id="siege"></div><div id="nav">${NAV.map(([a, n, s], k) => btn(`${pic(s)}${n}`, a, { title: `${n} (${k + 1})` })).join('')}</div>`;
   d.querySelectorAll('.sw').forEach(b => { b.style.background = b.dataset.c; });
-  paintAll(d);
+  paintAll(d); xs(d);
 }
 export function setTool(t) {
   if (V.tool && V.tool.done) V.tool.done();
@@ -236,7 +237,7 @@ on({
   dig: () => desig('dig'), build: () => { if (V.tool) setTool(null); buildMenu(); }, areas: () => { if (V.tool) setTool(null); areaMenu(); },
   plans: () => { if (V.tool) setTool(null); grp = 'Plans'; buildMenu(); }, bgrp: d => { grp = d.k; buildMenu(); }, place: d => place(d.k),
   area: d => setTool({ k: 'zone', type: d.k, pre: 'mixed', into: 0 }), erase: () => setTool({ k: 'erase' }),
-  tpick: d => { V.tool.t = d.k; if (!['stair', 'dig', 'pit'].includes(d.k)) V.tool.depth = 1; const s = $('#tool .scroll').scrollLeft; drawDock(); $('#tool .scroll').scrollLeft = s; },
+  tpick: d => { V.tool.t = d.k; if (!['stair', 'dig', 'pit'].includes(d.k)) V.tool.depth = 1; drawDock(); },
   tdepth: d => { V.tool.depth = Math.max(1, Math.min(20, V.tool.depth + +d.k)); drawDock(); },
   tprio: edit(t => { t.prio = t.prio === 1 ? -1 : t.prio + 1; }), tturn: edit(t => { t.turn = t.turn ? 0 : 1; }), tchan: d => { V.tool.ch = +d.k; drawDock(); },
   tpre: d => { V.tool.pre = d.k; V.tool.into = 0; drawDock(); }, tnew: edit(t => { t.into = 0; V.zone = 0; }), tmat: matMenu, setmat: d => { if (V.tool) V.tool.mat = d.k || null; hideSheet(); drawDock(); },

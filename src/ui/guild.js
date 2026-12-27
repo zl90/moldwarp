@@ -29,8 +29,8 @@ const callBox = id => { const g = guildAt(id); return g ? `<div class="box"><p><
 function outside() {
   return `${club().calls.map(callBox).join('')}
   <p>A guild is a team of players. Members cannot attack each other. They can chat in private, help each other in battle, and build in the same burrow.</p>
-  <h3>Join with a code</h3><div class="row"><input id="gcode" class="grow" maxlength="12" placeholder="Guild code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Guild code">${btn('Join', 'g_code', { cls: 'pri' })}</div>
-  <h3>Create a guild</h3><div class="row"><input id="gname" class="grow" maxlength="28" placeholder="Guild name" autocomplete="off" aria-label="Guild name">${btn('Create', 'g_make')}</div>
+  <h3>Join with a code</h3><div class="row"><input id="gcode" data-enter="g_code" class="grow" maxlength="12" placeholder="Guild code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Guild code">${btn('Join', 'g_code', { cls: 'pri' })}</div>
+  <h3>Create a guild</h3><div class="row"><input id="gname" data-enter="g_make" class="grow" maxlength="28" placeholder="Guild name" autocomplete="off" aria-label="Guild name">${btn('Create', 'g_make')}</div>
   <h3>Find a guild</h3><div class="row">${btn('Show all guilds', 'g_tab', { k: 'all' })}</div>`;
 }
 function memberRow(g, s) {
@@ -78,7 +78,7 @@ function all() {
   }).join('') || `<p>There are no guilds on this server yet.</p><div class="row">${btn('Create a guild', 'g_tab', { k: 'mine', cls: 'pri' })}</div>`;
 }
 const rows = () => (club().g ? club().g.chat : []).slice().reverse().map(c => `<div class="ev"><b>${dot(c)} ${esc(c.who)}</b>${esc(c.txt)}</div>`).join('') || '<p class="dim">No messages yet. Write the first one.</p>';
-const chat = () => (mine() ? `<div class="row"><input id="gsay" class="grow" maxlength="200" placeholder="Message to your guild" autocomplete="off" aria-label="Message to the guild">${btn('Send', 'g_say', { cls: 'pri' })}</div><div id="gchat" class="gap">${rows()}</div>` : '<p>You are not in a guild. Join or create one to chat here in private.</p>');
+const chat = () => (mine() ? `<div class="row"><input id="gsay" data-enter="g_say" class="grow" maxlength="200" placeholder="Message to your guild" autocomplete="off" aria-label="Message to the guild">${btn('Send', 'g_say', { cls: 'pri' })}</div><div id="gchat" class="gap">${rows()}</div>` : '<p>You are not in a guild. Join or create one to chat here in private.</p>');
 const PAGE = { mine: () => (mine() ? inside() : outside()), share, all, chat };
 
 function who(id) { // one member
@@ -188,7 +188,7 @@ on({
   g_code: () => { const code = val('#gcode'); if (code) byCode(code); else toast('Type the guild code first.'); }, g_join: d => enterBy(act({ act: 'join', g: +d.k }), 'You joined the guild.'), g_no: d => act({ act: 'refuse', g: +d.k }),
   g_let: d => act({ act: 'let', to: +d.k }), g_deny: d => act({ act: 'deny', to: +d.k }), g_open: d => act({ act: 'set', open: +d.k }), g_free: free, g_call: d => act({ act: 'invite', to: +d.k }, 'Invitation sent.'), g_link: send,
   g_fresh: () => act({ act: 'set', fresh: 1 }, 'There is a new code now. The old code and link no longer work.'),
-  g_name: () => sheet('Rename guild', () => `<div class="row"><input id="nn" class="grow" maxlength="28" value="${esc(mine() ? mine().n : '')}" aria-label="Guild name">${btn('Save', 'g_named', { cls: 'pri' })}</div>`, back('mine')), g_named: async () => { const name = val('#nn'); const r = await act({ act: 'set', name }); if (!r.why) guildPage('mine'); },
+  g_name: () => sheet('Rename guild', () => `<div class="row"><input id="nn" data-enter="g_named" class="grow" maxlength="28" value="${esc(mine() ? mine().n : '')}" aria-label="Guild name">${btn('Save', 'g_named', { cls: 'pri' })}</div>`, back('mine')), g_named: async () => { const name = val('#nn'); const r = await act({ act: 'set', name }); if (!r.why) guildPage('mine'); },
   g_rank: async d => { if (+d.v === 2) { const s = side(+d.k); sure('Change the leader?', `${esc(s.who)} becomes the leader of the guild, and you become a captain.`, 'Change leader', 'g_crown', { k: d.k }); return; } await act({ act: 'rank', to: +d.k, v: +d.v }); who(+d.k); }, g_crown: async d => { await act({ act: 'rank', to: +d.k, v: 2 }); guildPage('mine'); },
   g_kick: d => { const s = side(+d.k); sure(`Remove ${s.who}?`, `${esc(s.who)} must leave the guild and can no longer build in the burrows of its members.`, 'Remove', 'g_kicked', { k: d.k }); }, g_kicked: async d => { await act({ act: 'kick', to: +d.k }); guildPage('mine'); },
   g_leave: () => sure('Leave the guild?', `You and the other members can no longer build in each other’s burrows.${link().realm.rules.pvp ? ' They can also attack you.' : ''}`, 'Leave guild', 'g_left'), g_left: async () => { await act({ act: 'leave' }); guildPage('mine'); },

@@ -7,12 +7,19 @@ export const esc = s => String(s).replace(/[&<>"]/g, c => ENT[c]);
 export const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 // A page that draws itself again must wait while a finger is down, or the tap is lost.
-let pressed = false;
+let pressed = false, down = false;
+const owed = new Map();
+const letGo = () => { down = false; setTimeout(() => { if (down) return; pressed = false; const l = [...owed.values()]; owed.clear(); for (const f of l) f(); }, 40); };
 if (typeof addEventListener === 'function') {
-  addEventListener('pointerdown', () => { pressed = true; }, true);
-  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { setTimeout(() => { pressed = false; }, 40); }, true);
+  addEventListener('pointerdown', () => { pressed = down = true; }, true);
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, letGo, true);
+  addEventListener('blur', e => { if (e.target === window) letGo(); }); // only when the whole window loses the player, for each press also takes the focus from another button
+  addEventListener('keydown', e => { if (e.key === ' ' && e.target.tagName === 'BUTTON') pressed = down = true; }, true); // the space bar presses a button when it comes up again
+  addEventListener('keyup', e => { if (e.key === ' ') letGo(); }, true);
 }
 export const pressing = () => pressed;
+// What an answer from the server draws again waits until the button is up. Otherwise a quick second click is lost.
+export function whenUp(name, fn) { if (down) owed.set(name, fn); else fn(); }
 
 const actions = new Map();
 export const on = table => { for (const [k, fn] of Object.entries(table)) { if (actions.has(k)) throw new Error(`two actions are called ${k}`); actions.set(k, fn); } };
@@ -26,7 +33,7 @@ export function fire(el, name = el.dataset.a) {
 export function btn(label, a, o = {}) {
   const { cls = '', off = false, aria, title, ...data } = o;
   const attrs = Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('');
-  return `<button data-a="${a}"${attrs} class="${cls}"${off ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
+  return `<button data-a="${a}"${attrs} class="${cls}"${off ? ' disabled' : ''}${aria ? ` aria-label="${esc(aria)}"` : ''}${title || aria ? ` title="${esc(title || aria)}"` : ''}>${label}</button>`;
 }
 export const chips = (list, a, cur, extra = {}) => `<div class="chips">${list.map(([k, n]) => btn(n, a, { ...extra, k, cls: k === cur ? 'on' : '' })).join('')}</div>`;
 // A card may show a small picture beside its words.
@@ -43,11 +50,11 @@ export function sheet(title, draw, o = {}) {
   const el = $('#sheet');
   cur = { title, live: o.live, html: '' };
   cur.draw = () => {
-    const body = el.querySelector('.body'), y = body.scrollTop, h = draw();
+    const body = el.querySelector('.body'), y = body.scrollTop, xs = rowsAt(body), h = draw();
     if (h === cur.html) return;
     cur.html = h;
     body.innerHTML = h;
-    body.scrollTop = y;
+    body.scrollTop = y; xs(body);
     if (sheetState.guard) sheetState.guard(body);
     if (sheetState.painter) body.querySelectorAll('canvas[data-s]').forEach(sheetState.painter);
     if (o.after) o.after(body);
@@ -56,11 +63,13 @@ export function sheet(title, draw, o = {}) {
   el.style.transform = '';
   el.innerHTML = `<header>${o.back ? btn(ic('left'), o.back, { ...o.backData, aria: 'Back' }) : ''}<h2>${esc(title)}</h2>${o.head || ''}${btn(ic('close'), 'close', { aria: 'Close' })}</header>${o.tabs ? `<div class="tabs">${o.tabs}</div>` : ''}<div class="body"></div>`;
   el.hidden = false;
-  const tab = el.querySelector('.tabs .on');
-  if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2;
+  showTab(el.querySelector('.tabs'));
   cur.draw();
 }
-export const redraw = () => { if (cur) cur.draw(); };
+export const redraw = () => { const c = cur; if (c) whenUp('sheet', () => { if (cur === c) c.draw(); }); };
+// Rows that were moved sideways stay where they are when the page around them is drawn again.
+export function rowsAt(el) { const l = [...el.querySelectorAll('.scroll')].map(e => e.scrollLeft); return to => { const m = to.querySelectorAll('.scroll'); if (m.length === l.length) m.forEach((e, k) => { e.scrollLeft = l[k]; }); }; }
+export function showTab(l) { const t = l && l.querySelector('.on'); if (t) l.scrollLeft = t.offsetLeft - (l.clientWidth - t.offsetWidth) / 2; }
 export function tickSheet() {
   if (!cur || !cur.live || pressed) return;
   const f = document.activeElement;
@@ -78,7 +87,7 @@ export function hideSheet() { $('#sheet').hidden = true; cur = null; }
 // Pull the head of a sheet down to put it away.
 export function pullToClose(el) {
   let from = null, by = 0;
-  el.addEventListener('pointerdown', e => { if (e.target.closest('header') && !e.target.closest('button')) { from = e.clientY; by = 0; el.setPointerCapture(e.pointerId); } });
+  el.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.closest('header') && !e.target.closest('button')) { from = e.clientY; by = 0; el.setPointerCapture(e.pointerId); } });
   el.addEventListener('pointermove', e => { if (from !== null) { by = Math.max(0, e.clientY - from); el.style.transform = by ? `translateY(${by}px)` : ''; } });
   const end = e => { if (from === null) return; from = null; el.style.transform = ''; if (by > 90 && e.type === 'pointerup') closeSheet(); };
   el.addEventListener('pointerup', end);
@@ -94,6 +103,7 @@ export function toast(t, lvl = 0, i = -1, tap = null) {
   e.innerHTML = `${ic(SIGN[lvl] || 'leaf')}<span>${esc(t)}</span>`;
   if (i >= 0 || tap) {
     e.classList.add('go');
+    e.tabIndex = 0; e.setAttribute('role', 'button');
     e.onclick = () => { if (tap) tap(); else if (toastTap) toastTap(i); e.remove(); };
   }
   const b = $('#toasts');

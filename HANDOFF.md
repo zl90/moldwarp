@@ -77,6 +77,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm run war -- --guild` plays three people with their own accounts in one burrow, from the invitation link to the end of the right to build.
 - `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
 - `npm run player` plays only through taps, and reads only the screen. Its parts are `visit`, `asleep`, `town`, `rivals` and `errands`. To run one: `node scripts/player-check.cjs <folder> visit`.
+- `npm run desk` plays with a mouse and a keyboard. Its parts are `reach`, `mouse`, `keys` and `war`. `reach` finds each kind of control with the wheel and clicks it, in five sizes of window. To run one: `SIZE=low node scripts/desk-check.cjs <folder> reach`.
+- Playwright hides scroll bars and moves rows by itself when it clicks. `desk-check.cjs` shows the bars and moves rows only with the wheel, as a player does. Keep this in new checks.
 - `npm run together` and `npm run weather` test play in company and play over bad lines. Give `together` the kinds, the first seed and the number of seeds.
 - `npm run crowd` connects 100 real players to one server. Run it when you change `src/realm/core.js` or the server.
 - `npm run years`, `soak`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
@@ -92,6 +94,15 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - The game plays in the WebKit engine on a computer. Nobody has tested it on a real iPhone.
 - The scripted player tests balance for about three game years.
 - A floor or a roof reaches only a few tiles from its wall or pillar, so wide halls need pillars above the ground too.
+
+## Mouse and keyboard
+
+- `src/ui/desk.js` holds everything for the mouse and the keyboard. It adds the class `mouse` to the page when the device has one, and `style.css` shows scroll bars only with that class.
+- A row that moves sideways needs the class `tabs` or `scroll`. The wheel, dragging and the arrow keys then work without more code.
+- A page draws itself again after each answer from the server. `rowsAt` in `src/ui/dom.js` keeps the place of each row, and `desk.js` gives the focus back to the same button.
+- Call `whenUp(name, draw)` for a drawing that follows an answer from the server. It waits while a button is held, so that no click is lost.
+- `data-enter="action"` on a field names the button that Enter presses.
+- A control that is not a button needs `tabindex="0"` and `role="button"`.
 
 ## How the interface looks
 

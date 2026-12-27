@@ -74,7 +74,7 @@ function squadSheet(id) {
     return `<h3>Orders</h3><div class="chips">${['train', 'off'].map(k => btn(ORDERS[k], 'sqord', { k, s: s.id, cls: s.order.k === k ? 'on' : '' })).join('')}${btn('Guard a spot…', 'sqstation', { s: s.id, cls: s.order.k === 'station' ? 'on' : '' })}${btn('Patrol…', 'sqpatrol', { s: s.id, cls: s.order.k === 'patrol' ? 'on' : '' })}${btn('Attack…', 'sqkill', { s: s.id, cls: s.order.k === 'kill' ? 'on' : '' })}</div>${s.order.k === 'kill' ? `<p>They are after ${esc(nameOf(s.order.who))}.</p>` : ''}
     ${btn(s.full ? 'Trains every day' : 'Trains every other day', 'sqfull', { s: s.id, cls: s.full ? 'on' : '' })}
     <h3>Equipment</h3>${chips(Object.entries(UNIFORMS).map(([k, u]) => [k, u.n]), 'squni', s.uni, { s: s.id })}<p class="dim">${UNIFORMS[s.uni].d}</p>${s.uni === 'archer' ? '' : chips([['', 'Best weapon'], ['sword', 'Swords'], ['axe', 'Axes'], ['spear', 'Spears'], ['maul', 'War hammers']], 'sqwpn', s.wpn || '', { s: s.id })}
-    <h3>Fighters (${m.length})</h3>${m.map(u => `<div class="li">${pic(`u:${u.id}`)}<span class="grow" data-a="unit" data-k="${u.id}"><b>${esc(u.name)}</b><small>fighting skill ${skill(u, 'fight')}, ${armsOf(G, u)}</small></span>${btn(ic('close'), 'sqout', { k: u.id, s: s.id, aria: 'Remove from squad' })}</div>`).join('') || '<p class="dim">Nobody yet. Tap Add moles.</p>'}
+    <h3>Fighters (${m.length})</h3>${m.map(u => `<div class="li">${pic(`u:${u.id}`)}<span class="grow" role="button" tabindex="0" data-a="unit" data-k="${u.id}"><b>${esc(u.name)}</b><small>fighting skill ${skill(u, 'fight')}, ${armsOf(G, u)}</small></span>${btn(ic('close'), 'sqout', { k: u.id, s: s.id, aria: 'Remove from squad' })}</div>`).join('') || '<p class="dim">Nobody yet. Tap Add moles.</p>'}
     <div class="row wrap gap">${btn('Add moles', 'sqadd', { s: s.id, cls: 'pri' })}${btn('Rename', 'sqname', { s: s.id })}${btn('Send out squads', 'r_raise')}${btn('Disband', 'sqdis', { s: s.id, cls: 'bad' })}</div>`;
   }, { live: 1, tall: 1, back: 'fopen', backData: { k: 'squads' } });
 }
@@ -123,7 +123,7 @@ const SB = {
 // ---------- news ----------
 const NTABS = [['news', 'News'], ['fights', 'Fights'], ['world', 'World'], ['tale', 'History']];
 function news() { sheet('News', () => NB[st.news](G_()), { live: 1, tall: 1, tabs: tabBar(NTABS, 'ntab', st.news) }); }
-const logRow = e => (e.i >= 0 ? `<div class="ev tap l${e.lvl}" data-a="goto" data-k="${e.i}"><b>${fmtDay(e.t)}</b>${esc(e.txt)}${e.x ? ` (×${e.x})` : ''}</div>` : `<div class="ev l${e.lvl}"><b>${fmtDay(e.t)}</b>${esc(e.txt)}${e.x ? ` (×${e.x})` : ''}</div>`);
+const logRow = e => (e.i >= 0 ? `<div class="ev tap l${e.lvl}" role="button" tabindex="0" data-a="goto" data-k="${e.i}"><b>${fmtDay(e.t)}</b>${esc(e.txt)}${e.x ? ` (×${e.x})` : ''}</div>` : `<div class="ev l${e.lvl}"><b>${fmtDay(e.t)}</b>${esc(e.txt)}${e.x ? ` (×${e.x})` : ''}</div>`);
 const NB = {
   news: G => G.log.filter(e => e.k !== 'world').slice(-140).reverse().map(logRow).join(''),
   fights: G => G.combat.slice(-160).reverse().map(c => `<div class="ev"><b>${fmtDay(c.t)}</b>${esc(c.txt)}</div>`).join('') || '<p class="dim">Nobody has fought yet.</p>',
@@ -204,7 +204,7 @@ on({
   sqout: d => act('enlist', { u: +d.k, s: 0 }), sqdis: d => act('sqdis', { s: +d.s }, () => { st.folk = 'squads'; folkSheet(); }),
   sqadd: d => { const s = S_(d); sheet(`Add to ${s.n}`, () => folk(G_()).filter(u => !u.child && !u.squad).sort((a, b) => fightOf(b) - fightOf(a)).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}, fighting skill ${skill(u, 'fight')}, age ${ageOf(G_(), u)}</small></span>`, 'sqjoin', { k: u.id, s: s.id, cls: 'li' })).join('') || '<p>Every adult is already in a squad.</p>', { tall: 1, back: 'squad', backData: { k: s.id } }); },
   sqjoin: d => act('enlist', { u: +d.k, s: +d.s }),
-  sqname: d => { const s = S_(d); sheet('Name the squad', () => `<div class="row"><input id="nn" class="grow" maxlength="32" value="${esc(s.n)}" aria-label="Squad name">${btn('Save', 'sqnamed', { s: s.id, cls: 'pri' })}</div>`, { back: 'squad', backData: { k: s.id } }); },
+  sqname: d => { const s = S_(d); sheet('Name the squad', () => `<div class="row"><input id="nn" data-enter="sqnamed" class="grow" maxlength="32" value="${esc(s.n)}" aria-label="Squad name">${btn('Save', 'sqnamed', { s: s.id, cls: 'pri' })}</div>`, { back: 'squad', backData: { k: s.id } }); },
   sqnamed: d => { const n = $('#nn').value.trim(); if (n) act('sqname', { s: +d.s, n }, () => squadSheet(+d.s)); else squadSheet(+d.s); },
   sqstation: d => { const s = S_(d); app.setTool({ k: 'aim', title: `Guard a spot: ${s.n}.`, hint: 'Tap the tile where they must stand.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there. Tap open floor.'); return; } act('sqorder', { s: s.id, o: { k: 'station', at: i } }, () => { app.setTool(null); toast(`${s.n} will guard that spot.`); }); } }); },
   sqpatrol: d => { const s = S_(d), pts = []; app.setTool({ k: 'aim', title: `Patrol: ${s.n}.`, hint: 'Tap each stop on the route, then tap Done.', fn: (x, y, z) => { const i = app.at(x, y, z); if (G_().walk[i] !== 1) { toast('Nobody can stand there. Tap open floor.'); return; } pts.push(i); act('sqorder', { s: s.id, o: { k: 'patrol', pts: [...pts] } }); } }); },
@@ -218,7 +218,7 @@ on({
   wmode: d => act('wmode', { k: +d.w, m: d.k }), wnum: d => act('wnum', { k: +d.w, n: +d.n }), wmat: d => act('wmat', { k: +d.w, m: d.k || null }),
   ntab: d => { st.news = d.k; news(); }, offpick: d => pickOffice(d.k), offset: d => act('office', { k: d.k, u: +d.u }, offices),
   lawflip: () => act('law'), convict: d => act('convict', { k: +d.k }),
-  tbuy: d => { if (T.buy.has(d.k)) T.buy.delete(d.k); else T.buy.add(d.k); redraw(); }, tcat: d => { T.cat = d.k; const s = $('#sheet .scroll').scrollLeft; redraw(); $('#sheet .scroll').scrollLeft = s; },
+  tbuy: d => { if (T.buy.has(d.k)) T.buy.delete(d.k); else T.buy.add(d.k); redraw(); }, tcat: d => { T.cat = d.k; redraw(); },
   tsell: d => { const g = sellCache.find(q => q[0] === d.k); if (!g) return; T.sell.set(d.k, Math.max(0, Math.min(g[1].ids.length, (T.sell.get(d.k) || 0) + +d.n))); redraw(); },
   tdeal: () => act('trade', { sell: picked(), buy: [...T.buy] }, r => {
     if (r.ok) { toast('Deal done. Your new goods are at the trading post.', 1); T.sell.clear(); T.buy.clear(); } else if (!r.gone) toast('They want more for these goods. They leave if you offer too little too often.', 1);

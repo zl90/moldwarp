@@ -119,7 +119,7 @@ on({
   unit: d => { const u = find(d.k); if (!u) { toast('They are gone.'); return; } if (app.G.unitById.has(u.id)) app.goto(u.i, true); unitSheet(u.id); },
   utab: d => { tab = d.k; unitSheet(+d.u); },
   ufollow: d => { V.follow = V.follow === +d.k ? 0 : +d.k; if (V.follow) hideSheet(); else redraw(); },
-  uname: d => { const u = find(d.k); sheet('Rename', () => `<div class="row"><input id="nn" class="grow" maxlength="32" value="${esc(u.name)}" aria-label="New name">${btn('Save', 'unamed', { k: u.id, cls: 'pri' })}</div>`, { back: 'unit', backData: { k: u.id } }); },
+  uname: d => { const u = find(d.k); sheet('Rename', () => `<div class="row"><input id="nn" data-enter="unamed" class="grow" maxlength="32" value="${esc(u.name)}" aria-label="New name">${btn('Save', 'unamed', { k: u.id, cls: 'pri' })}</div>`, { back: 'unit', backData: { k: u.id } }); },
   unamed: d => { const n = document.querySelector('#nn').value.trim(); if (n) act('uname', { u: +d.k, n }, () => unitSheet(+d.k)); else unitSheet(+d.k); },
   ulab: d => act('ulab', { u: +d.u, l: d.k }), uall: d => act('uall', { u: +(d.u || d.k), v: +d.v }), ubest: d => act('ubest', { u: +(d.u || d.k) }),
   usquad: d => { const G = app.G, u = find(d.k); sheet(`Squad for ${first(u)}`, () => `<div class="grid">${btn('<b>None</b><small>Does not fight</small>', 'usq', { k: u.id, s: 0, cls: `card ${u.squad ? '' : 'on'}` })}${G.squads.map(s => btn(`<b>${esc(s.n)}</b><small>${s.men.length} fighter${s.men.length === 1 ? '' : 's'}</small>`, 'usq', { k: u.id, s: s.id, cls: `card ${u.squad === s.id ? 'on' : ''}` })).join('')}${btn('<b>A new squad</b><small>They lead it</small>', 'usq', { k: u.id, s: 'new', cls: 'card' })}</div>`, { back: 'unit', backData: { k: u.id } }); },
