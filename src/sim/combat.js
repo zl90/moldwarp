@@ -431,6 +431,7 @@ function otherDies(G, u, how, by) {
   if (u.beast !== undefined) {
     const b = G.world.beasts[u.beast];
     b.alive = false; b.died = G.world.year;
+    deed(G, { k: 'beast', id: b.id, by: by && by.side ? by.side : 0 });
     const hero = by && by.k === 'mole' ? by : null;
     chronicle(G, `{b${b.id}} was slain at {s${G.home}}${hero ? ` by ${hero.name}` : ''}.`);
     say(G, `The monster ${u.name} is dead! You won.`, 2, u.i, 'fight');

@@ -42,6 +42,11 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - Reading must not change anything. The page reads with `G.looking` set, so a function that stores a result must not store it then.
 - After a snapshot, the page holds a new `G`. A page must find its object again by id each time it draws.
 - `src/realm/war.js` holds the rules of the war, and `src/sim/host.js` holds the fighters of a host on a map.
+- `src/realm/lots.js` says what each square of land is like: its goods, its danger, its guards and its points. It is pure, so the server and the page work out the same answer. Do not send that answer over the line.
+- `src/realm/claim.js` holds the claims, the prizes, the ranks, lodges and forts. `src/ui/lands.js` shows all of it. `whyNot` exists in both files, and the two must agree.
+- `R.lots` holds only what players changed: `f` (somebody found the treasure), `lv` (what stands there), `c` (no guards until then) and `g` (guards who are still weak).
+- Guards are hosts with `h.lot`. `partiesOf` in `src/realm/state.js` leaves them out. Use it when you count the war parties of a player.
+- `WORTH` in `src/data/creatures.js` says how strong each creature is. Trial battles set these numbers, so that equal strength means an even fight. Measure again when you change combat.
 - A connection has two sides. `c.self` is the person, and `c.side` is the burrow that they run now. For a helper, the two differ. Check rights of a person with `self`, and everything about a burrow with `side`.
 - `src/realm/guild.js` holds the guilds and the right to build in the burrow of another player. A person without a burrow is a side with `seat: null`.
 - `mayBuild` in that file is the only rule for this right, and `link.mayBuild` repeats it for the page. When the right ends, `roles` in `src/realm/core.js` sends the helper home at once.
@@ -74,6 +79,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 ## Tests
 
 - `npm test` covers worlds, histories, every recipe, every building, fluids, cave-ins, machines, trade, combat, care, burial, saves and long scripted games.
+- `test/land.test.js` covers land: every kind of guard, supplies, prizes, ranks, lodges, forts and old saves.
 - `test/tales.test.js` covers the five stories. `tell(G)` in `test/tell.js` starts all of them at once for the browser checks.
 - `test/castle.test.js` covers the plans, the works and fighting from walls. `setDown` and `rush` in `test/tell.js` raise a building at once.
 - `test/field.test.js`, `test/realm.test.js`, `test/guild.test.js` and `test/server.test.js` cover battles, the realm, the guilds and the server. `test/realm-kit.js` has players and a clock for them. `test/live-kit.js` starts a directory with servers, and signs people in.
@@ -82,7 +88,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `WITH=firefox,webkit npm run war -- --server` gives each of the two people another browser. First run `npx playwright install firefox webkit`.
 - `npm run war -- --guild` plays three people with their own accounts in one burrow, from the invitation link to the end of the right to build.
 - `npm run war -- --allies` plays two phones on one account, a friend beside them, and a line that dies in the middle of a battle.
-- `npm run player` plays only through taps, and reads only the screen. Its parts are `visit`, `asleep`, `town`, `rivals` and `errands`. To run one: `node scripts/player-check.cjs <folder> visit`.
+- `npm run player` plays only through taps, and reads only the screen. Its parts are `visit`, `asleep`, `town`, `land`, `rivals` and `errands`. To run one: `node scripts/player-check.cjs <folder> visit`.
 - `npm run hidden` leaves the game for another tab and comes back. It controls Chrome directly, because Playwright keeps every page visible. To hide the page for longer, set `SECS`.
 - `npm run desk` plays with a mouse and a keyboard. Its parts are `reach`, `mouse`, `keys` and `war`. `reach` finds each kind of control with the wheel and clicks it, in five sizes of window. To run one: `SIZE=low node scripts/desk-check.cjs <folder> reach`.
 - Playwright hides scroll bars and moves rows by itself when it clicks. `desk-check.cjs` shows the bars and moves rows only with the wheel, as a player does. Keep this in new checks.
@@ -90,7 +96,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm run renew` gives a running server a new world while two people play on it. Run it when you change the server, the reset tool or the way into a server.
 - `test/tales-pages.test.js` opens every page of the world history and looks for holes in the text.
 - `npm run crowd` connects 100 real players to one server. Run it when you change `src/realm/core.js` or the server.
-- `npm run years`, `soak`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
+- `npm run years`, `soak`, `lands`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.

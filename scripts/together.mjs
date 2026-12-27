@@ -23,14 +23,14 @@ class Stage { // a realm, its players, and eyes on every blow
     this.C.R.rng = makeRng(seed); this.rng = makeRng(seed * 7919); this.links = []; this.age = new Map(); this.steps = 0;
     this.seen = { blows: 0, below: 0, roofed: 0, open: 0, friendly: [], teams: new Set() };
   }
-  async join(name, sq, side) { const l = await player(this.C, name, sq, side); l.late = 0; this.links.push(l); if (!side && sq !== null) this.C.burrow(l.side).G.rng = makeRng(this.seed * 31 + this.links.length); return l; }
+  async join(name, sq, side) { const l = await player(this.C, name, sq, side); l.nap = 0; this.links.push(l); if (!side && sq !== null) this.C.burrow(l.side).G.rng = makeRng(this.seed * 31 + this.links.length); return l; }
   leave(l) { l.close(); this.links = this.links.filter(q => q !== l); }
   async turn(n = 10) {
     for (let k = 0; k < n; k++) {
       this.C.step(); this.steps++;
       for (const r of this.C.rooms.values()) this.watch(r);
       await settle();
-      for (const l of this.links) { if (l.late > 0) { l.late--; continue; } if (rnd(this.rng) < .01) l.late = ri(this.rng, 2, 40); await l.work; l.run(200, 1000); } // each device stops now and then
+      for (const l of this.links) { if (l.nap > 0) { l.nap--; continue; } if (rnd(this.rng) < .01) l.nap = ri(this.rng, 2, 40); await l.work; l.run(200, 1000); } // each device stops now and then
       if (this.steps % 100 === 0) { sound(this.C, this.age); assert.deepEqual(this.io.faults, []); for (const l of this.links) assert.equal(l.faults, 0, `a copy went astray in ${l.room && l.room.r}`); }
       if (this.steps % 1500 === 0) for (const r of this.C.rooms.values()) check(r.G);
     }
@@ -57,7 +57,7 @@ class Stage { // a realm, its players, and eyes on every blow
   async agree() { // stop the clock and compare every copy with the realm, unit by unit
     this.same(); await settle();
     for (const l of this.links) {
-      l.late = 0; await l.work;
+      l.nap = 0; await l.work;
       if (!l.G || !l.room) continue;
       l.run(1e6, 1e6);
       const r = this.C.rooms.get(l.room.r);

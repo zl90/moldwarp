@@ -26,13 +26,14 @@ export function calm(G) {
   if (!r) return false;
   return !!(r.fight && r.fight.look) || (r.kind === 'burrow' && !G.raid && !G.assault);
 }
+const nameIn = (G, u) => { const s = u.side && G.sides[u.side], b = (!s || s.kind === 'wild') && G.bands.find(q => q.host === u.host); if (b) return b.n; return s ? s.n : 'Raiders'; };
 // Everybody on the map who can fight, by team, with the colors of their sides.
 function strength(G) {
   const m = new Map();
   for (const u of G.units) {
     const t = teamOf(G, u);
     if (!t || u.gone || !(u.host || u.squad || u.warBeast || u.k === 'ally')) continue;
-    const o = m.get(t) || { t, up: 0, down: 0, n: u.side && G.sides[u.side] ? G.sides[u.side].n : 'Raiders', col: u.side && G.sides[u.side] ? G.sides[u.side].col : '#e8dcc0' };
+    const o = m.get(t) || { t, up: 0, down: 0, n: nameIn(G, u), col: u.side && G.sides[u.side] ? G.sides[u.side].col : '#e8dcc0' };
     if (standing(G, u)) o.up++; else o.down++;
     m.set(t, o);
   }

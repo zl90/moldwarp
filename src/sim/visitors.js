@@ -94,7 +94,7 @@ export function addBeast(G, k, i, o = {}) {
 }
 // ---- newcomers ----
 const FOLKS = ['mole', 'mole', 'mole', 'mole', 'mole', 'mouse', 'hedgehog', 'squirrel', 'otter', 'vole', 'badger', 'hare'];
-export function migrants(G, n) {
+export function migrants(G, n, why = '') {
   const R = G.rng, e = edge(G);
   if (e < 0) return;
   let left = n, came = 0;
@@ -109,7 +109,7 @@ export function migrants(G, n) {
   }
   if (year(G) > 0 && G.world.params.secrets && rnd(R) < .05) { const l = folk(G).filter(u => !u.child); const v = l[l.length - 1]; v.curse = 'blood'; }
   G.stats.migrants += came;
-  say(G, `${came} newcomer${came > 1 ? 's have' : ' has'} come to live in your burrow.`, 2, e, 'folk');
+  say(G, why ? `${why}.` : `${came} newcomer${came > 1 ? 's have' : ' has'} come to live in your burrow.`, why ? 1 : 2, e, 'folk');
 }
 // Captives from a broken horde come in at the edge of the map.
 export function freed(G, n) {

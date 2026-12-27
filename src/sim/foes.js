@@ -89,6 +89,15 @@ export function depart(G, u) {
   }
   for (const s in u.eq) { const it = G.items.get(u.eq[s]); if (it) delItem(G, it); }
 }
+// What a monster can do from a few steps away. True when it did.
+export function special(G, u, m) {
+  const t = G.tick, far = dist(u.i, m.i), breath = u.power && u.power !== 'none', web = UNITS[u.k].web && far > 1;
+  if (!(breath || web) || far >= 6 || u.breath > t || Z(u.i) !== Z(m.i) || !sees(G, u.i, m.i)) return false;
+  if (breath) { breathe(G, u, m); return true; }
+  u.breath = t + 260; m.webbed = t + 70; m.out = Math.max(m.out, t + 25); G.flag[m.i] |= F.WEB;
+  line(G, `${u.name} throws a web over ${m.name}!`, u, m);
+  return true;
+}
 // ---- the enemy at large ----
 export function foeTick(G, u) {
   const d = UNITS[u.k], t = G.tick;
@@ -104,8 +113,7 @@ export function foeTick(G, u) {
   const best = quarry(G, u);
   if (!best) return wander(G, u, .1);
   const bd = dist(u.i, best.i);
-  if (u.power && u.power !== 'none' && bd < 6 && !(u.breath > t) && Z(u.i) === Z(best.i) && sees(G, u.i, best.i)) return breathe(G, u, best);
-  if (d.web && bd > 1 && bd < 6 && !(u.breath > t) && Z(u.i) === Z(best.i) && sees(G, u.i, best.i)) { u.breath = t + 260; best.webbed = t + 70; best.out = Math.max(best.out, t + 25); G.flag[best.i] |= F.WEB; line(G, `${u.name} throws a web over ${best.name}!`, u, best); return undefined; }
+  if (special(G, u, best)) return undefined;
   const w = weaponOf(G, u);
   if (w && w.t === 'bow' && bd > 1 && range(u.i, best.i) <= 12 && u.ammo > 0 && sees(G, u.i, best.i)) { u.ammo--; const b = { id: 0, t: 'bolt', m: w.m, n: 99 }; shoot(G, u, best, w, b); u.cd += 8; u.path = null; return undefined; }
   if (bd <= 1) { u.path = null; u.last = best.id; return attack(G, u, best); }

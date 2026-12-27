@@ -124,5 +124,5 @@ export function toast(t, lvl = 0, i = -1, tap = null) {
   const b = $('#toasts');
   b.append(e);
   while (b.children.length > 4) b.firstChild.remove();
-  setTimeout(() => e.remove(), lvl > 1 ? 8000 : 3800);
+  setTimeout(() => e.remove(), Math.max(lvl > 1 ? 8000 : 3800, Math.min(11000, t.length * 55)));
 }

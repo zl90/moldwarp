@@ -1,6 +1,6 @@
 // Looks for broken states in a shared realm. It is a file of its own because browsers load realm-kit.js, and they know no node:assert.
 import assert from 'node:assert/strict';
-import { playersOf, countOf, seatOf } from '../src/realm/state.js';
+import { playersOf, countOf, seatOf, partiesOf } from '../src/realm/state.js';
 
 const KINDS = new Set(['camp', 'march', 'siege', 'field', 'inside', 'mustering', 'guard', 'home']);
 export function sound(C, age) { // what must hold in a realm at any moment
@@ -25,9 +25,9 @@ export function sound(C, age) { // what must hold in a realm at any moment
   for (const k in R.land) assert.ok(R.sides[R.land[k]] && !(R.sides[R.land[k]].kind === 'player' && R.sides[R.land[k]].seat === null), 'land of nobody');
   for (const s of playersOf(R)) {
     const r = C.burrow(s.id);
-    assert.ok(R.hosts.filter(h => h.side === s.id).length <= R.rules.hosts, `${s.n} has too many hosts`);
+    assert.ok(partiesOf(R, s.id).length <= R.rules.hosts + 1, `${s.n} has too many hosts`);
     if (r && !r.queue.length) for (const m of r.G.away) if (m.host) assert.ok(ids.has(m.host), `folk of ${s.n} are away with a host that is gone`);
-    if (r) for (const h of R.hosts) if (h.side === s.id && h.k !== 'mustering' && !r.queue.length) { const m = r.G.away.find(q => q.host === h.id); assert.ok(m, `${h.n} is unknown at home`); assert.deepEqual(m.men.map(u => u.id).sort(), h.bands.flatMap(b => b.men.map(q => q.uid)).sort(), `${h.n} and its burrow count differently`); }
+    if (r) for (const h of partiesOf(R, s.id)) if (h.k !== 'mustering' && !r.queue.length) { const m = r.G.away.find(q => q.host === h.id); assert.ok(m, `${h.n} is unknown at home`); assert.deepEqual(m.men.map(u => u.id).sort(), h.bands.flatMap(b => b.men.map(q => q.uid)).sort(), `${h.n} and its burrow count differently`); }
   }
   const text = JSON.stringify([...C.entries()], (k, v) => { assert.ok(typeof v !== 'number' || Number.isFinite(v), `${k} is not a number`); return v; });
   assert.ok(!/undefined|NaN|\[object/.test(text), (text.match(/.{60}(undefined|NaN|\[object).{40}/) || [])[0]);

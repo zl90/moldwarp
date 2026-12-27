@@ -5,8 +5,8 @@ import { strip, revive, initRuntime, RUNTIME, folk, day } from '../sim/core.js';
 import { tick, newGame } from '../sim/sim.js';
 import { newField } from '../sim/field.js';
 import { obey, valid, forHosts } from '../sim/orders.js';
-import { teamOf, hostUnits } from '../sim/host.js';
-import { recordOf } from '../sim/men.js';
+import { teamOf, hostUnits, stockFor, ready } from '../sim/host.js';
+import { recordOf, mightOf } from '../sim/men.js';
 import { menOf } from '../sim/squads.js';
 import { downed } from '../sim/body.js';
 import { POINTS, GOODS, BEASTS, spent } from '../sim/embark.js';
@@ -14,9 +14,11 @@ import { SKILLS } from '../data/skills.js';
 import { siteInfo } from '../world/site.js';
 import { useWorld } from '../world/dims.js';
 import { pack, unpack, viewOf, namesOf, hashOf } from './pack.js';
-import { VISITORS, freshColor, addHost, hostsAt, seatOf, tell, nid, playersOf, scoreOf, countOf, menOfHost, mightOfHost, dropHost, siteOn, livingLords } from './state.js';
+import { VISITORS, freshColor, addHost, hostLimit, partiesOf, hostsAt, seatOf, tell, nid, playersOf, scoreOf, countOf, menOfHost, mightOfHost, dropHost, siteOn, livingLords } from './state.js';
 import * as War from './war.js';
 import * as Guild from './guild.js';
+import * as Claim from './claim.js';
+import { POSTS, needWord } from './lots.js';
 import { cleanName } from './names.js';
 import { heading, validSquare, apart, around } from './map.js';
 
@@ -64,8 +66,8 @@ class Room {
 export class Core {
   // io: { save(key, bytes), load(key) → bytes or null (may be a promise), drop(key), zip(bytes), log(text) }
   constructor(R, world, io) {
-    this.R = R; this.w = world; this.io = io; this.names = namesOf(world); this.rooms = new Map(); this.conns = new Set(); this.opening = new Map(); this.steps = 0; this.bank = 0; this.ticks = 0; this.seen = new Map(); this.landSeen = ''; this.nconn = 1; this.clubStir = false; this.end = null;
-    Guild.upgrade(R);
+    this.R = R; this.w = world; this.io = io; this.names = namesOf(world); this.rooms = new Map(); this.conns = new Set(); this.opening = new Map(); this.steps = 0; this.bank = 0; this.ticks = 0; this.seen = new Map(); this.landSeen = ''; this.nconn = 1; this.packing = new Set(); this.clubStir = false; this.end = null;
+    Guild.upgrade(R); Claim.upgrade(R);
   }
   // ---- players ----
   // side: who this is. o.as: the burrow of a friend that they were running when the line broke. o.who: the name of the player.
@@ -146,7 +148,7 @@ export class Core {
   sys(side, name, args) { // the realm speaks to a burrow, now or when it wakes
     const r = this.burrow(side), s = this.R.sides[side];
     if (r) { r.order(0, name, args); return; }
-    if (!s || s.kind !== 'player' || ['_warn', '_cheer', '_sides', '_realm'].includes(name)) return;
+    if (!s || s.kind !== 'player' || ['_warn', '_cheer', '_sides', '_realm', '_slain'].includes(name)) return;
     s.inbox = [...(s.inbox || []), [name, copy(args)]].slice(-150);
   }
   sidesFor(ids) { const o = {}; for (const id of ids) { const s = this.R.sides[id]; if (s) o[id] = { id, n: s.n, col: s.col, team: s.team, kind: s.kind }; } return o; }
@@ -171,12 +173,13 @@ export class Core {
     const G = r.G, R = this.R, post = s.inbox || [];
     r.order(0, '_realm', { set: { team: s.team } });
     r.order(0, '_sides', { sides: this.sidesFor(Object.keys(R.sides)) });
+    if (R.slain.length) r.order(0, '_slain', { ids: [...R.slain] });
     for (const [n, a] of post) r.order(0, n, a);
     s.inbox = [];
     this.muster(r, s, post);
     this.guests(r, s);
     for (const m of G.away) if (m.host && !R.hosts.some(h => h.id === m.host && h.side === s.id)) r.order(0, '_home', { host: m.host, men: peek(G, () => m.men.map(u => recordOf(G, u))) });
-    for (const h of [...R.hosts]) if (h.side === s.id) { if (!G.away.some(m => m.host === h.id)) dropHost(R, h); else if (h.k === 'home') this.home(h); }
+    for (const h of partiesOf(R, s.id)) { if (!G.away.some(m => m.host === h.id)) dropHost(R, h); else if (h.k === 'home') this.home(h); }
     this.census(s, r);
   }
   // The same fighters must stand in the host on the map and on the list at home.
@@ -184,7 +187,7 @@ export class Core {
     const R = this.R, into = new Map(post.filter(([n]) => n === '_merge').map(([, a]) => [a.b, a.a])), lists = new Map();
     const last = id => { while (into.has(id)) id = into.get(id); return id; };
     for (const m of r.G.away) if (m.host) { const id = last(m.host); lists.set(id, [...(lists.get(id) || []), ...m.men.map(u => u.id)]); }
-    const mine = R.hosts.filter(h => h.side === s.id);
+    const mine = partiesOf(R, s.id);
     for (const h of mine) if (!lists.has(h.id)) { // home knows of a merger that the map forgot
       const p = mine.find(q => q !== h && q.at === h.at && (lists.get(q.id) || []).some(id => menOfHost(h).some(m => m.uid === id)));
       if (p) { p.bands.push(...h.bands); if (h.loot) p.loot = [...(p.loot || []), ...h.loot]; dropHost(R, h); }
@@ -205,12 +208,16 @@ export class Core {
   }
   census(s, r) { if (this.present(s.id)) s.seen = this.R.t; peek(r.G, () => { const l = folk(r.G); s.folk = l.length + r.G.away.reduce((n, m) => n + m.men.length, 0); s.guard = l.filter(u => u.squad && !u.child).length; s.wealth = r.G.wealth; s.day = day(r.G); s.n = r.G.name; }); }
   score(s) { return scoreOf(this.R, s); }
+  refresh(s) { return Claim.refresh(this, s); }
+  landsOf(side) { const R = this.R, l = []; for (const k in R.land) if (R.land[k] === side) l.push(Number(k)); return l; }
+  crowd(r, txt) { for (const c of r.viewers) c.send({ k: 'note', txt, lvl: 2 }); }
   home(h) { // a host stands before its own gates
     const r = this.burrow(h.side);
     if (!r) { h.k = 'home'; return; }
     const [dx, dy] = heading(this.w, h.from, h.at);
     r.order(0, '_home', { host: h.id, men: menOfHost(h), dx: -dx, dy: -dy });
     if (h.loot && h.loot.length) this.goods(h.side, h.loot, 'Your war party brought home');
+    if (h.pack) this.goods(h.side, h.pack.l, 'Your war party brought back the supplies');
     dropHost(this.R, h);
     r.saved = -1e9;
   }
@@ -219,7 +226,29 @@ export class Core {
     if (l.length) this.sys(side, '_goods', { list: l, from });
   }
   arrived(h) { this.to(h.side, { k: 'note', txt: `${h.n} arrived ${War.placeOf(this, h.at)}. Tap here to go to them.`, lvl: 1, at: h.at, go: 1 }); }
-  lost(h) { if (this.R.sides[h.side].kind === 'player') this.warn(h.side, `Your war party ${h.n} is lost. Nobody survived.`, { at: h.at }); }
+  lost(h) { if (this.R.sides[h.side].kind === 'player' && h.lot === undefined) this.warn(h.side, `Your war party ${h.n} is lost. Nobody survived.`, { at: h.at }); }
+  // Goods from the stores of a burrow for work on the land. Answers what was taken, or null.
+  pay(side, need) {
+    const r = this.burrow(side), id = nid(this.R);
+    if (!r) return Promise.resolve(null);
+    r.paying = r.paying || new Map();
+    return new Promise(done => { r.paying.set(id, done); r.order(0, '_pay', { id, need }); });
+  }
+  // Everything that a war party needs before it can claim a square. Answers why it cannot go, or nothing.
+  async supply(c, h, sq) {
+    const why = Claim.whyNot(this, c.side, sq) || Claim.few(this, h, sq), need = Claim.bill(this, h, sq);
+    if (why || !need) return why;
+    if (!this.burrow(c.side)) return 'Your burrow is still loading. Try again in a moment.';
+    if (this.packing.has(h.id)) return 'They are still packing. Try again in a moment.';
+    this.packing.add(h.id);
+    const l = await this.pay(c.side, need);
+    this.packing.delete(h.id);
+    if (!l) return `You need ${needWord(need)} in your burrow for this.`;
+    if (h.pack) this.goods(c.side, h.pack.l, 'Your war party sent back the supplies');
+    if (this.R.hosts.includes(h) && (!War.busy(h) || War.hostSeat(this.R, h))) { h.pack = { sq, l }; return ''; }
+    this.goods(c.side, l, 'These supplies were not used');
+    return 'This war party cannot leave now.';
+  }
   // ---- battlefields ----
   openField(f, hosts) {
     this.shutLook(f.at, 'A battle started here.');
@@ -233,8 +262,10 @@ export class Core {
   enter(f, h, r = this.rooms.get(f.look ? `l${f.at}` : `f${f.id}`)) {
     if (!r) return;
     let [dx, dy] = heading(this.w, h.from, h.at);
-    if (!dx && !dy && h.k !== 'guard' && !h.site) dx = h.id % 2 ? 1 : -1;
-    r.order(0, '_join', { host: h.id, side: h.side, dx: -dx, dy: -dy, inner: h.site !== undefined ? 1 : 0, calm: f.look ? 1 : 0, at: f.look ? this.spotOf(h) : undefined, bands: f.look ? h.bands.map(b => ({ ...b, order: { k: 'hold' } })) : h.bands });
+    if (!dx && !dy && h.k !== 'guard' && h.site === undefined && h.lot === undefined) dx = h.id % 2 ? 1 : -1;
+    const guard = h.site !== undefined || h.lot !== undefined;
+    if (f.hold && guard) [dx, dy] = [[1, 0], [0, 1], [-1, 0], [0, -1]][(h.id + (h.wave || 0)) % 4]; // they come from all sides, and those who hold the ground stand in the middle
+    r.order(0, '_join', { host: h.id, side: h.side, dx: -dx, dy: -dy, inner: (f.hold ? !guard && h.side === f.by : guard) ? 1 : 0, ...(h.more ? { more: h.more } : {}), ...(f.lot === undefined ? {} : { mercy: 1 }), calm: f.look ? 1 : 0, at: f.look ? this.spotOf(h) : undefined, bands: f.look ? h.bands.map(b => ({ ...b, order: { k: 'hold' } })) : h.bands });
   }
   shutLook(at, why = 'The war party left this place.') {
     const r = this.rooms.get(`l${at}`);
@@ -249,14 +280,14 @@ export class Core {
     for (const c of r.viewers) { c.room = null; c.send({ k: 'out', r: r.id, why }); }
     r.viewers.clear();
   }
-  // Read a host back from a map. Those who lie helpless on a field that was lost stay there.
+  // Read a host back from a map. Those who lie helpless on a field that was lost stay there, but the guards of some land let them crawl away.
   takeBack(r, h, winner, stood = false) {
     const G = r.G;
     peek(G, () => {
       const l = hostUnits(G, h.id);
       if (stood && l.length) h.spot = [h.at, l[0].i];
       for (const u of l) {
-        if (winner && teamOf(G, u) !== winner && downed(G, u)) { this.fell(h, u.uid, `died of wounds after the battle ${War.placeOf(this, h.at)}`); continue; }
+        if (winner && teamOf(G, u) !== winner && downed(G, u) && !(r.fight && r.fight.lot !== undefined && this.R.sides[h.side].kind === 'player')) { this.fell(h, u.uid, `died of wounds after the battle ${War.placeOf(this, h.at)}`); continue; }
         this.keep(h, recordOf(G, u));
       }
     });
@@ -267,7 +298,7 @@ export class Core {
     let dead = null;
     for (const b of h.bands) { const k = b.men.findIndex(m => m.uid === uid); if (k >= 0) [dead] = b.men.splice(k, 1); }
     h.bands = h.bands.filter(b => b.men.length);
-    if (dead && this.R.sides[h.side].kind === 'player') this.sys(h.side, '_fell', { host: h.id, uid, how });
+    if (dead && this.R.sides[h.side].kind === 'player' && h.lot === undefined) this.sys(h.side, '_fell', { host: h.id, uid, how });
     return dead;
   }
   // What happened on a map since the last tick, as far as the realm must know it.
@@ -283,6 +314,8 @@ export class Core {
         if (s.kind === 'lord' && s.man === d.uid) War.lordDies(this, s, by || 0, `was killed by ${d.by || 'somebody'}${by && R.sides[by] ? ` of ${R.sides[by].n}` : ''}`);
         touched.add(h);
       } else if (d.k === 'left' && h) { this.keep(h, d.man); touched.add(h); } else if (d.k === 'yield' || d.k === 'held') War.siegeResult(this, r.side, d);
+      else if (d.k === 'beast') Claim.slay(this, d.id, d.by || r.side || (r.fight && r.fight.by) || 0); // whoever bleeds to death was killed by nobody in particular
+      else if (d.k === 'wave' && r.fight && r.fight.lot !== undefined) Claim.nextWave(this, r);
       else if (d.k === 'over') { this.fieldOver(r, d); return; }
     }
     for (const h of touched) if (!hostUnits(G, h.id).length && !r.queue.some(q => q[2].host === h.id)) this.cleared(r, h);
@@ -329,7 +362,8 @@ export class Core {
     const R = this.R;
     tell(R, how, 3);
     for (const h of R.hosts.filter(q => q.side === s.id)) dropHost(R, h);
-    for (const k in R.land) if (R.land[k] === s.id) delete R.land[k];
+    for (const sq of this.landsOf(s.id)) Claim.loose(this, sq);
+    s.hold = 0; s.pts = 0; s.boons = [];
     for (const k in R.sites) if (R.sites[k].side === s.id) R.sites[k].side = 0;
     for (const q of [...R.sieges]) if (q.side === s.id) { for (const id of q.hosts) { const h = R.hosts.find(p => p.id === id); if (h) h.k = 'camp'; } War.endSiege(this, q); }
     const inside = hostsAt(R, s.seat).filter(h => h.k === 'inside');
@@ -342,6 +376,7 @@ export class Core {
     this.io.drop(`b${s.id}`);
   }
   answered(r, name, args, res) {
+    if (name === '_pay') { const f = r.paying && r.paying.get(args.id); if (f) { r.paying.delete(args.id); f(res || null); } return; }
     if (name !== '_muster') return;
     const h = this.R.hosts.find(q => q.id === args.host), wait = r.mustering && r.mustering.get(args.host);
     if (!h) return;
@@ -426,7 +461,7 @@ export class Core {
       const l = [...r.viewers];
       r.gone = true; this.rooms.delete(r.id);
       for (const c of l) c.send({ k: 'out', r: r.id, why: 'fault' });
-      if (r.fight) { for (const id of r.fight.hosts) { const h = this.R.hosts.find(q => q.id === id); if (h) { h.k = 'camp'; h.goal = null; } } this.R.fights = this.R.fights.filter(f => f !== r.fight); }
+      if (r.fight) { for (const id of r.fight.hosts) { const h = this.R.hosts.find(q => q.id === id); if (h && (h.lot !== undefined || h.site !== undefined)) dropHost(this.R, h); else if (h) { h.k = 'camp'; h.goal = null; } } this.R.fights = this.R.fights.filter(f => f !== r.fight); }
     }
   }
   tidy() {
@@ -455,7 +490,7 @@ export class Core {
     for (const f of [...R.fights]) {
       const hosts = f.hosts.map(id => R.hosts.find(h => h.id === id)).filter(Boolean), b = await this.io.load(`f${f.id}`);
       if (b) { useWorld(this.w); const G = revive(unpack(b, this.names.from)), ok = hosts.every(h => hostUnits(G, h.id).length === countOf(h)); if (ok) { this.add(`f${f.id}`, G, { kind: 'field', fight: f }); continue; } }
-      if (hosts.length > 1) this.openField(f, hosts); else { R.fights.splice(R.fights.indexOf(f), 1); for (const h of hosts) h.k = 'camp'; }
+      if (hosts.length > 1) this.openField(f, hosts); else { R.fights.splice(R.fights.indexOf(f), 1); for (const h of hosts) if (h.lot !== undefined || h.site !== undefined) dropHost(R, h); else h.k = 'camp'; }
     }
     for (const s of playersOf(R)) if (R.hosts.some(h => h.k === 'inside' && h.at === s.seat)) await this.wake(s.id);
     for (const s of playersOf(R)) { const r = this.burrow(s.id); if (r) this.guests(r, s); }
@@ -466,13 +501,17 @@ export class Core {
   entries() {
     const R = this.R, m = new Map(), land = {};
     for (const k in R.land) (land[R.land[k]] = land[R.land[k]] || []).push(Number(k));
-    for (const s of Object.values(R.sides)) m.set(`s${s.id}`, { id: s.id, kind: s.kind, n: s.n, who: s.who, col: s.col, team: s.team, seat: s.seat, folk: s.folk, guard: s.guard, day: s.day, score: s.score || 0, guild: s.guild || 0, rank: s.rank || 0, help: s.help || [], share: s.share || 0, roam: s.kind === 'player' && s.born === undefined ? 1 : 0, won: s.won || 0, lost: s.lost || 0, slain: s.slain || 0, lords: s.lords || 0, dead: s.dead ? 1 : 0, awake: s.kind === 'player' && this.burrow(s.id) ? 1 : 0, land: land[s.id] || [], lord: s.lord, young: s.kind === 'player' && R.rules.pvp && War.shielded(R, s) ? 1 : 0, trib: s.tribute && s.tribute.until > R.t ? s.tribute.to : 0, truce: s.truce ? Object.keys(s.truce).filter(k => s.truce[k] > R.t).map(Number) : [] });
-    for (const h of R.hosts) if (h.bands.length) m.set(`h${h.id}`, { id: h.id, side: h.side, n: h.n, at: h.at, from: h.from, path: h.path.slice(0, 80), due: h.due, since: h.since, k: h.k, c: countOf(h), m: Math.round(mightOfHost(h)), goal: h.goal ? h.goal.k : '', loot: h.loot ? h.loot.length : 0, bands: h.bands.map(b => [b.n, b.men.length]), hurt: menOfHost(h).filter(q => (q.blood ?? 100) < 70 || (q.wo && q.wo.length)).length, inside: h.k === 'inside' ? 1 : 0, stay: h.stay ? 1 : 0 });
+    for (const s of Object.values(R.sides)) m.set(`s${s.id}`, { id: s.id, kind: s.kind, n: s.n, who: s.who, col: s.col, team: s.team, seat: s.seat, folk: s.folk, guard: s.guard, day: s.day, score: s.score || 0, guild: s.guild || 0, rank: s.rank || 0, help: s.help || [], share: s.share || 0, roam: s.kind === 'player' && s.born === undefined ? 1 : 0, won: s.won || 0, lost: s.lost || 0, slain: s.slain || 0, lords: s.lords || 0, dead: s.dead ? 1 : 0, awake: s.kind === 'player' && this.burrow(s.id) ? 1 : 0, land: land[s.id] || [], pts: s.pts || 0, hold: s.hold || 0, boons: s.boons || [], beasts: s.beasts || 0, power: s.power || 0, lord: s.lord, young: s.kind === 'player' && R.rules.pvp && War.shielded(R, s) ? 1 : 0, trib: s.tribute && s.tribute.until > R.t ? s.tribute.to : 0, truce: s.truce ? Object.keys(s.truce).filter(k => s.truce[k] > R.t).map(Number) : [] });
+    for (const h of R.hosts) if (h.bands.length) m.set(`h${h.id}`, { id: h.id, side: h.side, n: h.n, at: h.at, from: h.from, path: h.path.slice(0, 80), due: h.due, since: h.since, k: h.k, c: countOf(h), m: Math.round(mightOfHost(h)), goal: h.goal ? h.goal.k : '', loot: h.loot ? h.loot.length : 0, bands: h.bands.map(b => [b.n, b.men.length]), hurt: menOfHost(h).filter(q => (q.blood ?? 100) < 70 || (q.wo && q.wo.length)).length, inside: h.k === 'inside' ? 1 : 0, stay: h.stay ? 1 : 0, claim: h.claim || 0, lot: h.lot ?? -1, pack: h.pack ? h.pack.sq : -1 });
     for (const f of R.fights) m.set(`f${f.id}`, { id: f.id, at: f.at, hosts: f.hosts, t: f.t });
     for (const s of R.sieges) m.set(`g${s.id}`, { id: s.id, side: s.side, by: s.by, at: s.at, k: s.k, due: s.due, hosts: s.hosts });
     for (const id in R.sites) { const o = R.sites[id]; if (o.side || o.pop !== this.w.sites[id].pop) m.set(`t${id}`, { id: Number(id), side: o.side, pop: o.pop }); }
     for (const g of Object.values(R.guilds)) m.set(`u${g.id}`, { id: g.id, n: g.n, lead: g.lead, open: g.open });
     m.set('age', R.age);
+    m.set('slain', R.slain);
+    const lots = {};
+    for (const k in R.lots) { const o = R.lots[k], q = [o.f || 0, o.lv || 0, o.c || 0, ...(o.g ? [o.g.n, o.g.s, o.g.until] : [])]; if (o.g || o.f || o.lv || o.c > R.t) (lots[k >> 8] = lots[k >> 8] || {})[k] = q; }
+    for (const k in lots) m.set(`l${k}`, lots[k]); // in pieces, so that one new square does not send all of them again
     if (this.end) m.set('end', this.end);
     m.set('news', R.news.filter(n => !n.side).slice(-40));
     m.set('chat', R.chat.slice(-40));
@@ -538,10 +577,12 @@ const TALK = {
     for (const q of mine.crew) { q.name = cleanName(q.name, 32); if (!q.name) delete q.name; }
     useWorld(w);
     const G = newGame(viewOf(w), siteInfo(w, sq % w.ww, Math.floor(sq / w.ww)), mine, n, { id: `${R.id}-${id}-${R.t}`, realm: { id: R.id, side: id, team, burrow: 1 }, sides: this.sidesFor([...Object.keys(R.sides)]) });
-    R.land[sq] = id;
-    for (const q of around(w, sq)) if (R.land[q] === undefined && !siteOn(R, w, q)) R.land[q] = id;
+    Claim.give(this, sq, id);
+    for (const q of around(w, sq)) if (R.land[q] === undefined && !siteOn(R, w, q) && Claim.freeRing(this, q)) Claim.give(this, q, id);
     const r = this.add(`b${id}`, G, { kind: 'burrow', side: id });
     r.saved = -1e9;
+    if (R.slain.length) r.order(0, '_slain', { ids: [...R.slain] });
+    this.refresh(R.sides[id]); R.sides[id].score = this.score(R.sides[id]);
     this.known(c, id);
     tell(R, `${n} is a new burrow in ${info.region}.`, 1);
     this.broadcast(); // the player must know their burrow on the map before the answer comes
@@ -551,7 +592,7 @@ const TALK = {
     const R = this.R, r = this.burrow(c.side), s = R.sides[c.side];
     if (!r) return { why: 'Your burrow is still loading. Try again in a moment.' };
     if (!Array.isArray(squads) || !squads.length || squads.length > 12 || !squads.every(Number.isInteger)) return { why: 'Choose at least one squad.' };
-    if (R.hosts.filter(h => h.side === c.side).length >= R.rules.hosts) return { why: `You already have ${R.rules.hosts} war parties out, and that is the limit. Bring one home first.` };
+    if (partiesOf(R, c.side).length >= hostLimit(R, s)) return { why: `You already have ${hostLimit(R, s)} war parties out, and that is the limit. Bring one home first.` };
     if (r.G.assault || r.G.raid) return { why: 'Nobody can leave while enemies are inside your burrow. Defeat them first.' };
     if (War.siegeOf(R, c.side)) return { why: 'Nobody can leave while enemies are outside your gate.' };
     const first = r.G.squads.find(q => q.id === squads[0]);
@@ -559,7 +600,7 @@ const TALK = {
     r.mustering = r.mustering || new Map();
     return new Promise(done => { r.mustering.set(h.id, done); r.order(0, '_muster', { host: h.id, squads }); });
   },
-  march(c, { h, to, goal }) {
+  async march(c, { h, to, goal }) {
     const R = this.R, o = own(this, c, h);
     if (!o || o.k === 'mustering' || o.k === 'home') return { why: 'This war party cannot leave now.' };
     const guests = War.hostSeat(R, o);
@@ -570,8 +611,35 @@ const TALK = {
     if (goal === 'storm') { if (!town || !War.canStorm(this, c.side, town)) return { why: 'You cannot attack this place. Only hostile towns can be attacked.' }; k = 'storm'; }
     if (goal === 'siege') { const why = b ? War.whyNoSiege(this, c.side, b) : 'There is no burrow there to attack.'; if (why) return { why }; k = 'siege'; }
     if (b && b.id === c.side) k = 'home';
-    if (guests) War.fetchOut(this, o); else this.shutLook(o.at);
+    if (goal === 'claim') {
+      const why = await this.supply(c, o, to);
+      if (why) return { why };
+      k = 'claim';
+    }
+    if (War.hostSeat(R, o)) War.fetchOut(this, o); else this.shutLook(o.at);
     return War.march(this, o, to, { k, to }) ? { ok: 1 } : { why: 'They cannot get there. Choose another place.' };
+  },
+  async claim(c, { h }) { // a war party that already camps on the land that it wants
+    const o = own(this, c, h);
+    if (!o || o.k !== 'camp') return { why: 'This war party must camp on the land first.' };
+    const why = await this.supply(c, o, o.at) || (o.k === 'camp' ? Claim.tryClaim(this, o) : 'This war party must camp on the land first.');
+    return why ? { why } : { ok: 1 };
+  },
+  async post(c, { sq, what }) { // build on land that you own. The goods come from the burrow
+    const why = Claim.whyNoPost(this, c.side, sq, what);
+    if (why) return { why };
+    const l = await this.pay(c.side, POSTS[what].need);
+    if (!l) return { why: `You need ${needWord(POSTS[what].need)} in your burrow for this.` };
+    const late = Claim.whyNoPost(this, c.side, sq, what);
+    if (late) { this.goods(c.side, l, 'These supplies were not used'); return { why: late }; }
+    Claim.post(this, sq, what);
+    return { ok: 1 };
+  },
+  release(c, { sq }) {
+    const why = c.self === c.side ? Claim.whyKeep(this, c.side, sq) : 'Only the owner of the burrow can give up land.';
+    if (why) return { why };
+    Claim.loose(this, sq); this.refresh(this.R.sides[c.side]);
+    return { ok: 1 };
   },
   halt(c, { h }) { const o = own(this, c, h); if (o) War.halt(this, o); return o ? { ok: 1 } : { why: 'This war party does not exist any more.' }; },
   // At the burrow of a friend: go in again after a retreat, or stand guard outside.
@@ -602,7 +670,7 @@ const TALK = {
   squads(c) { // who is at home and could be sent out, for the page that sends them
     const r = this.burrow(c.side);
     if (!r) return { why: 'Your burrow is still loading. Try again in a moment.' };
-    return { ok: 1, l: peek(r.G, () => r.G.squads.map(s => { const m = menOf(r.G, s).filter(u => !u.child); return { id: s.id, n: s.n, men: m.length, armed: m.filter(u => u.eq.weapon).length }; })) };
+    return { ok: 1, l: peek(r.G, () => r.G.squads.map(s => { const all = menOf(r.G, s).filter(u => !u.child), m = all.filter(u => ready(r.G, u)); return { id: s.id, n: s.n, men: m.length, all: all.length, armed: m.filter(u => u.eq.weapon).length, m: m.reduce((n, u) => n + mightOf(recordOf(r.G, u)), 0) }; })), stock: peek(r.G, () => stockFor(r.G)) };
   },
   merge(c, { a, b }) {
     const p = own(this, c, a), q = own(this, c, b);

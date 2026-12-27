@@ -22,6 +22,9 @@ export const UNITS = {
   trader: { ...F0, n: 'trader', g: 'h', c: '#d8b080', spd: 4, friend: 1 }, guest: { ...F0, n: 'traveller', g: '@', c: '#90d8c8', spd: 3, friend: 1 }, ally: { ...F0, n: 'ally', g: '@', c: '#8cf09c', spd: 3, friend: 1 },
   host: { ...F0, n: 'soldier', g: '@', c: '#8cc8ff', kind: 'cut', verb: ['claws', 'scratches', 'headbutts'], friend: 1 },
 };
+// How much a monster counts for in a battle. Teeth, webs and hides do more or less than the plain force of a blow, and these numbers
+// come from thousands of trial battles against moles.
+export const WORTH = { wolfling: 7, boar: 9, monitor: 5, adder: 3.5, gloomspider: 27, crawler: 10.5, deepone: 17, emberling: 2, husk: 3.5, wildcat: 17, unlit: 23, lesser: 34, dread: 110 };
 // Species that may live in the settlement, with their looks for the tile set.
 export const FOLK = {
   mole: { one: 'mole', dig: 1.25, fur: ['#4a4250', '#5a4a44', '#3c3a48', '#6a5a50', '#544858', '#433c38'], size: 60 },

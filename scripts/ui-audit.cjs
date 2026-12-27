@@ -111,9 +111,14 @@ async function warScreens({ p, tap, check }) {
   });
   await until(() => moldwarp.G.squads.length === 4);
   await tap('#ways [data-a=wmap]'); await tap('[data-a=r_all]').catch(() => {}); await check('war overview');
-  for (const k of ['biome', 'civ', 'el', 'rock']) { await tap(`[data-a=r_layer][data-k=${k}]`); await check(`war layer ${k}`); }
+  for (const k of ['dare', 'biome', 'civ', 'el', 'rock']) { await tap(`[data-a=r_layer][data-k=${k}]`); await check(`war layer ${k}`); }
   await tap('[data-a=r_layer][data-k=war]');
   await tap('[data-a=r_help]'); await check('war guide'); await tap('#sheet [data-a=close]');
+  await tap('#below [data-a=lands]'); await p.waitForTimeout(500); await check('war lands'); await run(() => { document.querySelector('#sheet .body').scrollTop = 1e5; }); await check('war lands below'); await tap('#sheet [data-a=close]');
+  for (const [k, sq] of await run(async () => { const { dareHere, whyNot } = await import('./src/ui/lands.js'), w = moldwarp.link.world, m = new Map(); for (let q = 0; q < w.ww * w.wh; q++) if (!whyNot(q)) { const d = dareHere(q); if (!m.has(d.k)) m.set(d.k, q); } return [...m]; })) {
+    await p.evaluate(q => moldwarp.warMap(q), sq); await check(`war land ${k}`); await tap('#below [data-a=r_to]'); await until(() => document.querySelector('[data-a=r_tick]')); await run(() => document.querySelector('[data-a=r_tick]:not([disabled])')?.click()); await check(`war claim ${k}`); await tap('#sheet [data-a=close]');
+  }
+  await run(() => document.querySelector('.warscr [data-a=r_all]')?.click());
   await tap('[data-a=r_raise]'); await check('war pick a place'); await run(async () => { const { siteInfo } = await import('./src/world/site.js'), L = moldwarp.link, at = L.mine.seat, ww = L.world.ww; window.beside = [at + 1, at - 1, at + ww, at - ww].find(to => siteInfo(L.world, to % ww, Math.floor(to / ww)).ok); moldwarp.warMap(window.beside); });
   await tap('#below [data-a=r_to]'); await until(() => document.querySelector('[data-a=r_tick]')); await run(() => [...document.querySelectorAll('[data-a=r_tick]')].slice(0, 2).map(e => e.dataset.k).forEach(k => document.querySelector(`[data-a=r_tick][data-k="${k}"]`).click())); await check('war raise');
   await tap('[data-a=r_go]'); await until(() => moldwarp.link.all('h').some(h => h.side === moldwarp.link.side)); await check('war on the way');

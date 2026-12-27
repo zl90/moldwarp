@@ -62,7 +62,7 @@ These checks need Chrome. The first three also need `npm run pages` in a second 
 | `npm run e2e` | Builds a burrow through touches on an emulated phone |
 | `npm run audit` | Opens every screen at ten layouts and reports layout faults |
 | `npm run war` | Plays a march, a battle and a raid. With `-- --server`, `-- --guild` or `-- --allies`, several people play on a real server |
-| `npm run player` | Plays the war with taps alone: visits, trips home, attacks and small errands. It starts its own server |
+| `npm run player` | Plays the war with taps alone: visits, trips home, attacks, claims of land and small errands. It starts its own server |
 | `npm run desk` | Plays with a real mouse and a real keyboard in windows of a computer. It starts its own servers |
 | `npm run four` | Opens one window with four players who fight over one square. It needs Firefox and WebKit from `npx playwright install firefox webkit` |
 
@@ -75,6 +75,7 @@ These longer checks look for rare faults. Each one names its arguments at the to
 | `npm run load` | Measures how many burrows one server can carry |
 | `npm run years` | Plays long games of one burrow, with odd orders, and compares each save with the game that made it |
 | `npm run soak` | Plays long wars between four players, with lost connections and server crashes |
+| `npm run lands` | Plays whole games in which several players build real burrows and claim land, and prints how each country grew |
 | `npm run storm` | Sends nonsense and false tickets to a real server and directory, and kills them at random moments |
 | `npm run together` | Plays allies and rivals in the open, under the ground and in castles, and looks for friendly fire |
 | `npm run weather` | Plays one burrow and one battle over bad lines: slow, late, cut and dead without a word |
@@ -92,6 +93,10 @@ Each server runs one world map with many burrows on it. Each player runs a burro
 - To send squads, tap a place on the map and choose what to do there. One button on the war party brings it home.
 - War parties can cross every square, and each square has its own ground. When enemies meet, they fight there at once, blow by blow.
 - You command the squads of your war party during the battle. You can hold a line, take a hill, attack one enemy or fall back.
+- Every square of land has its own goods, its own danger and its own guards. Some land needs a battle, some needs supplies, and smallholders join you for a gift.
+- The first player who claims a square finds treasure there. Landmarks and the lairs of old monsters give special rewards.
+- Land gives points, and points give your burrow a higher rank. Each rank brings settlers and room for more land.
+- You can build a lodge on your land for more goods, or a fort to protect it. Warlords and rivals can take land that nobody protects.
 - Land and captured towns send goods home. Score decides who stands first when the last warlord falls.
 - In a world of rivals, players can attack the burrows of each other. The assault runs inside the real halls of the defender. Attackers who lose half of their fighters run.
 - Players can found a guild. The members of a guild never fight each other, and they hear at once when an enemy comes to one of them.

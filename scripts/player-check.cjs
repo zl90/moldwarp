@@ -1,6 +1,6 @@
 // Plays the war as people do: with a finger, on what the screen shows. Nothing here gives an order through the code.
 // The script reads the page only to learn where things are. Three people play on a server that it starts by itself.
-//   node scripts/player-check.cjs [folder for screenshots] [part]      parts: visit, asleep, errands, town, rivals (all when absent)
+//   node scripts/player-check.cjs [folder for screenshots] [part]      parts: visit, asleep, errands, town, land, rivals (all when absent)
 const { chromium, devices } = require('playwright');
 const { mkdirSync } = require('node:fs');
 const { join } = require('node:path');
@@ -171,6 +171,35 @@ async function town() {
   if (ok(await a.sees('Bring them home'), 'Ada: the way home is offered')) { await a.tap('Bring them home'); await a.shot('on the way home'); await a.tap('My burrow'); await a.homeAgain(1); }
   await a.shot('home after the battle'); await healthy(a); await L.end();
 }
+// Taking land by every way there is: a camp, supplies, a gift and a fight. Then the page about the land, a lodge, and giving land up.
+async function land() {
+  const L = await world({}, 41207), a = await person(L, 'Ada', 'Galaxy S5'), Claim = await load('src/realm/claim.js'), { apart } = await load('src/realm/map.js'), { arm } = L.kit;
+  await a.join('The Test Hills'); await a.settle('Ashdown', L.first); const side = await a.side(), G = arm(L.core, side, 20), { addItem } = await load('src/sim/core.js'), { M } = await load('src/data.js');
+  for (const [t, m, n] of [['log', 'oak', 1], ['block', 'granite', 1], ['cloth', 'linen', 1], ['bar', 'iron', 1]]) for (let k = 0; k < 40; k++) { G.looking = 0; addItem(G, t, M[m] || 0, G.units.find(u => u.k === 'mole').i, { n }); }
+  await a.p.evaluate(() => moldwarp.link.wire.send({ k: 'sync' })); await a.wait(1200);
+  const near_ = f => { let best = -1; for (let sq = 0; sq < L.w.ww * L.w.wh; sq++) if (!Claim.whyNot(L.core, side, sq) && f(Claim.dareAt(L.core, sq)) && (best < 0 || apart(L.w, L.first, sq) < apart(L.w, L.first, best))) best = sq; return best; };
+  const mine = sq => a.until(([q]) => moldwarp.link.mine.land.includes(q), [sq], 'the land is ours', 150000), all = async () => { const l = a.p.locator('#sheet [data-a=r_tick]:not([disabled])'); await l.first().waitFor(); const n = await l.count(); for (let k = 0; k < n; k++) await l.nth(k).tap(); await a.wait(200); };
+  const home = async n => { await a.tap('Bring home'); await a.until(() => moldwarp.link.all('h').every(q => q.side !== moldwarp.link.side), 0, `home from ${n}`, 150000); };
+  await a.tap('War map'); await a.tap('Danger'); await a.shot('danger'); await a.tap('Owners');
+  for (const [n, f] of [['quiet', d => d.k === 'quiet'], ['supplies', d => d.k === 'hard'], ['smallholders', d => d.k === 'folk'], ['guarded', d => d.k === 'beasts' || d.k === 'outlaws'], ['dead', d => d.k === 'dead'], ['deadly', d => d.t > 3 && d.s]]) {
+    const sq = near_(f); if (!ok(sq >= 0, `there is ${n} land`)) continue;
+    const d = Claim.dareAt(L.core, sq); await a.square(sq); await a.shot(`${n} land`); await a.p.evaluate(() => { document.querySelector('#below').scrollTop = 150; }); await a.shot(`${n} land below`);
+    await a.tap('Claim this land'); await a.p.locator('#sheet [data-a=r_tick]').first().waitFor(); await a.shot(`${n} choose`); await all(); await a.shot(`${n} chosen`);
+    if (n === 'deadly') { await a.p.locator('#sheet [data-a=close]').first().tap(); await a.wait(300); continue; }
+    const had = await a.p.evaluate(() => moldwarp.link.mine.pts); await a.tap('Claim it with');
+    if (d.s) { await a.until(() => moldwarp.link.all('f').length, 0, `the guards come out (${d.k}, ${d.s})`, 150000); await a.wait(500); await a.shot(`${n} battle on the map`); await a.tap('Go to the battle'); await a.until(() => moldwarp.G && moldwarp.G.field && !document.querySelector('.warscr'), 0, 'the battle opens'); await a.wait(900); await a.shot(`${n} battle`); }
+    await mine(sq); await a.wait(700); await a.shot(`${n} won`);
+    if (d.s) { await a.until(() => /After the battle/.test(document.querySelector('#sheet').innerText) || document.querySelector('.warscr'), 0, 'the battle is over', 60000); await a.wait(400); await a.shot(`${n} after`); if (await a.sees('Show the war map')) await a.tap('Show the war map'); await a.p.evaluate(s => moldwarp.warMap(s), sq); await a.wait(300); }
+    ok(await a.p.evaluate(() => moldwarp.link.mine.pts) > had, 'the land gives points'); await a.shot(`${n} ours`); await home(n);
+  }
+  // camp there first, and claim it later
+  const q = near_(d => d.k === 'hard'); await a.square(q); await a.tap('Only camp here'); await all(); await a.shot('only camp'); await a.tap('Send'); await a.at('camp', q); await a.wait(400); await a.tap('Claim this land'); await a.wait(600); await a.shot('claim from the camp'); await a.tap('Claim it'); await a.wait(800); await a.shot('claiming'); await mine(q);
+  // what an owner can do
+  await a.wait(400); await a.tap('Build a lodge'); await a.until(([s]) => { const l = moldwarp.link.map.get(`l${s >> 8}`); return l && l[s] && l[s][1] & 1; }, [q], 'the lodge stands'); await a.tap('Build a fort'); await a.until(([s]) => moldwarp.link.map.get(`l${s >> 8}`)[s][1] === 3, [q], 'the fort stands'); await a.wait(500); await a.shot('lodge and fort');
+  await a.tap('Close'); await a.tap('Your lands'); await a.wait(700); await a.shot('your lands'); await a.p.evaluate(() => { const s = document.querySelector('#sheet .body') || document.querySelector('#sheet'); s.scrollTop = 500; }); await a.shot('your lands below'); await a.p.locator('#sheet [data-a=close]').first().tap(); await a.wait(300);
+  await a.square(q); await a.tap('Give up this land'); await a.shot('give up'); await a.tap('Give it up'); await a.until(([s]) => !moldwarp.link.mine.land.includes(s), [q], 'the land is given up'); await a.shot('given up');
+  await healthy(a); await L.end();
+}
 // Two rivals: a siege with everything that it says, a retreat, and the way home.
 async function rivals() {
   const L = await world({ pvp: true, warn: 25, window: 200, shieldDays: 0, shieldFolk: 0 }, 90113), a = await person(L, 'Ada'), b = await person(L, 'Bryn');
@@ -184,7 +213,7 @@ async function rivals() {
 }
 (async () => {
   browser = await chromium.launch({ channel: 'chrome' });
-  for (const [n, fn] of Object.entries({ visit, asleep, errands, town, rivals })) { if (only && n !== only) continue; console.log(`---- ${n}`); try { await fn(); } catch (e) { ok(false, `${n}: ${e.message.split('\n')[0]}`); } }
+  for (const [n, fn] of Object.entries({ visit, asleep, errands, town, land, rivals })) { if (only && n !== only) continue; console.log(`---- ${n}`); try { await fn(); } catch (e) { ok(false, `${n}: ${e.message.split('\n')[0]}`); } }
   await browser.close();
   console.log(bad ? `${bad} faults, screenshots in ${OUT}` : `all is well, screenshots in ${OUT}`);
   process.exit(bad ? 1 : 0);

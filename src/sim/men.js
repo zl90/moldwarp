@@ -1,11 +1,11 @@
 // Those who travel between maps. On the world map a fighter is a light record, and on a battlefield a living creature.
-import { ITEMS, UNITS } from '../data.js';
+import { ITEMS, UNITS, WORTH } from '../data.js';
 import { addItem } from './core.js';
 import { addUnit } from './units.js';
 import { refresh } from './body.js';
 
 const SLOTS = ['weapon', 'shield', 'helm', 'plate', 'mail', 'gaunt', 'greaves', 'tunic', 'trousers', 'cloak', 'hood', 'shoes', 'crutch'];
-const KEEP = ['name', 'peo', 'fem', 'col', 'hat', 'lvl', 'numb', 'title', 'sapper', 'lord', 'boss', 'sp', 'pwx', 'desc', 'hero'];
+const KEEP = ['name', 'peo', 'fem', 'col', 'hat', 'lvl', 'numb', 'title', 'sapper', 'lord', 'boss', 'sp', 'pwx', 'desc', 'hero', 'body', 'power', 'beast'];
 const round = n => Math.round(n * 100) / 100;
 
 // Something that happened on this map and that the realm must know. The server reads these after each tick.
@@ -67,5 +67,5 @@ export function mergeMan(G, u, r) {
 export function mightOf(r) {
   const d = UNITS[r.k] || UNITS.host, sk = r.sk || {}, best = Math.max(0, ...['sword', 'axe', 'spear', 'maul', 'dagger', 'shot', 'wrestle'].map(k => sk[k] || 0));
   const arms = (r.arms || []).reduce((a, [s]) => a + ({ weapon: 4, mail: 2, plate: 2, helm: 1, shield: 1.5 }[s] || 0), 0);
-  return Math.round((d.pw + (r.lvl || 0) * 1.2 + Math.sqrt(best + (sk.fight || 0)) * .22 + arms) * Math.max(.2, (r.blood ?? 100) / 100) * (r.lord ? 2 : 1));
+  return Math.round(((WORTH[r.k] || d.pw) + (r.lvl || 0) * 1.2 + Math.sqrt(best + (sk.fight || 0)) * .22 + arms) * Math.max(.2, (r.blood ?? 100) / 100) * (r.lord ? 2 : 1));
 }

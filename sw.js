@@ -1,6 +1,6 @@
 // Network first, cache as a fallback, so the page opens without a network and is never stale online.
 // When you add or remove a file under src/, change this list. `npm test` compares it with the folder.
-const C = 'moldwarp-v17';
+const C = 'moldwarp-v18';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/alegreya-sans-500.woff2', 'fonts/alegreya-sans-800.woff2', 'fonts/grenze-gotisch.woff2',
   'src/art/beasts.js',
@@ -28,8 +28,10 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
   'src/net/directory.js',
   'src/net/link.js',
   'src/net/wire.js',
+  'src/realm/claim.js',
   'src/realm/core.js',
   'src/realm/guild.js',
+  'src/realm/lots.js',
   'src/realm/make.js',
   'src/realm/map.js',
   'src/realm/men.js',
@@ -84,6 +86,7 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
   'src/ui/help.js',
   'src/ui/hud.js',
   'src/ui/icons.js',
+  'src/ui/lands.js',
   'src/ui/legends.js', 'src/ui/talebits.js', 'src/ui/talepages.js', 'src/ui/replay.js', 'src/art/tales.js',
   'src/ui/look.js',
   'src/ui/manage.js',

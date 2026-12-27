@@ -19,6 +19,10 @@ async function settler(C, name, R, w) { // hosts wander, so the first choice may
   throw new Error('there is no room left on the map');
 }
 const social = (rng, R, others) => ({ act: pick(rng, ['make', 'join', 'join', 'code', 'leave', 'invite', 'invite', 'let', 'deny', 'kick', 'rank', 'set', 'refuse']), name: `Guild ${ri(rng, 1, 5)}`, g: pick(rng, [0, ...Object.values(R.guilds).map(q => q.id)]), to: pick(rng, others.map(q => q.id)), v: ri(rng, 0, 2), open: ri(rng, 0, 1), code: pick(rng, ['x', ...Object.values(R.guilds).map(q => q.code)]) });
+function claims(rng, R, side, h, w) { // everything about land, sensible or not
+  const own = Object.keys(R.land).filter(k => R.land[k] === side).map(Number), at = own.length ? pick(rng, own) : 0, by = Math.max(0, Math.min(w.ww * w.wh - 1, at + ri(rng, -2, 2) + ri(rng, -2, 2) * w.ww));
+  return [['march', { h: h && h.id, to: by, goal: 'claim' }], ['march', { h: h && h.id, to: by, goal: 'claim' }], ['claim', { h: h && h.id }], ['post', { sq: rnd(rng) < .8 ? at : by, what: pick(rng, ['lodge', 'fort', 'fort', 'toString']) }], ['release', { sq: rnd(rng) < .5 ? at : by }]];
+}
 async function war(seed) {
   let { C, R, w, io } = realm({ pvp: true, window: 60, warn: 6, truce: 200, shieldDays: 0, shieldFolk: 0 }, 4);
   const rng = makeRng(seed * 7919), age = new Map(), tally = { orders: 0, asks: 0, no: 0, battles: 0, sieges: 0, raids: 0, crashes: 0, drops: 0, fallen: 0 }, links = [];
@@ -35,7 +39,7 @@ async function war(seed) {
         if (l.G && l.G.bands.length && rnd(rng) < .5) l.order('band', { b: 0, k: pick(rng, ['fight', 'fight', 'fight', 'hold', 'move', 'leave']), at: l.G.start });
         if (rnd(rng) < .25) {
           const h = own.length ? pick(rng, own) : null, to = rnd(rng) < .6 && others.length ? pick(rng, others).seat : ri(rng, 0, w.ww * w.wh - 1), home = C.burrow(l.side);
-          const [what, o] = pick(rng, [['raise', { squads: home ? home.G.squads.map(q => q.id).slice(0, ri(rng, 1, 3)) : [] }], ['march', { h: h && h.id, to, goal: pick(rng, ['storm', 'siege', 'siege']) }], ['march', { h: h && h.id, to: pick(rng, others.filter(q => q.kind === 'player').map(q => q.seat).concat(to)), goal: 'siege' }], ['march', { h: h && h.id, to: s.seat }], ['march', { h: h && h.id, to: h ? h.at + ri(rng, -2, 2) : 0 }], ['halt', { h: h && h.id }], ['merge', { a: own[0] && own[0].id, b: own[1] && own[1].id }],
+          const [what, o] = pick(rng, [...claims(rng, R, l.side, h, w), ['raise', { squads: home ? home.G.squads.map(q => q.id).slice(0, ri(rng, 1, 3)) : [] }], ['march', { h: h && h.id, to, goal: pick(rng, ['storm', 'siege', 'siege']) }], ['march', { h: h && h.id, to: pick(rng, others.filter(q => q.kind === 'player').map(q => q.seat).concat(to)), goal: 'siege' }], ['march', { h: h && h.id, to: s.seat }], ['march', { h: h && h.id, to: h ? h.at + ri(rng, -2, 2) : 0 }], ['halt', { h: h && h.id }], ['merge', { a: own[0] && own[0].id, b: own[1] && own[1].id }],
             ['guild', social(rng, R, others)], ['guild', social(rng, R, others)], ['help', { act: pick(rng, ['ask', 'let', 'let', 'stop', 'all']), to: pick(rng, others.map(q => q.id)), v: ri(rng, 0, 1) }], ['play', { side: pick(rng, [...others.map(q => q.id), l.self, l.self]) }], ['chat', { t: 'hello', g: ri(rng, 0, 1) }], ['enter', { r: 'home' }], ['watch', { at: h ? h.at : to }], ['watch', { at: to }], ['rename', { h: h && h.id, name: 'The <Bold>' }]]);
           if (h && h.k === 'march' && ['march', 'halt'].includes(what) && rnd(rng) < .9) continue; // most marches reach their end
           tally.asks++;
@@ -58,7 +62,7 @@ async function war(seed) {
         for (const l of links) l.ask('enter', { r: 'home' });
       }
       await turn(C, links, 10);
-      for (const f of R.fights) if (!seen.has(f.id)) { seen.add(f.id); tally.battles++; } for (const f of R.sieges) if (!seen.has(f.id)) { seen.add(f.id); tally.sieges++; }
+      for (const f of R.fights) if (!seen.has(f.id)) { seen.add(f.id); tally.battles++; if (f.lot !== undefined) tally.lands = (tally.lands || 0) + 1; } for (const f of R.sieges) if (!seen.has(f.id)) { seen.add(f.id); tally.sieges++; }
       if (k % 100 === 0) sound(C, age);
       if (k % 600 === 0) for (const r of C.rooms.values()) check(r.G);
       assert.deepEqual(io.faults.filter(t => !/the file is missing/.test(t)), []); // a crash can lose a burrow that had just fallen

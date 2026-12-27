@@ -4,6 +4,7 @@ import { PEOPLES } from '../world/peoples.js';
 import { mightOf, recordOf } from '../sim/men.js';
 import { newLord, lordRecord, hordeMen } from './men.js';
 import { apart, around } from './map.js';
+import { RANK_LAND } from './lots.js';
 
 export const DAY = 60; // beats in a day of the game
 export const WILD_SIDE = 1;
@@ -23,7 +24,7 @@ export const RULES = {
 export function newRealm(world, o = {}) {
   const R = {
     v: 1, id: o.id || 'realm', name: o.name || world.name, seed: world.seed, rules: { ...RULES, ...(o.rules || {}) }, t: 0, nid: 10, rng: makeRng(world.seed ^ 0x51de), speed: 1,
-    sides: {}, hosts: [], land: {}, sites: {}, fights: [], sieges: [], guilds: {}, news: [], chat: [], age: { n: 1, t0: 0, over: 0 },
+    sides: {}, hosts: [], land: {}, sites: {}, lots: {}, slain: [], fights: [], sieges: [], guilds: {}, news: [], chat: [], age: { n: 1, t0: 0, over: 0 },
   };
   R.sides[WILD_SIDE] = { id: WILD_SIDE, kind: 'wild', n: 'Raiders', team: 'wild', col: '#a86848' };
   for (const s of world.sites) if (s.pop > 0) R.sites[s.id] = { pop: s.pop, side: 0 };
@@ -56,9 +57,11 @@ export function riseLords(R, w) {
   }
 }
 export const landOf = (R, side) => { let n = 0; for (const k in R.land) if (R.land[k] === side) n++; return n; };
-export const landLimit = s => 10 + (s.folk || 0);
+export const landLimit = s => 10 + (s.folk || 0) + (s.hold || 0) * RANK_LAND + ((s.boons || []).includes('peak') ? 5 : 0);
+export const hostLimit = (R, s) => R.rules.hosts + ((s.boons || []).includes('stones') ? 1 : 0);
+export const partiesOf = (R, side) => R.hosts.filter(h => h.side === side && h.lot === undefined); // the guards of a fort are no war party
 export const townsOf = (R, side) => Object.keys(R.sites).filter(k => R.sites[k].side === side);
-export const scoreOf = (R, s) => landOf(R, s.id) + townsOf(R, s.id).length * 10 + (s.lords || 0) * 25 + Object.values(R.sides).filter(q => q.tribute && q.tribute.to === s.id && q.tribute.until > R.t).length * 15;
+export const scoreOf = (R, s) => (s.pts ?? landOf(R, s.id)) + townsOf(R, s.id).length * 10 + (s.lords || 0) * 25 + (s.beasts || 0) * 15 + Object.values(R.sides).filter(q => q.tribute && q.tribute.to === s.id && q.tribute.until > R.t).length * 15;
 export const hostile = (R, a, b) => { const p = R.sides[a], q = R.sides[b]; return !!p && !!q && p.team !== q.team; };
 export const hostsAt = (R, sq) => R.hosts.filter(h => h.at === sq);
 export const countOf = h => h.bands.reduce((n, b) => n + b.men.length, 0);
@@ -92,7 +95,8 @@ export function chief(R, side, y) {
 export function rest(R) {
   for (const h of R.hosts) {
     if (h.k !== 'camp' && h.k !== 'guard') continue;
-    for (const m of menOfHost(h)) {
+    const good = (R.sides[h.side].boons || []).includes('spring') ? 2 : 1;
+    for (let k = 0; k < good; k++) for (const m of menOfHost(h)) {
       m.blood = Math.min(100, (m.blood ?? 100) + 6);
       if (m.numb) m.numb = 0;
       if (!m.wo || !m.wo.length) continue;

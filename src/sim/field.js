@@ -4,7 +4,7 @@ import { makeRng } from '../rng.js';
 import { genSite } from './site.js';
 import { blank, initRuntime } from './core.js';
 import { spawnWild } from './foes.js';
-import { arrive, teamOf, standing, menIn, tidyBands } from './host.js';
+import { WILD, arrive, teamOf, standing, menIn, tidyBands } from './host.js';
 import { deed } from './men.js';
 import { siteInfo } from '../world/site.js';
 import { PEOPLES } from '../world/peoples.js';
@@ -57,6 +57,11 @@ function watch(G) {
   if (!f.fight || f.over) return;
   const m = forces(G), l = Object.keys(m);
   f.quiet = l.length < 2 ? f.quiet + 10 : 0;
+  if (f.quiet >= 60 && f.more > 0 && l.length && l[0] !== WILD) { // another wave comes before anybody has won
+    f.more--; f.quiet = -400;
+    deed(G, { k: 'wave' });
+    return;
+  }
   if (f.quiet >= 60) { settle(G, l[0] || ''); return; }
   if (G.tick - f.t0 < LONGEST) return;
   const best = l.sort((a, b) => m[b] - m[a])[0];
@@ -69,6 +74,8 @@ function settle(G, team) {
 }
 export function join(G, a) { // a host walks onto the field
   arrive(G, a);
+  if (a.more) G.field.more = a.more;
+  if (a.mercy) G.field.mercy = 1;
   const teams = new Set(G.bands.filter(b => menIn(G, b).length).map(b => (G.sides[b.side] ? G.sides[b.side].team : 'wild')));
   if (teams.size > 1 && !G.field.fight) { G.field.fight = 1; G.field.t0 = G.tick; }
 }

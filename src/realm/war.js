@@ -1,11 +1,12 @@
 // The war for the world map: marches, meetings, sieges, towns that change hands, and the warlords’ own plans.
 // Every function takes the core `C`, which holds the realm (C.R), its world (C.w) and the running battlefields.
-import { DAY, VISITORS, WILD_SIDE, addHost, dropHost, hostsAt, hostile, siteOn, seatOf, isFoe, garrison, countOf, menOfHost, tell, landOf, landLimit, livingLords, lordsOf, playersOf, riseLords, chief, rest, nid, chance, ri, pick, townsOf } from './state.js';
+import { DAY, VISITORS, WILD_SIDE, addHost, dropHost, hostsAt, hostile, siteOn, seatOf, isFoe, garrison, countOf, menOfHost, tell, livingLords, lordsOf, playersOf, riseLords, chief, rest, nid, chance, ri, pick, townsOf } from './state.js';
 import { hordeMen } from './men.js';
 import { route, crossing, apart, heading, around, lengthOf, validSquare } from './map.js';
 import { siteInfo } from '../world/site.js';
+import * as Claim from './claim.js';
 
-export const CLAIM = 15; // beats that a host must stand on a square to claim it
+const CLAIM = 15; // beats that the soldiers of a warlord must stand on a square to take it
 const fighters = n => `${n} ${n === 1 ? 'fighter' : 'fighters'}`;
 const nameOf = (R, id) => (R.sides[id] ? R.sides[id].n : 'Somebody');
 export const fightAt = (R, sq) => R.fights.find(f => f.at === sq);
@@ -19,7 +20,7 @@ export function march(C, h, to, goal = null) {
   const p = route(C.w, h.at, to);
   lift(C, h);
   h.stay = 0;
-  h.goal = goal; h.since = C.R.t;
+  h.goal = goal; h.since = C.R.t; h.claim = 0;
   if (!p.length) { h.path = []; h.k = 'camp'; reached(C, h); return true; }
   h.k = 'march'; h.path = p; h.due = C.R.t + crossing(C.w, h.at, p[0]);
   return true;
@@ -57,13 +58,13 @@ function meetFoes(C, h) {
   startFight(C, h.at, [h, ...hostsAt(R, h.at).filter(q => q !== h && !busy(q) && q.k !== 'home' && (foes.includes(q) || !hostile(R, q.side, h.side)))]);
   return true;
 }
-export function startFight(C, at, hosts) {
-  const R = C.R, f = { id: nid(R), at, hosts: hosts.map(h => h.id), sides: [...new Set(hosts.map(h => h.side))], t: R.t, look: 0 };
+export function startFight(C, at, hosts, o = {}) { // o: a fight for land, with its square and the side that wants it
+  const R = C.R, f = { id: nid(R), at, hosts: hosts.map(h => h.id), sides: [...new Set(hosts.map(h => h.side))], t: R.t, look: 0, ...(o.lot === undefined ? {} : { lot: o.lot, by: o.by, dare: o.dare, hold: o.hold || 0 }) };
   R.fights.push(f);
-  for (const h of hosts) { lift(C, h); h.k = 'field'; h.path = []; }
+  for (const h of hosts) { lift(C, h); h.k = 'field'; h.path = []; h.claim = 0; }
   C.openField(f, hosts);
   const a = nameOf(R, hosts[0].side), b = hosts.find(h => hostile(R, h.side, hosts[0].side));
-  if (b) for (const s of new Set(hosts.map(h => h.side))) if (R.sides[s].kind === 'player') C.warn(s, `Battle ${placeOf(C, at)}! ${a} against ${nameOf(R, b.side)}.`, { fight: f.id, at });
+  if (b) for (const s of new Set(hosts.map(h => h.side))) if (R.sides[s].kind === 'player' && hosts.find(h => h.side === s).lot === undefined) C.warn(s, o.txt || `Battle ${placeOf(C, at)}! ${a} against ${nameOf(R, b.side)}.`, { fight: f.id, at });
   return f;
 }
 export function placeOf(C, sq) {
@@ -76,6 +77,7 @@ function reached(C, h) {
   const R = C.R, g = h.goal || { k: 'go' }, own = R.sides[h.side];
   h.k = 'camp'; h.path = []; h.since = R.t;
   if (atGate(C, h)) return;
+  if (g.k === 'claim' && own.kind === 'player') { const why = Claim.tryClaim(C, h); if (why) C.note(h.side, why); return; }
   const town = siteOn(R, C.w, h.at), burrow = seatOf(R, h.at);
   if (town && R.sites[town.id].side !== h.side && R.sites[town.id].pop > 0 && own.kind === 'player') { if (g.k === 'storm') storm(C, h, town); else C.arrived(h); return; }
   if (burrow && burrow.id !== h.side) { if (own.kind === 'player') { if (g.k === 'siege') besiege(C, h, burrow); else if (!visit(C, h, burrow)) C.arrived(h); } else fallUpon(C, h, burrow); return; }
@@ -93,8 +95,9 @@ function storm(C, h, town) {
 function takeTown(C, side, town) {
   const R = C.R, o = R.sites[town.id], was = R.sides[o.side];
   o.side = side; o.pop = Math.max(12, Math.round(o.pop * .6)); o.held = R.t;
-  R.land[town.at] = side;
-  for (const sq of around(C.w, town.at)) if (!R.land[sq] || (was && R.land[sq] === was.id)) if (!seatOf(R, sq)) R.land[sq] = side;
+  Claim.give(C, town.at, side);
+  for (const sq of around(C.w, town.at)) if (!seatOf(R, sq) && ((was && R.land[sq] === was.id) || (!R.land[sq] && Claim.freeRing(C, sq)))) Claim.give(C, sq, side);
+  if (R.sides[side].kind === 'player') C.refresh(R.sides[side]);
   tell(R, `${nameOf(R, side)} captured ${town.n}${was ? ` from ${was.n}` : ''}.`, 2);
   if (was && was.kind === 'lord') { was.site = null; was.seat = null; if (!was.dead) flee(C, was); }
 }
@@ -218,7 +221,7 @@ function npcAt(C, h) {
   const R = C.R, g = h.goal;
   if (g && g.k === 'den') { dropHost(R, h); return; }
   if (g && g.k === 'land') { // they stay long enough to make the square their own
-    h.wait = R.t + CLAIM + 5;
+    if (!Claim.defend(C, h)) h.wait = R.t + CLAIM + 5;
     return;
   }
   turnBack(C, h);
@@ -232,7 +235,8 @@ export function fightOver(C, f, team, loot) {
   for (const h of alive) { h.k = 'camp'; h.path = []; h.since = R.t; }
   if (!f.fight) { for (const h of alive) if (h.goal && h.goal.k === 'go') h.goal = null; return; }
   const sides = f.sides, won = sides.filter(s => R.sides[s].team === team), beat = sides.filter(s => R.sides[s].team !== team);
-  if (team && !beat.length) tell(R, `${won.map(s => nameOf(R, s)).join(' and ')} stopped their battle ${placeOf(C, f.at)}, because they are on the same side now.`, 2);
+  if (f.lot !== undefined && !hosts.some(h => h.lot === undefined && R.sides[h.side].kind === 'player' && h.side !== f.by)) quiet(C, f, won, beat);
+  else if (team && !beat.length) tell(R, `${won.map(s => nameOf(R, s)).join(' and ')} stopped their battle ${placeOf(C, f.at)}, because they are on the same side now.`, 2);
   else if (team) {
     tell(R, `${won.map(s => nameOf(R, s)).join(' and ')} won against ${beat.map(s => nameOf(R, s)).join(' and ')} ${placeOf(C, f.at)}.`, 2);
     for (const s of won) R.sides[s].won = (R.sides[s].won || 0) + 1;
@@ -240,6 +244,7 @@ export function fightOver(C, f, team, loot) {
   } else tell(R, `Neither side won the battle ${placeOf(C, f.at)}.`, 1);
   const first = winners.find(h => R.sides[h.side].kind === 'player');
   if (first && loot.length) first.loot = [...(first.loot || []), ...loot].slice(0, 80);
+  if (f.lot !== undefined) Claim.settle(C, f, hosts, winners);
   const guard = f.site !== undefined, town = guard ? C.w.sites[f.site] : null;
   if (guard && first) {
     takeTown(C, first.side, town);
@@ -248,6 +253,11 @@ export function fightOver(C, f, team, loot) {
   } else if (guard) { const g = hosts.find(h => h.site === town.id); R.sites[town.id].pop = Math.max(10, R.sites[town.id].pop - 4); if (g) dropHost(R, g); }
   for (const h of losers) if (R.hosts.includes(h)) retreatFrom(C, h, f.at);
   for (const h of winners) if (R.hosts.includes(h)) { if (atGate(C, h)) continue; if (R.sides[h.side].kind !== 'player') { if (h.goal && h.goal.to !== undefined) march(C, h, h.goal.to, h.goal); else turnBack(C, h); } else if (h.goal && h.goal.k !== 'storm') march(C, h, h.goal.to ?? h.at, h.goal); else h.goal = null; }
+}
+// A fight against the guards of some land is the business of its two sides, and no news for the whole world.
+function quiet(C, f, won, beat) {
+  const place = placeOf(C, f.at), s = f.by;
+  if (C.R.sides[s] && C.R.sides[s].kind === 'player' && !won.includes(s)) C.warn(s, beat.includes(s) ? `Your squads lost the battle ${place}. The guards are still there.` : `Nobody won the battle ${place}.`, { at: f.at });
 }
 // Beaten hosts, and those that broke off, fall back a square.
 export function retreatFrom(C, h, at) {
@@ -340,19 +350,18 @@ function camp(C, h) {
   if (own.kind === 'player' && own.seat === h.at) { if (R.t - h.since >= WAITS) { C.note(h.side, `${h.n} went back into your burrow, because you did not send them anywhere.`); atGate(C, h); } return; }
   if (own.kind === 'player' && (!h.full || R.t % 30 === 0) && visit(C, h)) return;
   if (h.wait && R.t >= h.wait) { h.wait = 0; if (h.goal && h.goal.k === 'raid') { const b = seatOf(R, h.at); if (b) fallUpon(C, h, b); return; } if (own.kind !== 'player') { claim(C, h); turnBack(C, h); return; } }
-  if (R.t - h.since === CLAIM && own.kind === 'player') claim(C, h);
+  if (own.kind === 'player') Claim.claimBeat(C, h);
 }
-function claim(C, h) {
+function claim(C, h) { // only for the soldiers of a warlord. What players do is in claim.js
   const R = C.R, own = R.sides[h.side], sq = h.at, was = R.sides[R.land[sq]];
   if (R.land[sq] === h.side || seatOf(R, sq) || (siteOn(R, C.w, sq) && R.sites[siteOn(R, C.w, sq).id].side !== h.side)) return;
-  if (was && (!hostile(R, was.id, h.side) || (was.kind === 'player' && own.kind === 'player' && (truceBetween(R, was.id, h.side) || shielded(R, was))))) return;
-  if (own.kind === 'player' && landOf(R, h.side) >= landLimit(own)) { C.note(h.side, `You already own ${landLimit(own)} squares of land, and that is your limit. Each new mole in your burrow raises it by 1.`); return; }
-  R.land[sq] = h.side;
+  if (was && (!hostile(R, was.id, h.side) )) return;
+  Claim.give(C, sq, h.side);
   if (was) { tell(R, `${own.n} took land from ${was.n} ${placeOf(C, sq)}.`, 0); if (was.kind === 'player') C.note(was.id, `${own.n} took a square of your land ${placeOf(C, sq)}.`); }
 }
 function count(C) {
   const R = C.R;
-  for (const s of playersOf(R)) { const r = C.burrow(s.id); if (r) C.census(s, r); s.score = C.score(s); }
+  for (const s of playersOf(R)) { const r = C.burrow(s.id); if (r) C.census(s, r); C.refresh(s); s.score = C.score(s); }
 }
 function dayOf(C) {
   const R = C.R;
@@ -360,15 +369,11 @@ function dayOf(C) {
   for (const lord of livingLords(R)) if (R.t >= lord.next) lordActs(C, lord);
 }
 // ---- goods from the land ----
-const YIELD = { forest: ['log', 'oak'], birch: ['log', 'birch'], pine: ['log', 'pine'], fernwood: ['log', 'ferntree'], mangrove: ['log', 'willow'], marsh: ['hide', 'hide'], moor: ['charcoal', 'nothing'], grass: ['crop', 'barrowcorn'], savanna: ['hide', 'hide'], dunes: ['block', 'red clay'], desert: ['gem', 'amber'], tundra: ['hide', 'hide'], glacier: ['gem', 'moonstone'], mountain: ['bar', 'iron'], lake: ['fish', 'brook trout'], sea: ['fish', 'brook trout'] };
 function levy(C) {
   const R = C.R;
   for (const s of playersOf(R)) {
     if (!C.burrow(s.id)) continue;
-    const by = {};
-    for (const k in R.land) if (R.land[k] === s.id) { const b = C.w.biome[k]; by[b] = (by[b] || 0) + 1; }
-    const list = [];
-    for (const b in by) { const [t, m] = YIELD[b] || YIELD.grass, food = t === 'crop' || t === 'fish', n = Math.min(8, Math.ceil(by[b] / 2)); if (food) list.push([t, m, n * 3]); else for (let q = 0; q < n; q++) list.push([t, m, 1]); }
+    const list = Claim.weekly(C, s);
     for (const id of townsOf(R, s.id)) list.push(pick(R.rng, SPOILS)(R), pick(R.rng, SPOILS)(R), pick(R.rng, SPOILS)(R), ...(C.w.sites[id].pop > 80 ? [pick(R.rng, SPOILS)(R)] : []));
     if (list.length) C.goods(s.id, list, 'Your land and towns sent you goods');
   }

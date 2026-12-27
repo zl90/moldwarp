@@ -24,7 +24,7 @@ import { riddleDay, riddleTick } from './riddle.js';
 import { lordDay, siegeWatch } from './warlord.js';
 import { tapestryWatch } from './tapestry.js';
 import { worksTick } from './works.js';
-import { hostTick, hostWatch } from './host.js';
+import { hostTick, hostWatch, tend } from './host.js';
 import { fieldTick } from './field.js';
 import { GOODS } from './embark.js';
 import { stepYear, refName, plain } from '../world/history.js';
@@ -110,6 +110,7 @@ function unitTick(G, u, t) {
   if (u.cd > 0) u.cd--;
   physics(G, u, t);
   if (u.gone) return;
+  if (G.field && G.field.mercy) tend(G, u);
   if ((u.wo.length || u.blood < 100) && t % 10 === u.id % 10) { const why = bodyTick(G, u); if (why) { const f = u.foe && G.unitById.get(u.foe); const by = f && G.tick - (u.hitAt || 0) < TPD ? f : null; die(G, u, by ? `${why.replace('an infected wound', 'infection')} after a fight with ${by.name}` : why, by); return; } }
   if (u.numb > 0 && t % 20 === 0) u.numb--;
   if (u.band) hostTick(G, u); else if (u.k === 'mole' && !u.berserk) { folkTick(G, u); if (u.path && u.i !== u.lastI && G.bAt[u.i]) plateStep(G, u); u.lastI = u.i; } else if (hostile(u) || UNITS[u.k].ghost) Foe.foeTick(G, u);

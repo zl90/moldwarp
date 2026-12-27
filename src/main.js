@@ -270,7 +270,7 @@ app.tell = n => {
   if (n.end) { app.lastNote = n.txt; if (!ours() && !$('.warscr')) return; }
   let tap = n.at === undefined ? null : () => War.show(n.at);
   if (n.go) tap = () => { hideSheet(); app.goTo({ at: n.at }); };
-  if (n.page) tap = () => guildPage(n.page === 'guild' ? 'mine' : n.page);
+  if (n.page === 'lands') tap = () => fire({ dataset: {} }, 'lands'); else if (n.page) tap = () => guildPage(n.page === 'guild' ? 'mine' : n.page);
   if (n.play) tap = () => play(n.play);
   toast(n.txt, n.lvl, -1, n.home ? () => app.goTo('home') : tap);
   sound(n.lvl > 1 ? 'warn' : 'note');

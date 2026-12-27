@@ -5,12 +5,15 @@ import { WW, WH, WN, useWorld, wx, wy } from '../world/dims.js';
 import { ROCKS, ROCK } from '../world/lands.js';
 import { shade } from '../art/paint.js';
 import { hash2 } from '../rng.js';
+import { lotAt, TIERS } from '../realm/lots.js';
 
 const C = 12;
+export const TINT = ['', '#6fae5c', '#d8c050', '#e08a3c', '#d84848', '#a050d8']; // easy land to legendary land
 const WET = new Set(['sea', 'lake']);
 export const LAYERS = [['biome', 'Land'], ['civ', 'Towns'], ['el', 'Height'], ['rain', 'Rain'], ['temp', 'Warmth'], ['wild', 'Wildness'], ['blight', 'Curse'], ['rock', 'Rock'], ['soil', 'Soil'], ['faith', 'Trade']];
 // What the colours of a layer mean, for the key below the map.
 export const keyOf = (w, layer) => ({
+  dare: TINT.slice(1).map((c, k) => [c, TIERS[k + 1]]),
   el: [['#1c3350', 'Sea'], ['hsl(68 40% 32%)', 'Low'], ['hsl(52 40% 48%)', 'Hills'], ['hsl(32 40% 68%)', 'Peaks']], rain: [['hsl(58 60% 45%)', 'Dry'], ['hsl(130 60% 45%)', 'Medium'], ['hsl(200 60% 45%)', 'Wet']],
   temp: [['hsl(200 60% 50%)', 'Cold'], ['hsl(120 60% 50%)', 'Mild'], ['hsl(20 60% 50%)', 'Hot']], wild: [['hsl(90 55% 36%)', 'Calm'], ['hsl(40 55% 45%)', 'Wild'], ['hsl(0 55% 52%)', 'Very wild']],
   blight: [['#5cc09c', 'Healthy'], ['#5a6a5c', 'Normal'], ['#5c4860', 'Uneasy'], ['#7a2c6c', 'Cursed']], rock: w.rock ? ROCK.map(k => [ROCKS[k].c, ROCKS[k].n]) : [], soil: [['hsl(25 45% 24%)', 'Thin'], ['hsl(70 45% 34%)', 'Medium'], ['hsl(115 45% 46%)', 'Rich']],
@@ -57,6 +60,7 @@ function layerColour(w, i, m) {
     case 'wild': return flat || `hsl(${130 - w.wild[i] * 150} 55% ${30 + w.wild[i] * 25}%)`;
     case 'rock': return flat || (w.rock ? ROCKS[ROCK[w.rock[i]]].c : '#777');
     case 'soil': return flat || (w.soil ? `hsl(${10 + w.soil[i] * 110} 45% ${16 + w.soil[i] * 32}%)` : '#777');
+    case 'dare': return shade(TINT[lotAt(w, i, []).t], w.siteAt[i] === undefined ? -.12 : -.5);
     case 'blight': return flat || blightColour(w.blight[i]);
     default: return BIOMES[b].c;
   }
