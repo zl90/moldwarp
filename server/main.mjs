@@ -16,6 +16,7 @@ import { Folder } from './store.mjs';
 import { Players } from './players.mjs';
 import { markOf, readTicket } from './ticket.mjs';
 import { answer, Counter, fetchJson, ipOf, listen, lock } from './web.mjs';
+import { carryOut, done, readOrder } from './renew.mjs';
 import { ownWorld, PLACES, WORLDS } from './worlds.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -31,10 +32,10 @@ export function frame(m, bytes) {
 // What this server runs. It is chosen at the first start, and stays in server.json, where it can be changed by hand.
 async function settings(home, o) {
   const e = process.env, was = await home.json('server.json', null);
-  if (o.world) return { id: o.world.id, ...o.world };
+  if (o.world) { if (was && was.made) return was; await home.saveJson('server.json', o.world); return o.world; } // a world that was renewed stays renewed
   if (was) { const s = { ...was, ...(e.NAME ? { name: e.NAME } : {}), ...(e.ABOUT ? { about: e.ABOUT } : {}) }; if (!s.id || !s.seed || !s.rules) throw new Error('server.json needs an id, a seed and rules.'); return s; }
   const known = WORLDS.find(w => w.id === e.WORLD), base = known || ownWorld(Number(e.SEED) || randomInt(1, 1e9), { pvp: e.PVP === '1' });
-  const s = { ...base, id: e.ID || (known ? known.id : `s${randomBytes(6).toString('hex')}`), ...(e.NAME ? { name: e.NAME } : {}), ...(e.ABOUT ? { about: e.ABOUT } : {}) };
+  const s = { ...base, id: e.ID || (known ? known.id : `s${randomBytes(6).toString('hex')}`), ...(e.NAME ? { name: e.NAME } : {}), ...(e.ABOUT ? { about: e.ABOUT } : {}), made: Date.now() };
   await home.saveJson('server.json', s);
   return s;
 }
@@ -42,8 +43,14 @@ async function settings(home, o) {
 export async function serve(o = {}) {
   const log = o.log || (t => console.log(new Date().toISOString(), t)), data = o.data || process.env.DATA || join(ROOT, 'data', 'server');
   const home = await new Folder(data).ready(), unlock = await lock(data), players = await new Players(home).ready();
-  const world = await settings(home, o), cap = Math.min(PLACES, world.rules.cap || PLACES), core = await openRealm({ ...world, rules: { ...world.rules, cap } }, home, log), { R } = core;
-  let ms = 0, stopped = false;
+  let world = await settings(home, o), plan = await planned();
+  if (plan) { // the server was stopped, so nobody needs a warning
+    try { world = await carryOut(home, world, plan, log); await players.again(); } catch (e) { log(`The new world could not be made: ${e.message}`); }
+  }
+  const cap = Math.min(PLACES, world.rules.cap || PLACES), open = () => openRealm({ ...world, rules: { ...world.rules, cap } }, home, log);
+  let core = await open(), { R } = core, ms = 0, stopped = false, busy = false;
+  if (plan) { await done(home); plan = null; }
+  async function planned() { const p = await readOrder(home); if (p && p.bad) { log(`order.json makes no sense. ${p.bad}`); return null; } return p; }
 
   // ---- the directory that this server believes ----
   const at = o.directory ?? process.env.DIRECTORY ?? '', lan = o.lan ?? (!at && process.env.LAN !== '0');
@@ -80,7 +87,7 @@ export async function serve(o = {}) {
     if (on.size >= cap) return `All ${cap} places on this server are taken. Choose another server, or try again later.`;
     return left.has(p.id) || holdersOf(R).some(s => s.id === sideOf(p)) || taken() < cap ? '' : `All ${cap} places on this server are taken. Choose another server, or try again later.`;
   }
-  const about = () => ({ moldwarp: 1, kind: 'server', id: world.id, name: world.name, about: world.about || '', version: VERSION, pvp: !!R.rules.pvp, cap, online: online().size, taken: taken(), burrows: playersOf(R).length, age: R.age.n, rooms: core.rooms.size, ms: Math.round(ms * 10) / 10, dir: trust ? markOf(trust.key) : '' });
+  const about = () => ({ moldwarp: 1, kind: 'server', id: world.id, name: world.name, about: world.about || '', version: VERSION, pvp: !!R.rules.pvp, cap, online: online().size, taken: taken(), burrows: playersOf(R).length, age: R.age.n, rooms: core.rooms.size, made: String(world.made || ''), renew: plan ? Math.max(1, Math.ceil((plan.at - Date.now()) / 1000)) : 0, ms: Math.round(ms * 10) / 10, dir: trust ? markOf(trust.key) : '' });
   let was = null, wasAt = 0;
   const status = () => { if (!was || Date.now() - wasAt > 500) { was = JSON.stringify(about()); wasAt = Date.now(); } return was; };
   const web = http.createServer((q, r) => {
@@ -121,6 +128,7 @@ export async function serve(o = {}) {
     if (m.k === 'hi') {
       const no = why => s.send({ k: 'auth', why });
       if (m.v !== VERSION) { no(`This server runs version ${VERSION}, and your game is version ${typeof m.v === 'string' ? m.v.slice(0, 12) : 'unknown'}. Reload the page to get the same version.`); return; }
+      if (busy) { no('This server is making a new world. Try again in a moment.'); return; }
       let r, pass;
       if (m.token) r = players.known(m.token);
       else {
@@ -141,7 +149,7 @@ export async function serve(o = {}) {
       return;
     }
     if (m.k === 'bye') { s.bye = true; part(s); if (s.player) left.delete(s.player.id); return; } // the end of an older line may still hold the place
-    if (!s.player) return;
+    if (!s.player || busy) return;
     if (m.k === 'join') {
       const full = noRoom(s.player); // somebody else can take the last place between the two messages
       if (full) { s.send({ k: 'auth', why: full, full: 1 }); s.ws.close(4005, 'full'); return; }
@@ -154,20 +162,59 @@ export async function serve(o = {}) {
     if (s.conn) await core.receive(s.conn, m);
   }
   // In this order, so that a crash leaves nobody with a burrow that has no file.
-  core.onFound = (c, side) => {
+  const found = (c, side) => {
     c.account.side = side;
     for (const q of core.conns) if (q !== c && q.account === c.account && q.self !== side) { q.self = q.side = side; core.greet(q); }
     const r = core.burrow(side);
     Promise.resolve(r && core.saveRoom(r)).then(() => core.saveRealm()).then(() => players.save()).catch(e => log(`save: ${e.message}`));
   };
+  core.onFound = found;
+
+  // ---- a new world ----
+  // The order can come, change or go at any time. All who play see how long is left.
+  async function lookAtPlan() {
+    if (busy || stopped) return;
+    const p = await planned().catch(e => { log(`order.json: ${e.message}`); return plan; });
+    if (busy || stopped) return;
+    if (!p !== !plan || (p && p.at !== plan.at)) log(p ? `A new world is planned for ${new Date(p.at).toISOString()}` : 'The plan for a new world was taken back');
+    plan = p;
+    if (!plan) { core.announce(null); return; }
+    core.announce({ left: Math.max(0, (plan.at - Date.now()) / 1000), why: String(plan.why || '').slice(0, 200), back: plan.do === 'restore' ? 1 : 0 });
+    if (Date.now() >= plan.at) await renew(plan);
+  }
+  async function renew(p) {
+    busy = true;
+    clearTimeout(timer);
+    const old = core, was = world;
+    try {
+      log(`${world.name}: the old world ends`);
+      await old.saveAll();
+      old.io.shut(); // nothing of the old world may be written after this
+      await home.still();
+      await players.save();
+      world = await carryOut(home, world, p, log);
+      await players.again();
+    } catch (e) { // the files of the old world are still there, or in the box where a new start of the server finds them
+      log(`The new world could not be made: ${e.stack}`);
+      world = was;
+      await done(home);
+    }
+    core = await open(); ({ R } = core); core.onFound = found; left.clear();
+    await done(home);
+    plan = null; busy = false; next = performance.now();
+    for (const s of all) if (s.player) { s.conn = null; s.bye = true; s.send({ k: 'anew', why: p.why || '', back: p.do === 'restore' ? 1 : 0 }); s.ws.close(4010, 'a new world'); }
+    beat();
+    log(`${world.name}: the new world is open`);
+  }
+  const eye = setInterval(() => { lookAtPlan().catch(e => log(`plan: ${e.stack}`)); }, 1000);
 
   // ---- the clock ----
   let next = performance.now();
   const beat = () => {
-    if (stopped) return;
+    if (stopped || busy) return;
     const t = performance.now();
     if (t - next > 1000) next = t; // after a long stop, do not try to catch up
-    while (performance.now() >= next && !stopped) {
+    while (performance.now() >= next && !stopped && !busy) {
       next += 100;
       const a = performance.now();
       try { core.step(); } catch (e) { log(e.stack); }
@@ -178,14 +225,15 @@ export async function serve(o = {}) {
   };
   let timer = setTimeout(beat, 10);
   const pulse = setInterval(() => { for (const ws of wss.clients) ws.ping(); }, 15000), calm = setInterval(() => { for (const s of all) { s.count = 0; if (++s.quiet > 40) s.ws.terminate(); } }, 1000);
-  const port = await listen(web, o.port ?? (Number(process.env.PORT) || undefined), o.host, 8797).catch(async e => { stopped = true; clearTimeout(timer); clearInterval(pulse); clearInterval(calm); clearTimeout(again); await unlock(); throw e; });
+  const port = await listen(web, o.port ?? (Number(process.env.PORT) || undefined), o.host, 8797).catch(async e => { stopped = true; clearTimeout(timer); clearInterval(eye); clearInterval(pulse); clearInterval(calm); clearTimeout(again); await unlock(); throw e; });
   const call = lan ? beacon({ say: () => ({ kind: 'server', id: world.id, port }), hear: (m, address) => { if (m.kind === 'directory' && !strangers) ask(`http://${address}:${m.port}`); }, port: o.beacon, log }) : null;
   log(`${world.name} (Moldwarp ${VERSION}) listens on port ${port}. ${lan && !trust ? 'It waits for a directory on this network. To start one, run: npm run directory' : ''}`.trim());
   return {
-    port, id: world.id, core, players, world, about, trust: () => trust,
+    port, id: world.id, players, about, get core() { return core; }, get world() { return world; }, trust: () => trust,
     async close() {
       stopped = true;
-      clearTimeout(timer); clearInterval(pulse); clearInterval(calm); clearTimeout(again); tries.close();
+      clearTimeout(timer); clearInterval(eye);
+      while (busy) await new Promise(f => { setTimeout(f, 50); }); clearInterval(pulse); clearInterval(calm); clearTimeout(again); tries.close();
       if (call) call.close();
       for (const ws of wss.clients) ws.close(1001, 'the server is closing');
       wss.close(); web.close(); web.closeIdleConnections();
@@ -198,7 +246,8 @@ export async function serve(o = {}) {
 const texts = new WeakMap();
 const textOf = m => { let t = texts.get(m); if (!t) texts.set(m, t = JSON.stringify(m)); return t; }; // one text for all who watch the same thing
 async function openRealm(d, folder, log) {
-  const io = { save: (k, b) => folder.save(k, b).catch(e => log(`save ${k}: ${e.message}`)), load: k => folder.load(k), drop: k => folder.drop(k).catch(() => {}), zip, log };
+  let shut = false; // the world of a server can be put away, and then nothing of it is written any more
+  const io = { save: (k, b) => (shut ? null : folder.save(k, b).catch(e => log(`save ${k}: ${e.message}`))), load: k => (shut ? null : folder.load(k)), drop: k => (shut ? null : folder.drop(k).catch(() => {})), shut() { shut = true; }, zip, log };
   let world, R;
   const old = await folder.load('world'), was = old && await folder.load('realm'); // the first start can stop between the two
   if (was) { world = unpack(old); R = unpack(was); R.rules = { ...RULES, ...R.rules, ...d.rules }; R.name = d.name; } else {

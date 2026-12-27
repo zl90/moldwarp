@@ -71,6 +71,7 @@ export class Wire {
     if (m.k !== 'world') { link.hear(m, bytes); return; }
     link.work = link.work.then(async () => {
       if (link.world && this.key === m.key) return;
+      if (link.world) { link.emit('anew', { why: '', back: 0 }); return; } // the server got a new world while the line was down
       const raw = m.have ? this.kept.bytes : await gunzip(bytes);
       link.setWorld(unpack(raw)); this.key = m.key; this.kept = null;
       if (!m.have && this.cache) await this.cache.set(`realm-${m.realm}`, { key: m.key, bytes: raw }).catch(() => {});

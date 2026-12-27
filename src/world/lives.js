@@ -57,7 +57,7 @@ function journey(w, c, f) {
   const l = (w.marks || []).filter(m => wdist(m.at, home.at) < 26), m = l.length ? pick(r, l) : null;
   if (rnd(r) < .1 && f.id !== c.leader) { kill(w, f, 'lost on a journey'); record(w, 'death', `{f${f.id}} set out from {s${home.id}} ${m ? `for {l${m.id}}` : 'one morning'}, and was never seen again.`); return; }
   if (m && rnd(r) < .6) {
-    if (m.by === undefined) { m.by = f.id; m.y = w.year; fame(w, f, 1); if (f.role === 'commoner') f.role = 'explorer'; record(w, 'travel', `{f${f.id}} of {s${home.id}} ${FEAT[m.k]} {l${m.id}}.`, ['peak', 'isle'].includes(m.k) && rnd(r) < .25 ? 1 : 0); } else if (f.role !== 'commoner') record(w, 'travel', `{f${f.id}} went to see {l${m.id}}, the ${MARK[m.k]}, and ${pick(r, ['was not impressed', 'carved a name on it', 'came home with a cough', 'would not speak of it', 'painted it badly'])}.`);
+    if (m.by === undefined) { m.by = f.id; m.y = w.year; fame(w, f, 1); if (f.role === 'commoner') f.role = 'explorer'; record(w, 'travel', `{f${f.id}}, from {s${home.id}}, ${FEAT[m.k]} {l${m.id}}.`, ['peak', 'isle'].includes(m.k) && rnd(r) < .25 ? 1 : 0); } else if (f.role !== 'commoner') record(w, 'travel', `{f${f.id}} went to see {l${m.id}}${/^(Mount|Lake|Loch|the Isle)/.test(m.n) ? '' : `, ${an(MARK[m.k])},`} and ${pick(r, ['was not impressed', 'carved a name on it', 'came home with a cough', 'would not speak of it', 'painted it badly'])}.`);
     return;
   }
   const far = pick(r, w.live.filter(s => s.pop > 0 && s.civ !== c.id && s.kind !== 'spire'));
@@ -72,7 +72,7 @@ function journey(w, c, f) {
 }
 function mishap(w, f) {
   const r = w.rng, h = hurt(w, f, null, 'mishap');
-  if (h && h.gone) record(w, 'family', `{f${f.id}} lost their ${h.p} to ${pick(r, ['a cart wheel', 'a big fish in a pond', 'frostbite', 'a slamming door', 'a kitchen accident'])}${h.nick ? `, and was called ${f.called} after that` : ''}.`);
+  if (h && h.gone && h.p !== 'jaw') record(w, 'family', `{f${f.id}} lost their ${h.p} ${pick(r, ['under a cart wheel', 'to a big fish in a pond', 'to frostbite', 'in a slamming door', 'in a kitchen accident'])}${h.nick ? `, and was called ${f.called} after that` : ''}.`);
 }
 function homecoming(w, c, f) {
   const r = w.rng, p = f.parents.map(i => w.figs[i]).find(q => q && q.civ !== c.id), home = p && w.civs[p.civ];
@@ -100,8 +100,8 @@ function avenge(w, c, f) {
   if (f.pious > .7 && f.cruel < .4 && rnd(r) < .5) { record(w, 'oath', `After ${years(n)}, {f${f.id}} found {f${t.id}}, and forgave them.`, rnd(r) < .3 ? 1 : 0); tie(w, f, t, 'friend'); f.oath = null; return; }
   const last = f.oath.for;
   f.oath = null;
-  const d = duel(w, f, t);
-  record(w, 'oath', `After ${years(n)}, {f${f.id}} found {f${t.id}} and took revenge for {f${last}}. ${d.t}`, d.dead && t.role !== 'commoner' ? 1 : 0);
+  const d = duel(w, f, t), how = d.win === f ? `found {f${t.id}} and took revenge for {f${last}}` : `tried to take revenge on {f${t.id}} for {f${last}}, but lost the fight`;
+  record(w, 'oath', `After ${years(n)}, {f${f.id}} ${how}. ${d.t}`, d.dead && t.role !== 'commoner' ? 1 : 0);
 }
 // ---- names that are earned ----
 function name(w, f) {

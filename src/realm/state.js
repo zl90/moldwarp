@@ -13,7 +13,7 @@ export function freshColor(R) { // the color that the fewest players have
   for (const s of Object.values(R.sides)) if (n.has(s.col)) n.set(s.col, n.get(s.col) + 1);
   return COLORS.reduce((a, c) => (n.get(c) < n.get(a) ? c : a));
 }
-const LORD_COLORS = ['#c02838', '#8a2a8c', '#b04a14', '#5a2ab0', '#8c1c50', '#a03030'];
+const LORD_COLORS = ['#c02838', '#8a2a8c', '#b04a14', '#5a2ab0', '#8c1c50', '#a03030', '#702a9c', '#a83a1c', '#9c2468'];
 export const VISITORS = 60; // fighters of others that one burrow has room for
 export const RULES = {
   pvp: false, size: 'small', years: 100, cap: 100,
@@ -39,13 +39,15 @@ export const playersOf = R => Object.values(R.sides).filter(s => s.kind === 'pla
 export const holdersOf = R => Object.values(R.sides).filter(s => s.kind === 'player' && (s.seat !== null || s.guild) && R.t - (s.seen || s.born || 0) <= R.rules.stale);
 export const siteOn = (R, w, sq) => { const id = w.siteAt[sq]; return id === undefined || !R.sites[id] ? null : w.sites[id]; };
 export const seatOf = (R, sq) => playersOf(R).find(s => s.seat === sq);
+// Six warlords at most in a small world, and about thirty in a vast one, so that nobody lives far from all of them.
+export const lordsWanted = (squares, players) => Math.max(1, Math.min(Math.max(6, Math.round(squares / 3600)), Math.round(squares / 1100) + 1 + Math.floor(players / 12)));
 // Warlords rise in the largest towns of the vermin, well apart from each other.
 export function riseLords(R, w) {
   const foes = w.sites.filter(s => R.sites[s.id] && R.sites[s.id].pop > 0 && !R.sites[s.id].side && isFoe(w, s)).sort((a, b) => R.sites[b.id].pop - R.sites[a.id].pop || a.id - b.id);
-  const want = Math.max(1, Math.min(6, Math.round(w.ww * w.wh / 1100) + 1 + Math.floor(playersOf(R).length / 12))), l = [];
-  for (const gap of [w.ww / 5, 6, 0]) for (const s of foes) if (l.length < want && !l.includes(s) && l.every(q => apart(w, q.at, s.at) >= gap)) l.push(s);
+  const l = [], want = lordsWanted(w.ww * w.wh, playersOf(R).length), wide = Math.min(w.ww / 5, Math.sqrt(w.ww * w.wh / want) * .75);
+  for (const gap of [wide, 6, 0]) for (const s of foes) if (l.length < want && !l.includes(s) && l.every(q => apart(w, q.at, s.at) >= gap)) l.push(s);
   for (const s of l) {
-    const id = nid(R), lord = newLord(R.rng, lordsOf(R).map(q => q.n));
+    const id = nid(R), lord = newLord(R.rng, lordsOf(R).map(q => q.n), lordsOf(R).map(q => q.lord.horde));
     R.sides[id] = { id, kind: 'lord', n: lord.n, lord, team: 'wild', col: LORD_COLORS[(id + R.age.n) % LORD_COLORS.length], seat: s.at, site: s.id, power: R.age.n - 1, next: R.t + DAY * ri(R.rng, 9, 14), slain: 0, dead: 0, man: 0 };
     R.sites[s.id].side = id;
     R.land[s.at] = id;

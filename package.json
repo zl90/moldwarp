@@ -1,6 +1,6 @@
 {
   "name": "moldwarp",
-  "version": "4.1.0",
+  "version": "4.2.0",
   "private": true,
   "type": "module",
   "description": "An original woodland colony simulation for mobile browsers",
@@ -8,6 +8,7 @@
     "start": "node server/live.mjs",
     "directory": "node server/directory.mjs",
     "server": "node server/main.mjs",
+    "world": "node server/world.mjs",
     "pages": "node scripts/serve.mjs",
     "lint": "eslint .",
     "test": "node --test --test-timeout=300000 test/*.test.js",
@@ -26,6 +27,7 @@
     "weather": "node scripts/weather.mjs",
     "squares": "node scripts/squares.mjs",
     "engines": "node scripts/engines.mjs",
+    "renew": "node scripts/renew-check.cjs",
     "upgrade": "node scripts/upgrade-check.cjs"
   },
   "devDependencies": {

@@ -55,7 +55,7 @@ export async function direct(o = {}) {
     try {
       const s = await fetchJson(`${e.inside}/status`), id = word(s.id, 40);
       if (s.moldwarp !== 1 || !/^[\w-]{1,40}$/.test(id) || (e.id && e.id !== id)) throw new Error('this is another server');
-      e.s = { id, name: word(s.name, 40) || 'Server without a name', about: word(s.about, 160), version: word(s.version, 12), pvp: !!s.pvp, online: count(s.online), cap: count(s.cap), taken: count(s.taken), burrows: count(s.burrows), dir: word(s.dir, 12) };
+      e.s = { id, name: word(s.name, 40) || 'Server without a name', about: word(s.about, 160), version: word(s.version, 12), pvp: !!s.pvp, online: count(s.online), cap: count(s.cap), taken: count(s.taken), burrows: count(s.burrows), made: word(s.made, 20), renew: count(s.renew), dir: word(s.dir, 12) };
       if (!e.up) log(`${e.s.name} answers at ${e.inside}`);
       e.up = true;
     } catch (x) { if (e.up) log(`${e.s.name} does not answer: ${x.message}`); e.up = false; }
@@ -79,9 +79,11 @@ export async function direct(o = {}) {
     e.heard = Date.now();
     if (at !== e.address && (/\/\/127\./.test(e.address) || !e.up)) { e.address = e.inside = at; look(e); } // an address that phones can reach is better than one inside this machine
   }
+  // A burrow belongs to one world. When the server gets a new world, the name of the old burrow is not shown any more.
+  const homeOf = (a, id, made) => { const h = a.homes[id] || '', o = typeof h === 'string' ? { n: h, w: '' } : h; return o.w === made ? o.n : ''; };
   const row = (e, a) => {
     if (!e.s) return { name: e.name || 'Offline server', up: 0, address: e.address };
-    const { dir, taken, ...s } = e.s, mine = a.homes[s.id];
+    const { dir, taken, made, ...s } = e.s, mine = homeOf(a, s.id, made);
     return { ...s, name: e.name || s.name, address: e.address, up: e.up ? 1 : 0, full: taken >= s.cap && !mine ? 1 : 0, other: dir && dir !== mark ? 1 : 0, mine: mine || '' };
   };
   const list = a => { const seen = new Set(official.map(e => e.s && e.s.id)); return { official: official.map(e => row(e, a)), near: [...near.values()].filter(e => e.s && !seen.has(e.s.id)).map(e => row(e, a)).sort((p, q) => (p.name < q.name ? -1 : 1)) }; };
@@ -101,9 +103,9 @@ export async function direct(o = {}) {
       answer(r, { ticket: writeTicket(keys.secret, { id: a.id, name: a.n, server: m.server }), address: e.address, name: e.name || e.s.name });
     },
     async home(q, r, m, a) { // the page tells which burrow stands where, so that the list on another device can show it
-      const n = word(m.n, 32);
-      if (!everyone().has(m.server)) { answer(r, { ok: 1 }); return; }
-      if ((a.homes[m.server] || '') !== n) { if (n) a.homes[m.server] = n; else delete a.homes[m.server]; for (const k of Object.keys(a.homes).slice(0, -LIMIT.homes)) delete a.homes[k]; await accounts.save(); }
+      const n = word(m.n, 32), e = everyone().get(m.server);
+      if (!e) { answer(r, { ok: 1 }); return; }
+      if (homeOf(a, m.server, e.s.made) !== n) { if (n) a.homes[m.server] = { n, w: e.s.made }; else delete a.homes[m.server]; for (const k of Object.keys(a.homes).slice(0, -LIMIT.homes)) delete a.homes[k]; await accounts.save(); }
       answer(r, { ok: 1 });
     },
   };

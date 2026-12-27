@@ -15,7 +15,7 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 - The world generator drifts plates of rock, raises land where they meet, and wears it down with rain. Rivers, winds, rock types and named landmarks follow from that.
 - The history simulator plays up to 1,000 years of peoples, rulers, faiths, beasts and relics.
 - Battles have generals, tactics, duels, sieges and prisoners. Peoples trade goods, pass laws, make discoveries, catch plagues and rebel.
-- Figures have jobs, friends, rivals, old wounds, journeys and oaths of revenge. You can read, search, chart and replay all of it in Legends.
+- Figures have jobs, friends, rivals, old wounds, journeys and oaths of revenge. World history shows it all with pictures: a chapter for each age, and pages for heroes, monsters, relics, wars, peoples and places. You can also search it and replay it on the map.
 - The settlement site is 96×96 tiles and 32 levels deep, with soils, ores, three cavern layers and an ember sea.
 - 48 labors, 154 recipes and 79 buildings cover farming, cooking, brewing, cloth, metal, glass, pottery, books and siege engines.
 - You can raise castles, abbeys and towers above the ground. Choose one of 11 plans, or design your own from walls, battlements, arrow slits, roofs and stained glass.
@@ -70,6 +70,7 @@ These longer checks look for rare faults. Each one names its arguments at the to
 
 | Command | What it does |
 |---|---|
+| `npm run renew` | Gives a running server a new world while two people play on it. It starts its own service |
 | `npm run crowd` | Connects 100 players to one server, looks at the limit, and measures the load |
 | `npm run load` | Measures how many burrows one server can carry |
 | `npm run years` | Plays long games of one burrow, with odd orders, and compares each save with the game that made it |
@@ -104,6 +105,8 @@ Each server runs one world map with many burrows on it. Each player runs a burro
 ## Accounts and servers
 
 You sign in once, at the directory. It shows the official servers and the servers on your own network, with the number of players and the delay. One account is good for all of them, and you can have a burrow on each. When a server is full, the players who have a burrow there can still come back.
+
+The official worlds are vast: 384 × 288 squares, about 700 towns and 30 enemy warlords. `npm run world` gives a server a new world, warns the players first, and keeps the old one. `server/README.md` explains it.
 
 ## Code map
 

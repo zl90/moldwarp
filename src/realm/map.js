@@ -19,7 +19,13 @@ export function route(w, a, b) {
   while (q.size) {
     const i = q.pop();
     if (i === b) break;
-    for (const j of around(w, i)) { const c = best[i] + crossing(w, i, j); if (c < best[j]) { best[j] = c; from[j] = i; q.push(j, c + wdist(j, b) * 4); } }
+    const x = i % WW, y = (i / WW) | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { // the same squares as in `around`, without a list for each of them
+      const X = x + dx, Y = y + dy;
+      if (!(dx || dy) || X < 0 || Y < 0 || X >= WW || Y >= WH) continue;
+      const j = X + Y * WW, c = best[i] + Math.max(2, Math.round(paceOf(w, j) * (dx && dy ? 1.4 : 1)));
+      if (c < best[j]) { best[j] = c; from[j] = i; q.push(j, c + wdist(j, b) * 4); }
+    }
   }
   const p = [];
   for (let i = b; i !== a && i >= 0; i = from[i]) p.push(i);

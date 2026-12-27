@@ -26,13 +26,14 @@ export function hurt(w, f, by, how) {
   if (gone && nick && !f.called && rnd(r) < .7) { f.called = pick(r, nick[1]); h.nick = 1; }
   return h;
 }
+const nth = n => `${n}${(n % 100 > 10 && n % 100 < 14 ? '' : { 1: 'st', 2: 'nd', 3: 'rd' }[n % 10]) || 'th'}`;
 const ARM = ['a sword', 'an axe', 'a spear', 'a maul', 'a hooked knife', 'a long pike', 'a broken blade', 'bare claws'];
 // Two named fighters meet. Returns who won, and a telling of it.
 export function duel(w, a, b, place) {
   const r = w.rng, might = f => f.brave + (f.fame || 0) * .08 + f.kills * .05 - (f.hurts || []).filter(h => h.gone).length * .15 + rnd(r) * 1.3 - Math.max(0, w.year - f.born - 60) * .02;
   const [k, d] = might(a) >= might(b) ? [a, b] : [b, a], first = rnd(r) < .4 ? hurt(w, k, d, 'cut') : null, wa = pick(r, ARM);
   let t = '';
-  if (first) t += first.gone ? `{f${k.id}} lost their ${first.p} to {f${d.id}}. ` : `{f${d.id}} wounded {f${k.id}} in the ${first.p}. `;
+  if (first) t += first.gone ? `{f${d.id}} wounded {f${k.id}}, who lost their ${first.p}. ` : `{f${d.id}} wounded {f${k.id}} in the ${first.p}. `;
   const end = rnd(r);
   if (end < .55) {
     kill(w, d, `killed by ${k.n}`); k.kills++; k.fame = (k.fame || 0) + 1;
@@ -41,8 +42,7 @@ export function duel(w, a, b, place) {
     return { win: k, lost: d, t, dead: true };
   }
   const h = hurt(w, d, k, 'cut'), spot = place ? ` ${place}` : '';
-  if (h) t += `{f${k.id}} beat {f${d.id}} with ${wa}${spot}. The loser ${h.gone ? 'lost their' : 'was badly hurt in the'} ${h.p}, but lived.`; else t += `{f${k.id}} knocked {f${d.id}} down${spot}, but let them live.`;
-  if (h && h.nick) t += ` The loser was called ${d.called} from then on.`;
+  if (h) t += `{f${k.id}} beat {f${d.id}} with ${wa}${spot}. {f${d.id}} ${h.gone ? 'lost their' : 'was badly hurt in the'} ${h.p}, but lived${h.nick ? `, and was called ${d.called} from then on` : ''}.`; else t += `{f${k.id}} knocked {f${d.id}} down${spot}, but let them live.`;
   tie(w, k, d, 'foe');
   return { win: k, lost: d, t, dead: false, beaten: true };
 }
@@ -81,7 +81,7 @@ function placeOf(w, at, site) {
 function open(w, k, name, o) {
   let n = `the ${k === 'siege' ? 'Siege' : 'Battle'} of ${name}`;
   const c = w.battles.filter(q => q.n.endsWith(` of ${name}`) && q.n.includes(k === 'siege' ? 'Siege' : 'Battle')).length;
-  if (c) n = n.replace('the ', `the ${['Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'][c - 1] || `${c + 1}th`} `);
+  if (c) n = n.replace('the ', `the ${['Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth'][c - 1] || nth(c + 1)} `);
   const b = { id: w.battles.length, n, k, y: w.year, end: w.year, war: null, horde: null, site: null, win: null, na: 0, nb: 0, la: 0, lb: 0, ga: null, gb: null, notes: [], ...o };
   w.battles.push(b);
   return b;
@@ -111,7 +111,7 @@ function duels(w, x, A, B, odds) {
     const p = a.filter(f => f.dead === null), q = b.filter(f => f.dead === null);
     if (!p.length || !q.length || rnd(r) > odds) continue;
     const d = duel(w, pick(r, p), pick(r, q), pick(r, x.k === 'field' ? ['in the mud', 'on the bridge', 'while everyone watched', 'knee-deep in the river', 'under the flag', '', ''] : ['before the gates', 'on the wall', 'by torchlight', 'in a hole in the wall', 'on the stairs', '', '']));
-    x.notes.push(d.t);
+    x.notes.push(`${d.t} {f${d.win.id}} fought for {c${d.win.civ}}.`);
     if (d.beaten && rnd(r) < .3) take(w, x, d.lost, w.civs[d.win.civ]);
   }
   for (const f of [...a, ...b]) if (f.dead === null && rnd(r) < .1) { const h = hurt(w, f, null, 'battle'); if (h && h.gone) x.notes.push(`{f${f.id}} lost their ${h.p} in the battle${h.nick ? `, and was called ${f.called} from then on` : ''}.`); }
@@ -162,12 +162,12 @@ function spoils(w, v, x, A, B, bf, bs) {
   const r = w.rng, c = bs.civ;
   let tail = closing(x);
   const a = w.relics.find(q => q.at === bs.id && q.state === 'held at');
-  if (a && rnd(r) < .7) { a.at = bf.id; tail += ` {a${a.id}} was stolen and taken to {s${bf.id}}.`; }
+  if (a && rnd(r) < .7) { a.at = bf.id; tail += ` The relic called {a${a.id}} was stolen and taken to {s${bf.id}}.`; }
   if (bs.feats.includes('library') && rnd(r) < .3) { bs.feats = bs.feats.filter(f => f !== 'library'); tail += ' The library burned for three days.'; x.notes.push('The library burned for three days.'); }
   if (rnd(r) < .36) {
     claim(w, bs, A);
     record(w, 'war', `{c${A.id}} took {s${bs.id}} from {c${B.id}} at {x${x.id}}.${tail}`, 1);
-    if (!liveSites(w, B).length && B.alive) { B.alive = false; record(w, 'fall', `This was the end of {c${B.id}}.`, 1); }
+    if (!liveSites(w, B).length && B.alive) { B.alive = false; record(w, 'fall', `{c${B.id}} lost their last town, and their people were scattered.`, 1); }
   } else if (bs.pop < 45) {
     record(w, 'war', `{c${A.id}} burned {s${bs.id}} to the ground after {x${x.id}}.${tail}`, 1);
     refugees(w, bs, bs.pop, c);
@@ -175,7 +175,7 @@ function spoils(w, v, x, A, B, bf, bs) {
   } else {
     const n = lose(w, bs, bs.pop * .22);
     refugees(w, bs, Math.round(n * .5), c);
-    record(w, 'war', `{c${A.id}} robbed and wrecked {s${bs.id}} after {x${x.id}}. ${x.la + x.lb + Math.round(n / 2)} died.${tail}`);
+    record(w, 'war', `{c${A.id}} robbed and wrecked {s${bs.id}} after {x${x.id}}. ${x.la + x.lb} died in the battle, and ${Math.round(n / 2)} more died after it.${tail}`);
   }
 }
 // ---- sieges ----

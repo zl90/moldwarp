@@ -7,9 +7,9 @@ import { ic } from './glyphs.js';
 import { pic, paintAll } from './icons.js';
 import { WorldMap, LAYERS, keyOf } from './worldmap.js';
 import { setup, factsOf, clearScreen } from './setup.js';
-import { hooks, setLegendWorld } from './legends.js';
+import { hooks, legends, setLegendWorld } from './legends.js';
 import { siteInfo } from '../world/site.js';
-import { useWorld, WW, wx, wy } from '../world/dims.js';
+import { useWorld, WW, wx, wy, wdist } from '../world/dims.js';
 import { BIOMES } from '../data/biomes.js';
 import { PEOPLES } from '../world/peoples.js';
 import { route, lengthOf, apart } from '../realm/map.js';
@@ -108,22 +108,22 @@ export function show(sq) {
   if (!L || !L.world) return;
   useWorld(L.world); setLegendWorld(L.world); hideSheet();
   if (V.tool) app.setTool(null);
-  hooks.showOnMap = i => { hideSheet(); if (!here()) show(i); else { pickSquare(i); st.map.zoom = Math.max(3, st.map.zoom); st.map.centre(i); } };
+  hooks.showOnMap = i => { hideSheet(); if (!here()) show(i); else { pickSquare(i); st.map.closer(3); st.map.centre(i); } };
   if (sq !== undefined) { st.sel = sq; st.pick = 0; }
-  $('#screen').innerHTML = `<div class="full mapscr warscr"><header>${btn(ic('left'), 'r_back', { aria: 'Back' })}<h2>War map</h2>${btn('World', 'r_news')}${seated() ? btn('My burrow', 'r_home', { cls: 'pri' }) : ''}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${SHOWN.map(([k, n]) => btn(n, 'r_layer', { k, cls: st.layer === k ? 'on' : '' })).join('')}${btn('Letters', 'r_ascii', { cls: V.ascii ? 'on' : '' })}</div><div id="lkey" class="legend"></div><div class="body" id="below"></div></div>`;
+  $('#screen').innerHTML = `<div class="full mapscr warscr"><header>${btn(ic('left'), 'r_back', { aria: 'Back' })}<h2>War map</h2>${btn('News', 'r_news')}${seated() ? btn('My burrow', 'r_home', { cls: 'pri' }) : ''}</header><canvas id="wmap" class="wmap"></canvas><div class="row scroll layers">${SHOWN.map(([k, n]) => btn(n, 'r_layer', { k, cls: st.layer === k ? 'on' : '' })).join('')}${btn('Letters', 'r_ascii', { cls: V.ascii ? 'on' : '' })}</div><div id="lkey" class="legend"></div><div class="body" id="below"></div></div>`;
   const first = !st.map || st.map.w !== L.world, old = st.map, m = st.map = new WorldMap($('#wmap'), L.world);
   $('#wmap').map = m; m.under = under; m.over = over; m.more = labels; m.onPick = (x, y) => pickSquare(x + y * WW); m.ascii = V.ascii;
   if (first) st.sel = sq ?? -1; else { m.zoom = old.zoom; m.x = old.x; m.y = old.y; }
   m.layer = st.layer === 'war' ? 'biome' : st.layer; m.sel = st.sel;
   m.resize();
-  if (first || sq !== undefined) { const c = sq ?? (seated() ? me().seat : (W_().ww >> 1) + (W_().wh >> 1) * W_().ww); m.zoom = Math.max(m.zoom, seated() || sq !== undefined ? 3 : 1); m.centre(c); }
+  if (first || sq !== undefined) { const c = sq ?? (seated() ? me().seat : (W_().ww >> 1) + (W_().wh >> 1) * W_().ww); if (seated() || sq !== undefined) m.closer(3); m.centre(c); }
   key(); panel(true);
 }
 function overall() { // from the ground: the whole situation, with the place that we come from in the middle
   const sq = placeNow();
   st.sel = -1; st.pick = 0; show();
   if (sq < 0 && !seated()) return;
-  st.map.zoom = Math.max(3, st.map.zoom); st.map.centre(sq >= 0 ? sq : me().seat);
+  st.map.closer(3); st.map.centre(sq >= 0 ? sq : me().seat);
 }
 export const close = () => { if (here()) clearScreen(); };
 app.warMap = sq => show(sq);
@@ -166,11 +166,13 @@ const fightRow = f => { const l = f.hosts.map(hostOf).filter(Boolean), s = [...n
 const near = sq => { const t = townAt(sq), b = seatAt(sq); return b || (t && t.pop > 0) ? `at ${placeOf(sq)}` : `in ${W_().regions[W_().region[sq]].n}`; };
 const mineOut = () => hosts().filter(h => mine(h) && h.k !== 'home');
 const picking = () => `<div class="box"><p><b class="gold">Tap a place on the map.</b> ${st.pick === 'new' ? 'After that, you choose which squads go there.' : `${esc((hostOf(st.pick) || { n: 'The war party' }).n)} will go there.`}</p>${btn('Cancel', 'r_nopick')}</div>`;
+// The living warlords first, the nearest at the top.
+const closest = (l, at) => l.map(s => [s.dead || s.seat === null ? 1e6 : wdist(s.seat, at), s]).sort((a, b) => a[0] - b[0]).map(q => q[1]);
 function overview() {
   const m = me(), lords = sides().filter(s => s.kind === 'lord'), alive = lords.filter(s => !s.dead), down = app.offline() ? '<p class="ill">No connection to the server. Trying again…</p>' : '';
   if (!seated()) {
     const help = openTo().length || link().person?.guild ? together() : '';
-    return `${down}${help}${help ? '<h3>Start your own burrow</h3>' : ''}<p><b>Choose where to start your burrow.</b> Tap a place on the map, or let the game pick a good one.</p><div class="row wrap gap">${btn('Pick a good place for me', 'r_spot', { cls: 'pri' })}</div><p class="dim">${alive.length === 1 ? 'One enemy warlord rules' : `${alive.length} enemy warlords rule`} parts of this map. Their land is dark red or purple. Start far away from it.</p>${m && m.seat === null && !m.roam ? `<p class="ill">${esc(m.n)} is lost, because nobody there survived. You can start a new burrow.</p>` : ''}
+    return `${down}${help}${help ? '<h3>Start your own burrow</h3>' : ''}<p><b>Choose where to start your burrow.</b> Tap a place on the map, or let the game pick a good one.</p><div class="row wrap gap">${btn('Pick a good place for me', 'r_spot', { cls: 'pri' })}${btn('World history', 'r_tale')}</div><p class="dim">${alive.length === 1 ? 'One enemy warlord rules' : `${alive.length} enemy warlords rule`} parts of this map. Their land is dark red or purple. Start far away from it.</p>${m && m.seat === null && !m.roam ? `<p class="ill">${esc(m.n)} is lost, because nobody there survived. You can start a new burrow.</p>` : ''}
     ${help ? '' : together()}`;
   }
   const own = mineOut(), foes = hosts().filter(h => !friend(h) && h.path.length && h.path[h.path.length - 1] === m.seat), siege = sieges().find(g => g.side === m.id);
@@ -180,8 +182,8 @@ function overview() {
   <h3>Your war parties</h3>${own.map(h => hostCard(h, hosts().filter(q => q.at === h.at), 1)).join('') || '<p class="dim">None are out. A war party is one or more of your squads, sent out to fight, claim land or visit a friend.</p>'}
   ${fights().length ? `<h3>Battles now</h3>${fights().map(fightRow).join('')}` : ''}
   <h3>Your burrow</h3><p class="dim">${esc(m.n)}: ${count(m.folk, 'mole')}, ${count(m.land.length, 'square')} of land, score ${num(m.score)}. Tap News, then Players, to compare scores.</p>
-  <h3>Enemy warlords</h3>${lords.map(s => btn(`${pic(`v:${s.lord.sp}`)}<span class="grow"><b>${esc(s.n)}</b><small>${s.dead ? 'defeated' : `rules ${esc(s.seat === null ? 'no town' : placeOf(s.seat))} and ${count(s.land.length, 'square')} of land`}</small></span>`, 'r_sq', { k: s.seat ?? m.seat, cls: 'li' })).join('')}
-  <div class="row wrap gap">${btn('How war works', 'r_help')}${btn('Quit to title', 'r_leave')}</div>`;
+  <h3>Enemy warlords</h3>${closest(lords, m.seat).slice(0, 6).map(s => btn(`${pic(`v:${s.lord.sp}`)}<span class="grow"><b>${esc(s.n)}</b><small>${s.dead ? 'defeated' : `rules ${esc(s.seat === null ? 'no town' : placeOf(s.seat))} and ${count(s.land.length, 'square')} of land`}</small></span>`, 'r_sq', { k: s.seat ?? m.seat, cls: 'li' })).join('')}${lords.length > 6 ? `<p class="dim">These are the nearest. ${count(alive.length, 'warlord')} in the whole world.</p>` : ''}
+  <div class="row wrap gap">${btn('World history', 'r_tale')}${btn('How war works', 'r_help')}${btn('Quit to title', 'r_leave')}</div>`;
 }
 
 function together() { // for those who have no burrow: help somebody, or join a guild
@@ -379,17 +381,26 @@ function followWalk() {
   app.goTo({ at: w.to });
 }
 async function ask(k, o, good) { const r = await link().ask(k, o); if (r.why) toast(r.why, 1); else if (good) toast(good); return !r.why; }
-function findSpot() { // a safe place with water, not too far from the middle of things
-  const w = W_(), land = landMap(), l = [];
+// A good place has water and metal, is mild, lies at some distance from a warlord, and has other players within a short march.
+// The world can have a hundred thousand squares, so the quick questions come first, and only the best places are looked at closely.
+function findSpot() {
+  const w = W_(), land = landMap(), lords = sides().filter(q => q.kind === 'lord' && !q.dead && q.seat !== null).map(q => q.seat), folk = sides().filter(q => q.kind === 'player' && q.seat !== null).map(q => q.seat);
+  const reach = Math.min(16, w.ww / 6), least = (l, sq) => l.reduce((m, q) => Math.min(m, apart(w, q, sq)), 99), off = d => Math.abs(d - reach) * .12, l = [];
   for (let sq = 0; sq < w.ww * w.wh; sq++) {
+    if (w.siteAt[sq] !== undefined || BIOMES[w.biome[sq]].no || land.has(sq)) continue;
+    const t = w.temp[sq];
+    l.push([Math.random() * 1.5 + (t > .35 && t < .7 ? .8 : 0) - (lords.length ? off(least(lords, sq)) : 0) - (folk.length ? off(least(folk, sq)) : 0), sq]);
+  }
+  let best = null;
+  for (const [v, sq] of l.sort((a, b) => b[0] - a[0]).slice(0, 400)) {
     const s = infoOf(sq);
     if (spotBar(sq, s, land.get(sq)) || s.aquifer) continue;
-    const lord = Math.min(...sides().filter(q => q.kind === 'lord' && !q.dead && q.seat !== null).map(q => apart(w, q.seat, sq)), 99);
-    l.push([(s.brook ? 1 : 0) + (s.metal === 'Rich' ? 1.2 : 0) + (s.metal === 'Fair' ? .7 : 0) - s.risk * 1.4 - Math.abs(lord - 11) * .12 + Math.random() * 1.5 + (s.temp > .35 && s.temp < .7 ? .8 : 0), sq]);
+    const n = v + (s.brook ? 1 : 0) + ({ Rich: 1.2, Fair: .7 }[s.metal] || 0) - s.risk * 1.4;
+    if (!best || n > best[0]) best = [n, sq];
   }
-  if (!l.length) { toast('There is no free place left on this map. Try another server.', 1); return; }
-  pickSquare(l.sort((a, b) => b[0] - a[0])[0][1]);
-  st.map.zoom = Math.max(4, st.map.zoom); st.map.centre(st.sel);
+  if (!best) { toast('There is no free place left on this map. Try another server.', 1); return; }
+  pickSquare(best[1]);
+  st.map.closer(4); st.map.centre(st.sel);
 }
 
 // ---------- news, burrows, chat ----------
@@ -419,7 +430,7 @@ const guide = () => sheet('How war works', () => HOW.map(([t, l]) => `<h3>${t}</
 
 on({
   r_back: () => { st.pick = 0; if (app.G && app.link.room) app.closeMap(); else if (st.sel >= 0) { st.sel = -1; st.map.sel = -1; st.map.draw(); panel(true); } else fire({ dataset: {} }, 'r_leave'); },
-  r_all: () => { st.sel = -1; st.map.sel = -1; st.map.draw(); panel(true); }, r_sq: d => { pickSquare(+d.k); st.map.zoom = Math.max(3, st.map.zoom); st.map.centre(+d.k); }, r_see: d => { hideSheet(); if (+d.k >= 0) show(+d.k); },
+  r_all: () => { st.sel = -1; st.map.sel = -1; st.map.draw(); panel(true); }, r_sq: d => { pickSquare(+d.k); st.map.closer(3); st.map.centre(+d.k); }, r_see: d => { hideSheet(); if (+d.k >= 0) show(+d.k); },
   r_layer: d => { st.layer = d.k; st.map.layer = d.k === 'war' ? 'biome' : d.k; st.map.draw(); key(); document.querySelectorAll('[data-a=r_layer]').forEach(e => e.classList.toggle('on', e.dataset.k === d.k)); }, r_ascii: (d, el) => { V.ascii = !V.ascii; st.map.ascii = V.ascii; el.classList.toggle('on', V.ascii); st.map.draw(); app.savePrefs(); paintAll($('#below')); },
   r_home: async () => { st.walk = null; hideSheet(); if (ours() && app.G && app.link.room) app.closeMap(); else await app.goTo('home'); }, r_watch: d => { hideSheet(); app.goTo({ at: +d.k }); },
   r_raise: () => { hideSheet(); if (!here()) show(); st.sel = -1; st.map.sel = -1; st.pick = 'new'; st.map.draw(); panel(true); }, r_where: d => { hideSheet(); if (!here()) show(); st.sel = -1; st.map.sel = -1; st.pick = +d.k; st.map.draw(); panel(true); }, r_nopick: () => { st.pick = 0; panel(true); }, r_to: d => sendTo(+d.k),
@@ -429,5 +440,5 @@ on({
   r_send: d => { send(d); }, r_halt: d => ask('halt', { h: +d.k }, 'They stopped and made a camp.'), r_merge: d => ask('merge', { a: +d.k, b: +d.w }, 'They are one war party now.'),
   r_name: d => { const h = hostOf(+d.k); if (h) sheet('Rename the war party', () => `<div class="row"><input id="nn" data-enter="r_named" class="grow" maxlength="28" value="${esc(h.n)}" aria-label="Name of the war party">${btn('Save', 'r_named', { k: h.id, cls: 'pri' })}</div>`); }, r_named: async d => { const v = $('#nn').value.trim(); hideSheet(); if (v) await ask('rename', { h: +d.k, name: v }); },
   r_spot: findSpot, r_settle: d => { setup.world = W_(); setup.site = infoOf(+d.k); st.sel = +d.k; fire({ dataset: {} }, 'pick'); },
-  r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: overall, r_map: () => { hideSheet(); overall(); },
+  r_tale: () => { hideSheet(); legends(W_(), here() ? '' : 'more'); }, r_news: news, r_tab: d => { st.tab = d.k; news(); }, r_say: say, r_help: guide, wmap: overall, r_map: () => { hideSheet(); overall(); },
 });

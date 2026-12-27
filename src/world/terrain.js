@@ -211,13 +211,13 @@ const R2 = {
   moor: ['Moor', 'Heath'], dunes: ['Barrens', 'Clays'], grass: ['Meadows', 'Plains'], tundra: ['Frost', 'Snows'],
   glacier: ['Ice', 'Silence'], mangrove: ['Roots', 'Tangle'], fernwood: ['Ferns', 'Canopy'], savanna: ['Grasses', 'Range'], desert: ['Sands', 'Waste'],
 };
+const PART = ['Upper', 'Lower', 'Northern', 'Southern', 'Eastern', 'Western', 'Inner', 'Outer', 'Great', 'Little'];
 export function nameRegions(w, rng) {
   w.region = new Int16Array(WN).fill(-1);
-  w.regions = [];
-  const used = new Set();
+  const L = [];
   for (let s = 0; s < WN; s++) {
     if (w.region[s] >= 0) continue;
-    const id = w.regions.length, b = w.biome[s], st = [s];
+    const id = L.length, b = w.biome[s], st = [s];
     let n = 0;
     w.region[s] = id;
     while (st.length) {
@@ -229,12 +229,35 @@ export function nameRegions(w, rng) {
         if (w.region[j] < 0 && w.biome[j] === b) { w.region[j] = id; st.push(j); }
       }
     }
+    L.push({ id, b, size: n, at: s });
+  }
+  w.regions = WN > 30000 ? gather(w, L, 12) : L;
+  const used = new Set();
+  for (const q of w.regions) {
     let name = '';
-    for (let k = 0; k < 12; k++) { name = `the ${pick(rng, R1)} ${pick(rng, R2[b])}`; if (!used.has(name)) break; }
+    for (let k = 0; k < 12; k++) { name = `the ${pick(rng, R1)} ${pick(rng, R2[q.b])}`; if (!used.has(name)) break; }
+    if (WN > 30000) for (let k = 0; k < 24 && used.has(name); k++) name = `the ${pick(rng, PART)} ${pick(rng, R1)} ${pick(rng, R2[q.b])}`;
     used.add(name);
-    w.regions.push({ id, n: name, b, size: n, at: s });
+    q.n = name;
   }
   if (w.push) landmarks(w, rng);
+}
+// A vast world has thousands of patches of a few squares. Each becomes part of the largest region beside it, so that names mean something.
+function gather(w, L, least) {
+  const to = L.map(q => q.id);
+  for (let i = 0; i < WN; i++) {
+    const own = L[w.region[i]];
+    if (own.size >= least) continue;
+    for (const [dx, dy] of D4) {
+      if (!inWorld(wx(i) + dx, wy(i) + dy)) continue;
+      const o = L[w.region[i + dx + dy * WW]], best = L[to[own.id]];
+      if (o.size >= least && (o.b === 'sea') === (own.b === 'sea') && (best === own || o.size > best.size)) to[own.id] = o.id;
+    }
+  }
+  const kept = L.filter(q => to[q.id] === q.id), id = new Map(kept.map((q, k) => [q.id, k]));
+  for (const q of L) if (to[q.id] !== q.id) L[to[q.id]].size += q.size;
+  for (let i = 0; i < WN; i++) w.region[i] = id.get(to[w.region[i]]);
+  return kept.map((q, k) => ({ ...q, id: k }));
 }
 
 // Cheapest land path between two cells, for roads. Returns cell indices, or null.

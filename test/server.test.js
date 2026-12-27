@@ -9,6 +9,9 @@ import WS from 'ws';
 import { serve } from '../server/main.mjs';
 import { checkList, readList, direct } from '../server/directory.mjs';
 import { markOf, newKeys, readTicket, writeTicket } from '../server/ticket.mjs';
+import { command } from '../server/world.mjs';
+import { carryOut } from '../server/renew.mjs';
+import { Folder } from '../server/store.mjs';
 import { faces } from '../server/beacon.mjs';
 import { urlOf } from '../src/net/wire.js';
 import { baseOf, Directory, placeOf } from '../src/net/directory.js';
@@ -260,4 +263,74 @@ test('a server that was stopped in its very first start begins again', async () 
   await rm(join(data, 'realm.gz'));
   s = await serve(o);
   try { assert.ok(s.core.R); } finally { await s.close(); await rm(data, { recursive: true, force: true }); }
+});
+
+// ---- a new world ----
+const planned = (L, args) => { const was = console.log; console.log = () => {}; return command([...args], L.data).finally(() => { console.log = was; }); };
+const move = async (v, name) => { const r = await v.link.ask('found', { sq: goodSpot(v.core.R, v.core.w), plan: kit('balanced'), name }); assert.ok(r.ok, r.why); await v.d.home('free', name); return r; };
+test('a running server gets a new world after a countdown, keeps the old one, and can bring it back', async () => {
+  const L = await live(), d = await account(L.url, 'Ada'), v = { ...await visit(d, 'free'), core: L.core };
+  try {
+    await move(v, 'Oldhome'); await L.dir.look();
+    const first = L.servers[0].core.key, side = v.link.self, row = async () => { await wait(550); await L.dir.look(); return (await d.servers()).official[0]; };
+    assert.equal((await row()).mine, 'Oldhome');
+    // a plan is announced to all, and can be taken back
+    await planned(L, ['reset', 'free', '--in', '10m', '--why', 'A larger world for all of us.']);
+    await until(() => v.link.map.get('end'), 5000, 'the countdown');
+    const end = v.link.map.get('end'), left = end.due - v.link.now;
+    assert.ok(left > 590 && left < 603, `${left}`); assert.equal(end.why, 'A larger world for all of us.');
+    assert.ok((await row()).renew > 500);
+    await planned(L, ['cancel', 'free']);
+    await until(() => !v.link.map.has('end'), 5000, 'the end of the countdown');
+    assert.equal(L.servers[0].core.key, first);
+    // the real one
+    let told = null; v.link.on.anew = m => { told = m; };
+    await planned(L, ['reset', 'free', '--in', '1s', '--size', 'pocket', '--years', '15', '--why', 'Now.']);
+    await until(() => told, 15000, 'the new world'); v.end();
+    assert.equal(told.why, 'Now.');
+    await until(() => L.servers[0].core.key !== first, 9000, 'another world');
+    const now = L.servers[0].core;
+    assert.equal(now.w.year, 15); assert.equal(Object.values(now.R.sides).filter(s => s.kind === 'player').length, 0);
+    assert.equal((await row()).mine, '', 'a burrow of the old world stands in the list'); assert.equal((await row()).burrows, 0);
+    const [box] = await readdir(join(L.data, 'free', 'old')), kept = await readdir(join(L.data, 'free', 'old', box));
+    for (const n of ['world.gz', 'realm.gz', `b${side}.gz`, 'players.json', 'server.json']) assert.ok(kept.includes(n), `${n} is not kept`);
+    assert.ok(!(await readdir(join(L.data, 'free'))).includes('order.json'));
+    // the same person comes back without a password and can settle again
+    const u = { ...await visit(d, 'free', { cache: v.cache }), core: now };
+    assert.equal(u.link.self, 0); assert.equal(u.link.world.year, 15);
+    await move(u, 'Newhome'); assert.equal((await row()).mine, 'Newhome');
+    // and the old world comes back with its burrow
+    let back = null; u.link.on.anew = m => { back = m; };
+    await planned(L, ['restore', 'free', box, '--now']);
+    await until(() => back, 15000, 'the old world'); u.end();
+    assert.equal(back.back, 1);
+    const w = await visit(d, 'free');
+    assert.equal(w.link.world.year, 20); await until(() => w.link.mine, 5000, 'the burrow'); assert.equal(w.link.mine.n, 'Oldhome');
+    assert.ok((await w.link.ask('enter', { r: 'home' })).ok); await until(() => w.link.G, 9000, 'the map');
+    w.end();
+    assert.equal((await readdir(join(L.data, 'free', 'old'))).length, 2);
+    // after a restart it is still the same world
+    const key = L.servers[0].core.key; await L.servers[0].close(); await L.start(0); assert.equal(L.servers[0].core.key, key);
+    assert.deepEqual(L.wrong().filter(l => !/new world|old world/.test(l)), []);
+  } finally { v.end(); await L.close(); }
+});
+test('a stopped server gets its new world at the next start, also after a crash in the middle', async () => {
+  const L = await live(), d = await account(L.url, 'Bryn'), v = { ...await visit(d, 'free'), core: L.core };
+  try {
+    await move(v, 'Lowfield'); v.end();
+    const key = L.servers[0].core.key; await L.servers[0].close();
+    await planned(L, ['reset', 'free', '--size', 'pocket', '--years', '12', '--seed', '77']);
+    const home = await new Folder(join(L.data, 'free')).ready(), was = await home.json('server.json'), o = await home.json('order.json');
+    await carryOut(home, was, o); // the process dies here, before the order is crossed out
+    await L.start(0);
+    assert.notEqual(L.servers[0].core.key, key); assert.equal(L.servers[0].core.w.seed, 77); assert.equal(L.servers[0].core.w.year, 12);
+    const kept = await readdir(join(L.data, 'free', 'old', o.to)); assert.ok(kept.some(n => /^b\d+\.gz$/.test(n)) && kept.includes('world.gz'));
+    await L.servers[0].close();
+    // an old world that is not there changes nothing
+    const next = await home.json('server.json');
+    await home.saveJson('order.json', { do: 'restore', at: 1, to: 'x', from: 'nothing' });
+    await assert.rejects(carryOut(home, next, await home.json('order.json')), /no old world/);
+    await L.start(0); assert.equal(L.servers[0].core.w.seed, 77);
+    await assert.rejects(planned(L, ['reset', 'nobody']), /no server nobody/); await assert.rejects(planned(L, ['reset', 'free', '--size', 'enormous']), /size must be/); await assert.rejects(planned(L, ['reset', 'free', '--in', 'soon']), /needs a time/);
+  } finally { v.end(); await L.close(); }
 });

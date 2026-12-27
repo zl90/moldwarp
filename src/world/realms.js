@@ -33,7 +33,7 @@ export function trade(w) {
       const g = goods(w, s).find(q => !goods(w, t).includes(q) && !(t.buys || []).includes(q));
       if (!g || rnd(r) > .05) continue;
       t.buys = [...(t.buys || []), g];
-      if (s.civ !== t.civ || rnd(r) < .25) record(w, 'trade', `The first ${g} from {s${s.id}} reached {s${t.id}}, ${pick(r, ['and soon no table was without it', 'and everyone argued about the price for a month', 'and the old folk said that it would never last', 'and the ruler soon put a tax on it'])}.`);
+      if (s.civ !== t.civ || rnd(r) < .25) record(w, 'trade', `The first ${g} from {s${s.id}} reached {s${t.id}}, ${pick(r, ['and soon everybody wanted it', 'and everyone argued about the price for a month', 'and the old folk said that it would never last', 'and the ruler soon put a tax on it'])}.`);
     }
     if (R.vol > 400 && !R.great && rnd(r) < .1) { R.great = w.year; record(w, 'trade', `The road between {s${a.id}} and {s${b.id}} was paved and lit from end to end, so that carts could use it at night.`, rnd(r) < .3 ? 1 : 0); }
   }
@@ -63,8 +63,8 @@ function study(w, c, S) {
       if (l.y === null) {
         l.y = w.year; l.civ = c.id; l.by = f ? f.id : null;
         if (f) { if (f.role === 'commoner') f.role = 'inventor'; fame(w, f, 2); }
-        record(w, 'learn', `${f ? `{f${f.id}}` : 'Somebody'} of {c${c.id}} worked out {d${l.id}}, ${pick(r, ['after nine failures', 'by accident', 'for a bet', 'while looking for something else', 'and was laughed at for a year', 'and burned down a shed on the way'])}. No people had known it before.`, 1);
-      } else record(w, 'learn', `{c${c.id}} worked out {d${l.id}} without any help.`);
+        record(w, 'learn', `${f ? `{f${f.id}}` : 'Somebody'}, from {c${c.id}}, worked out {d${l.id}}, ${pick(r, ['after nine failures', 'by accident', 'for a bet', 'while looking for something else', 'and was laughed at for a year', 'and burned down a shed on the way'])}. No people had known it before.`, 1);
+      } else record(w, 'learn', `{c${c.id}} also worked out {d${l.id}}.`);
     }
   }
   if (rnd(r) > .2) return;
@@ -88,7 +88,7 @@ export const healers = c => 1 - better(c, ['soap', 'stitch', 'splint', 'poxcure'
 
 // ---- sickness ----
 const P1 = ['Sneezing', 'Grey', 'Itching', 'Sleeping', 'Blue', 'Shaking', 'Whistling', 'Purple', 'Silent', 'Yawning'], P2 = ['Pox', 'Fever', 'Rot', 'Cough', 'Ague', 'Sickness'];
-const SIGN = ['Those who had it could not stop laughing.', 'Their whiskers fell out first.', 'They slept for three days, and most did not wake.', 'It began with a sneeze and ended with a funeral.', 'Their claws turned black.', 'They forgot the names of their own children.', 'It passed over the old and took the young.'];
+const SIGN = ['Those who had it could not stop laughing.', 'The whiskers of the sick fell out first.', 'The sick slept for three days, and many never woke.', 'It began with a sneeze and ended with a funeral.', 'The claws of the sick turned black.', 'The sick forgot the names of their own children.', 'It spared the old and killed the young.'];
 export function outbreak(w, s) {
   const r = w.rng;
   if (w.plagues.filter(p => p.end === null).length > 1 + WN / 9000) return;
@@ -218,7 +218,7 @@ export function succession(w, c, old, adults) {
     const [a, b] = grown;
     unsettle(c, 12);
     if (rnd(r) < .5) { const [k, d] = a.brave + rnd(r) > b.brave + rnd(r) ? [a, b] : [b, a]; kill(w, d, `killed in the fight to lead ${c.n}`); k.kills++; record(w, 'rule', `{f${a.id}} and {f${b.id}} both wanted to lead {c${c.id}} after {f${old.id}}. Their followers fought all winter, and {f${d.id}} was killed.`, 1); return k; }
-    record(w, 'rule', `{f${a.id}} and {f${b.id}} both wanted to lead after {f${old.id}}. ${pick(r, ['They settled it with a coin.', 'The council locked them in a cellar until one gave up.', 'They asked the oldest cook to decide.'])}`);
+    record(w, 'rule', `{f${a.id}} and {f${b.id}} both wanted to lead {c${c.id}} after {f${old.id}}. ${pick(r, ['They settled it with a coin.', 'The council locked them in a cellar until one gave up.', 'They asked the oldest cook to decide.'])}`);
     return a;
   }
   if (grown.length) return grown[0];
@@ -254,7 +254,7 @@ function faith(w, c, S) {
     const s = w.sites[o.seat];
     if (s.civ !== c.id || s.pop <= 0) { o.gone = w.year; record(w, 'faith', `{o${o.id}} lost their temple in {s${s.id}}, and the followers went home for good.`); return; }
     o.folk = (o.folk || 20) + ri(r, 5, 60);
-    record(w, 'faith', `{o${o.id}} ${pick(r, [`fed ${ri(r, 40, 300)} hungry folk all winter`, 'opened a school beside their temple', 'hung a bell that can be heard three valleys away', 'promised to stay silent for a year, and broke the promise at breakfast', 'began to copy every book that they could borrow'])} in {s${s.id}}.`);
+    record(w, 'faith', `In {s${s.id}}, {o${o.id}} ${pick(r, [`fed ${ri(r, 40, 300)} hungry folk all winter`, 'opened a school beside their temple', 'hung a bell that can be heard three valleys away', 'promised to stay silent for a year, and broke the promise at breakfast', 'began to copy every book that they could borrow'])}.`);
   }
 }
 function schism(w, c, o, S) {

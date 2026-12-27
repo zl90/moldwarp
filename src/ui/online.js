@@ -1,6 +1,6 @@
 // The way in: the directory, the list of servers, the running connection, and what happens when the map under the player changes.
-import { $, esc, btn, on, sheet, hideSheet, toast, redraw, tickSheet, pressing } from './dom.js';
-import { app, V } from './state.js';
+import { $, esc, cap, btn, on, sheet, hideSheet, toast, redraw, tickSheet, pressing } from './dom.js';
+import { app, V, num } from './state.js';
 import { ic } from './glyphs.js';
 import { pic, paintAll } from './icons.js';
 import { Link } from '../net/link.js';
@@ -106,9 +106,9 @@ function trouble(s) { // why nobody can go there now
   return s.full ? `Full. All ${s.cap} places are taken.` : '';
 }
 function serverRow(s) {
-  const why = trouble(s), lag = pings.get(s.id), facts = s.id ? `${s.online} of ${s.cap} players online, ${s.burrows === 1 ? '1 burrow' : `${s.burrows} burrows`}` : '';
-  const tail = s.id && s.up ? `<em class="srv"><span>${s.pvp ? 'PvP' : 'Co-op'}</span><span class="${lag < 0 ? 'ill' : ''}">${lag === undefined ? '…' : lagWord(lag)}</span></em>` : '';
-  return btn(`<span class="grow"><b>${esc(s.name)}</b>${s.about ? `<small class="whole">${esc(s.about)}</small>` : ''}<small class="whole">${why ? `<span class="ill">${esc(why)}</span>` : facts}</small>${s.mine ? `<small class="mine">Your burrow: ${esc(s.mine)}</small>` : ''}</span>${tail}`, 'r_join', { k: s.id || '', cls: 'li', off: !!why });
+  const why = trouble(s), lag = pings.get(s.id), soon = s.up && s.renew ? `<small class="whole">A new world starts here in ${War.lasts(s.renew)}.</small>` : '', homes = s.burrows === 1 ? '1 burrow' : `${s.burrows} burrows`, facts = s.id ? `${s.online} of ${s.cap} players online, ${homes}` : '', speed = lag === undefined ? '…' : lagWord(lag), kind = s.pvp ? 'PvP' : 'Co-op', slow = lag < 0 ? 'ill' : '';
+  const tail = s.id && s.up ? `<em class="srv"><span>${kind}</span><span class="${slow}">${speed}</span></em>` : '';
+  return btn(`<span class="grow"><b>${esc(s.name)}</b>${s.about ? `<small class="whole">${esc(s.about)}</small>` : ''}<small class="whole">${why ? `<span class="ill">${esc(why)}</span>` : facts}</small>${soon}${s.mine ? `<small class="mine">Your burrow: ${esc(s.mine)}</small>` : ''}</span>${tail}`, 'r_join', { k: s.id || '', cls: 'li', off: !!why });
 }
 function drawServers() {
   const e = $('#servers');
@@ -176,6 +176,7 @@ function begin(link) {
   link.on = {
     role: m => { Guild.roleChanged(m); War.refresh(); }, club: () => { Guild.clubNews(); tickSheet(); War.refresh(); }, peers: Guild.peers, other: Guild.flash,
     welcome: () => { V.team = link.mine ? link.mine.team : ''; if (net.want) backTo(net.want, link.room); else if (!$('.warscr')) War.show(); called(); },
+    anew,
     map: () => { V.team = link.mine ? link.mine.team : V.team; homeward(link); chatter(); War.refresh(); tickSheet(); },
     open: (G, m, again) => { net.opened++; net.want = m.kind === 'burrow' && m.side === link.side ? 'home' : { at: m.fight ? m.fight.at : (link.sideOf(m.side) || {}).seat }; app.showRoom(G, again); if (again) redraw(); },
     out: (m, was) => { net.want = null; app.closeRoom(m, was); },
@@ -184,6 +185,41 @@ function begin(link) {
   };
 }
 app.begin = begin;
+
+// ---------- the end of a world ----------
+// The owner of a server can plan a new world for it. All who play see how long is left, wherever they are in the game.
+const left = () => { const e = app.link && app.link.map.get('end'); return e ? Math.max(0, e.due - app.link.now) : -1; };
+let told = 0;
+function countdown() {
+  const s = left(), e = $('#ending'), end = s < 0 ? null : app.link.map.get('end');
+  e.hidden = s < 0; document.documentElement.classList.toggle('ends', s >= 0);
+  if (s < 0) { told = 0; return; }
+  const t = `${end.back ? 'An older world returns' : 'A new world starts'} in ${War.lasts(s)}`;
+  if (e.dataset.t !== t) { e.dataset.t = t; e.textContent = t; }
+  e.classList.toggle('soon', s < 60);
+  if (!told) { told = 1; toast(`${t}. Tap the bar at the top to read more.`, 2); } else if (s < 60 && told < 2) { told = 2; toast('Less than a minute is left in this world.', 2); }
+}
+setInterval(countdown, 500);
+function aboutEnd() {
+  const e = app.link && app.link.map.get('end');
+  if (!e) return;
+  sheet(e.back ? 'An older world returns' : 'A new world is coming', () => `${e.why ? `<p><b>${esc(e.why)}</b></p>` : ''}<p>In ${War.lasts(left())}, this server ${e.back ? 'goes back to an older world' : 'starts again with a new world'}. All burrows, war parties and guilds in the present world end then.</p><p>${e.back ? 'If you had a burrow in the older world, you get it back.' : 'After that, you choose a place on the new map and start a new burrow.'} Your account stays, and so do your burrows on other servers.</p><div class="row wrap gap">${btn('Keep playing', 'close', { cls: 'pri' })}</div>`, { live: 1 });
+}
+async function anew(m) { // this world is gone, and the next one is open
+  const s = net.server;
+  if (!s) return;
+  hideSheet(); app.leaveGame(); stop(); countdown();
+  const n = net.turn;
+  waiting(m.back ? 'Loading the older world…' : 'Loading the new world…');
+  await new Promise(f => { setTimeout(f, 300 + Math.random() * 1500); }); // a full server, and not everybody at once
+  if (n !== net.turn) return;
+  await join(s.id);
+  const l = app.link;
+  if (!l || net.server?.id !== s.id) return;
+  await new Promise(f => { l.on.welcome = (was => (...a) => { was(...a); l.on.welcome = was; f(); })(l.on.welcome); });
+  if (l.mine && l.mine.seat !== null) { toast('The older world is back, and so is your burrow.', 1); return; }
+  sheet(`Welcome to ${cap(l.world.name)}`, () => `${m.why ? `<p><b>${esc(m.why)}</b></p>` : ''}<p>${esc(s.name)} has ${m.back ? 'its older world back' : 'a new world'}. The land, its towns and its ${num(l.world.year)} years of history are ${m.back ? 'as they were' : 'all new'}.</p><p>Choose a place on the map to start your burrow, or let the game pick one for you.</p><div class="row wrap gap">${btn('Look at the map', 'close', { cls: 'pri' })}${btn('Read its history', 'r_tale')}</div>`);
+}
 function called() { // the code from an invitation, used once
   if (!net.code) return;
   const code = net.code;
@@ -230,7 +266,7 @@ function stop() {
   net.turn++; listing++;
   const l = app.link, w = net.wire;
   net.wire = null; net.want = null; net.server = null; app.link = null; line(true);
-  V.team = '';
+  V.team = ''; countdown();
   if (l) { l.on = {}; l.close(); } else if (w) w.close();
 }
 app.shut = stop;
@@ -259,6 +295,7 @@ app.found = async (site, plan, name) => {
 app.offline = () => !!net.down;
 
 on({
+  r_end: aboutEnd,
   online: door, r_stop: () => { stop(); net.goal = ''; if (net.dir && net.dir.token) servers(); else title(); },
   r_in: () => signIn(false), r_make: () => signIn(true), r_out: () => signOut(), r_dir: other, r_reload: () => window.location.reload(),
   r_last: () => { const l = app.last(); if (l) { if (net.dir && net.dir.base !== l.base) net.dir = null; book.base = l.base; net.goal = l.id; } door(); },

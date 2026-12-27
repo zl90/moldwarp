@@ -5,6 +5,7 @@ export const SIZES = {
   medium: { n: 'Medium', w: 96, h: 72 },
   large: { n: 'Large', w: 144, h: 108 },
   huge: { n: 'Huge', w: 192, h: 144 },
+  vast: { n: 'Vast', w: 384, h: 288 }, // for a server with a hundred players
 };
 export let WW = 96;
 export let WH = 72;

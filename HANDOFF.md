@@ -13,6 +13,10 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - To move a creature by one tile, choose from `oneStep(G, i)`. It follows the same rules as a path.
 - Saved wounds refer to a body part by its position. Add new parts only at the end of a list in `src/data/bodies.js`.
 - `upgrade(w)` in `src/world/history.js` adds missing fields to worlds from older versions. Extend it when you add a field to the world.
+- `src/ui/legends.js` holds the front page, the lists, the chapters and the search of the world history. `talepages.js` has one page for each kind of thing. `talebits.js` has the plain words, the cards and the rows of events. `replay.js` has the map through the years.
+- `src/art/tales.js` draws the monsters, the relics and the views of places. A new kind of relic or monster needs a picture there.
+- Every name in an event is a reference such as `{f12}`. Put the kind of thing beside a name that does not explain itself: "the god {g3}", "the relic called {a7}".
+- `vast` worlds have 110,000 squares. Do not add work that visits every square in a step or in a drawing.
 - Five long stories live in `src/sim/feast.js`, `riddle.js`, `warlord.js`, `bell.js` and `tapestry.js`. Their pages are in `src/ui/tales.js`. `newTales()` in `src/sim/core.js` lists their saved fields, and `revive` adds the fields to older saves.
 - Drawing code must never use `G.rng`, because the same save must always continue in the same way.
 - Put handlers for special jobs into `SPECIAL` from `src/sim/core.js`. The simulation modules import each other, so a handler table elsewhere can load too late.
@@ -63,6 +67,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `noRoom` and `taken` in `server/main.mjs` are the rule for the 100 places. `holdersOf` in `src/realm/state.js` says who keeps a place while they are away.
 - `src/net/directory.js` is the side of the page. `OFFICIAL` in that file is empty until the service has a host.
 - `src/ui/online.js` holds the sign-in page, the list and the way into a server.
+- `server/renew.mjs` replaces the world of a server, and `server/world.mjs` is the tool that orders it. The order is the file `order.json` in the data folder. The server reads it every second.
+- `announce` in `src/realm/core.js` tells the players about the order. `countdown` and `anew` in `src/ui/online.js` show the bar and take the player to the new world.
 - There is no pause, no speed and no save in the page. A server never stops, and it keeps every burrow.
 
 ## Tests
@@ -80,6 +86,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm run desk` plays with a mouse and a keyboard. Its parts are `reach`, `mouse`, `keys` and `war`. `reach` finds each kind of control with the wheel and clicks it, in five sizes of window. To run one: `SIZE=low node scripts/desk-check.cjs <folder> reach`.
 - Playwright hides scroll bars and moves rows by itself when it clicks. `desk-check.cjs` shows the bars and moves rows only with the wheel, as a player does. Keep this in new checks.
 - `npm run together` and `npm run weather` test play in company and play over bad lines. Give `together` the kinds, the first seed and the number of seeds.
+- `npm run renew` gives a running server a new world while two people play on it. Run it when you change the server, the reset tool or the way into a server.
+- `test/tales-pages.test.js` opens every page of the world history and looks for holes in the text.
 - `npm run crowd` connects 100 real players to one server. Run it when you change `src/realm/core.js` or the server.
 - `npm run years`, `soak`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.

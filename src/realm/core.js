@@ -64,7 +64,7 @@ class Room {
 export class Core {
   // io: { save(key, bytes), load(key) → bytes or null (may be a promise), drop(key), zip(bytes), log(text) }
   constructor(R, world, io) {
-    this.R = R; this.w = world; this.io = io; this.names = namesOf(world); this.rooms = new Map(); this.conns = new Set(); this.opening = new Map(); this.steps = 0; this.bank = 0; this.ticks = 0; this.seen = new Map(); this.landSeen = ''; this.nconn = 1; this.clubStir = false;
+    this.R = R; this.w = world; this.io = io; this.names = namesOf(world); this.rooms = new Map(); this.conns = new Set(); this.opening = new Map(); this.steps = 0; this.bank = 0; this.ticks = 0; this.seen = new Map(); this.landSeen = ''; this.nconn = 1; this.clubStir = false; this.end = null;
     Guild.upgrade(R);
   }
   // ---- players ----
@@ -473,9 +473,16 @@ export class Core {
     for (const id in R.sites) { const o = R.sites[id]; if (o.side || o.pop !== this.w.sites[id].pop) m.set(`t${id}`, { id: Number(id), side: o.side, pop: o.pop }); }
     for (const g of Object.values(R.guilds)) m.set(`u${g.id}`, { id: g.id, n: g.n, lead: g.lead, open: g.open });
     m.set('age', R.age);
+    if (this.end) m.set('end', this.end);
     m.set('news', R.news.filter(n => !n.side).slice(-40));
     m.set('chat', R.chat.slice(-40));
     return m;
+  }
+  // The world of this server will end. Everybody sees when, counted in beats, because the clock of a phone can be wrong.
+  announce(p) {
+    if (!p) { this.end = null; return; }
+    const due = this.R.t + Math.round(p.left);
+    if (!this.end || Math.abs(this.end.due - due) > 2 || this.end.why !== p.why) { this.end = { due, why: p.why, back: p.back }; this.stir = true; }
   }
   view(full) {
     const now = this.entries(), set = {}, del = [];

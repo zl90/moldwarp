@@ -15,6 +15,11 @@ export class Players {
     }
     return this;
   }
+  async again() { // the file changed, because the server has a new world. Everybody who is here now stays the same person
+    const l = await this.folder.json('players.json', {});
+    for (const id in this.all) this.all[id].side = l[id] ? l[id].side : 0;
+    for (const id in l) if (!this.all[id]) { this.all[id] = l[id]; for (const [h] of l[id].passes) this.passes.set(h, id); }
+  }
   save() { return this.folder.saveJson('players.json', this.all); }
   welcome({ id, name }) { // somebody with a true ticket
     const p = this.all[id] = this.all[id] || { id, side: 0, passes: [] }, pass = randomBytes(32).toString('hex'), h = hashOf(pass);

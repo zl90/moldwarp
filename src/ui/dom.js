@@ -59,7 +59,7 @@ export function sheet(title, draw, o = {}) {
     if (sheetState.painter) body.querySelectorAll('canvas[data-s]').forEach(sheetState.painter);
     if (o.after) o.after(body);
   };
-  el.className = `bark ${o.tall ? 'tall' : ''} ${el.hidden ? 'rise' : ''}`;
+  el.className = `bark ${o.tall ? 'tall' : ''} ${o.cls || ''} ${el.hidden ? 'rise' : ''}`;
   el.style.transform = '';
   el.innerHTML = `<header>${o.back ? btn(ic('left'), o.back, { ...o.backData, aria: 'Back' }) : ''}<h2>${esc(title)}</h2>${o.head || ''}${btn(ic('close'), 'close', { aria: 'Close' })}</header>${o.tabs ? `<div class="tabs">${o.tabs}</div>` : ''}<div class="body"></div>`;
   el.hidden = false;

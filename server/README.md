@@ -96,8 +96,8 @@ At the first start, a server writes its choice to `server.json` in its data fold
 | Rule | Meaning | Usual value |
 | --- | --- | --- |
 | `pvp` | Players can attack each other | `false` |
-| `size` | `pocket`, `small`, `medium` or a larger size of world | `small` |
-| `years` | Years of history before the first player comes | `100` |
+| `size` | `pocket`, `small`, `medium`, `large`, `huge` or `vast` | `vast` |
+| `years` | Years of history before the first player comes | `200` |
 | `cap` | The number of places, 100 at most | `100` |
 | `hosts` | The most war parties that a burrow can send out | `3` |
 | `warn` | Seconds between a siege and the assault, if the defender plays | `60` |
@@ -106,7 +106,30 @@ At the first start, a server writes its choice to `server.json` in its data fold
 | `stale` | Seconds of absence after which a new player can take the place | `2592000` |
 | `shieldDays`, `shieldFolk` | A burrow is safe from players until it has this age and this many folk | `28`, `12` |
 
-You can change every rule except `size` and `years` later.
+You can change every rule except `size` and `years` later. To change those two, give the server a new world.
+
+A vast world has 384 × 288 squares, which is 36 times the land of a small one. It has about 700 towns and 30 enemy warlords.
+
+## Give a server a new world
+
+A reset gives a server a new map, a new history and no burrows. The accounts stay, because the directory holds them. The old world also stays, in the folder `old` inside the data folder of the server.
+
+    npm run world                                             # show the servers and their worlds
+    npm run world -- reset free --in 30m --why "A larger map" # new world in 30 minutes
+    npm run world -- cancel free                              # stop a planned reset
+    npm run world -- restore free 2026-12-27-150000           # bring an old world back
+
+- The servers can keep running. You do not need to restart them.
+- Players see a bar that counts down, and your text. When the time is up, their page goes to the new world without a new sign-in.
+- The usual warning is 10 minutes. `--in` changes it, and `--now` skips it.
+- `all` in place of a name resets every server.
+- `--size`, `--years`, `--seed`, `--name` and `--about` change the new world. Without them, the server keeps its size and years.
+- If the server is stopped, it makes the new world at its next start.
+- If the server stops in the middle of a reset, it completes the reset at its next start.
+- A restore also keeps the world that it replaces.
+- To free disk space, delete folders from `old`. You cannot bring those worlds back.
+
+With Docker, run the tool inside the container of the server. `docker compose exec free node server/world.mjs` shows the server and its name.
 
 ## Care
 
@@ -125,10 +148,10 @@ This version does not read the data of the 3.2.0 server. Accounts and worlds fro
 
 | What | Measured |
 | --- | --- |
-| Mean time of a step | 27 ms |
-| Share of one processor core | 33% |
-| Memory | 1 GB |
-| Traffic to each player | 30 KB a second |
+| Mean time of a step | 32 ms |
+| Share of one processor core | 36% |
+| Memory | 0.8 GB |
+| Traffic to each player | 30 KB a second, after a download of 2 MB for the world |
 | After a crash, until all 100 players are back | 2 s |
 
 The burrows in this check are young. `npm run load` measures burrows that are older and busier. A small rented machine is often two to four times slower than this laptop, so run both checks on it.

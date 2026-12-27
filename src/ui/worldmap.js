@@ -1,7 +1,7 @@
 // World map view: a pannable, zoomable canvas with several layers, in pixel art or in ASCII.
 import { BIOMES } from '../data/biomes.js';
 import { PEOPLES } from '../world/peoples.js';
-import { WW, WH, WN, useWorld, wx, wy, wdist } from '../world/dims.js';
+import { WW, WH, WN, useWorld, wx, wy } from '../world/dims.js';
 import { ROCKS, ROCK } from '../world/lands.js';
 import { shade } from '../art/paint.js';
 import { hash2 } from '../rng.js';
@@ -67,19 +67,57 @@ function blightColour(v) {
   return v < .34 ? '#5cc09c' : '#5a6a5c';
 }
 
-// The land never changes, so it is painted once per layer and graphics mode.
-let base = null, baseKey = '';
-function paintBase(w, layer, ascii) {
+// The land never changes, so it is painted once per layer and graphics mode. A vast world is too large for one picture, so it has
+// a small picture of everything for the view from afar, and pieces of PART × PART squares, painted when somebody looks at them.
+const PART = 24, KEEP = 170, FAR = 3;
+let base = null, baseKey = '', parts = new Map();
+const isVast = () => WN > 30000;
+function fresh(w, layer, ascii) {
   const key = `${w.seed}|${w.ww}|${layer}|${ascii}`;
-  if (key === baseKey) return base;
-  baseKey = key;
-  base = document.createElement('canvas');
-  base.width = WW * C; base.height = WH * C;
-  const x = base.getContext('2d');
+  if (key === baseKey) return false;
+  baseKey = key; base = null; parts = new Map();
+  return true;
+}
+function board(wide, high) { const c = document.createElement('canvas'); c.width = wide; c.height = high; return [c, c.getContext('2d')]; }
+function paintBase(w, layer, ascii) {
+  fresh(w, layer, ascii);
+  if (base) return base;
+  const [c, x] = board(WW * C, WH * C);
+  paintSquares(x, w, layer, ascii, 0, 0, WW, WH);
+  base = c;
+  return base;
+}
+function paintPart(w, layer, ascii, X, Y) {
+  const k = X + Y * 1000, old = parts.get(k);
+  if (old) { parts.delete(k); parts.set(k, old); return old; } // the last one used goes to the end
+  const [c, x] = board(PART * C, PART * C);
+  x.translate(-X * PART * C, -Y * PART * C);
+  paintSquares(x, w, layer, ascii, X * PART, Y * PART, Math.min(WW, (X + 1) * PART), Math.min(WH, (Y + 1) * PART));
+  parts.set(k, c);
+  if (parts.size > KEEP) parts.delete(parts.keys().next().value);
+  return c;
+}
+function paintFar(w, layer, ascii) {
+  if (base) return base;
+  const [c, x] = board(WW * FAR, WH * FAR), dim = layer === 'civ' || layer === 'faith', art = layer === 'biome' || dim;
+  for (let i = 0; i < WN; i++) {
+    const X = wx(i) * FAR, Y = wy(i) * FAR, b = w.biome[i], h = hash2(i, 1, 1), wet = WET.has(b);
+    let col = layerColour(w, i, layer);
+    if (w.blight[i] > .64 && art && !wet) col = shade(col, -.3);
+    px(x, ascii ? shade(BIOMES[b].c, -.45) : col, X, Y, FAR, FAR);
+    if (!art || ascii) continue;
+    if (b === 'mountain') { px(x, '#b8b8c4', X, Y, 2, 1); px(x, '#5a5a66', X + 1, Y + 2, 2, 1); } else if (!wet) px(x, shade(col, h > .5 ? .1 : -.14), X + (h * 9 | 0) % 3, Y + (h * 27 | 0) % 3, b === 'forest' || b === 'pine' || b === 'fernwood' ? 2 : 1, 1);
+    if (w.river[i] && !wet) px(x, '#4c90d0', X, Y + 1, FAR, w.river[i]);
+  }
+  if (dim && !ascii) { x.fillStyle = 'rgba(12,10,18,.5)'; x.fillRect(0, 0, c.width, c.height); }
+  base = c;
+  return base;
+}
+function paintSquares(x, w, layer, ascii, x0, y0, x1, y1) {
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 12px "DejaVu Sans Mono", Menlo, Consolas, monospace';
   const dim = layer === 'civ' || layer === 'faith', art = layer === 'biome' || dim;
-  for (let i = 0; i < WN; i++) {
-    const X = wx(i) * C, Y = wy(i) * C, b = w.biome[i];
+  for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) {
+    const i = xx + yy * WW, X = xx * C, Y = yy * C, b = w.biome[i];
     let col = layerColour(w, i, layer);
     if (w.blight[i] > .64 && art && !WET.has(b)) col = shade(col, -.3);
     if (ascii) { px(x, '#0a0a10', X, Y, C, C); x.fillStyle = dim ? shade(col, -.5) : col; x.fillText(BIOMES[b].g, X + 6, Y + 7); continue; }
@@ -88,9 +126,8 @@ function paintBase(w, layer, ascii) {
     shore(x, w, i, X, Y, b);
     if (ICON[b]) ICON[b](x, X, Y, i + ((hash2(i, 1, 1) * 9) | 0), w);
   }
-  drawRivers(x, w, ascii);
-  if (dim && !ascii) { x.fillStyle = 'rgba(12,10,18,.5)'; x.fillRect(0, 0, base.width, base.height); }
-  return base;
+  drawRivers(x, w, ascii, x0 - 1, y0 - 1, x1 + 1, y1 + 1);
+  if (dim && !ascii) { x.fillStyle = 'rgba(12,10,18,.5)'; x.fillRect(x0 * C, y0 * C, (x1 - x0) * C, (y1 - y0) * C); }
 }
 function shore(x, w, i, X, Y, b) {
   if (WET.has(b)) return;
@@ -100,8 +137,9 @@ function shore(x, w, i, X, Y, b) {
   if (wy(i) && w.biome[i - WW] === 'sea') px(x, s, X, Y, C, 1);
   if (wy(i) < WH - 1 && w.biome[i + WW] === 'sea') px(x, s, X, Y + C - 1, C, 1);
 }
-function drawRivers(x, w, ascii) {
-  for (let i = 0; i < WN; i++) {
+function drawRivers(x, w, ascii, x0, y0, x1, y1) {
+  for (let yy = Math.max(0, y0); yy < Math.min(WH, y1); yy++) for (let xx = Math.max(0, x0); xx < Math.min(WW, x1); xx++) {
+    const i = xx + yy * WW;
     if (w.volc[i]) { px(x, '#4a2020', wx(i) * C + 3, wy(i) * C + 3, 6, 6); px(x, '#ff6030', wx(i) * C + 4, wy(i) * C + 3, 4, 3); }
     if (!w.river[i] || WET.has(w.biome[i])) continue;
     const X = wx(i) * C + 6, Y = wy(i) * C + 6, d = w.down[i];
@@ -143,6 +181,9 @@ export class WorldMap {
   get dpr() { return Math.min(3, window.devicePixelRatio || 1); }
   get fit() { return Math.min(this.cv.clientWidth / (WW * C), this.cv.clientHeight / (WH * C)) || 1; }
   get scale() { return this.fit * this.zoom; }
+  get big() { return Math.max(1, WW / 64); } // how many times wider than a small world
+  get near() { return this.zoom / this.big; } // how close the view is, with the same meaning in every size of world
+  closer(n) { this.zoom = Math.max(n * this.big, this.zoom); }
   resize() {
     const r = this.dpr, mid = this.half && [this.x + this.half[0], this.y + this.half[1]]; // keep the middle in the middle
     if (mid) { this.x = mid[0] - this.cv.clientWidth / this.scale / 2; this.y = mid[1] - this.cv.clientHeight / this.scale / 2; }
@@ -157,7 +198,7 @@ export class WorldMap {
   }
   zoomAt(px0, py0, f) {
     const s = this.scale, X = px0 / s + this.x, Y = py0 / s + this.y;
-    this.zoom = Math.max(1, Math.min(12, this.zoom * f));
+    this.zoom = Math.max(1, Math.min(12 * this.big, this.zoom * f));
     this.x = X - px0 / this.scale; this.y = Y - py0 / this.scale;
     this.clamp(); this.draw();
   }
@@ -214,7 +255,7 @@ export class WorldMap {
     x.imageSmoothingEnabled = s < 1;
     px(x, '#07070c', 0, 0, cv.width, cv.height);
     x.setTransform(s, 0, 0, s, -this.x * s, -this.y * s);
-    x.drawImage(paintBase(w, this.layer, this.ascii), 0, 0);
+    this.land(x, s);
     if (this.layer === 'civ') this.territory(x);
     if (this.under) this.under(x, C);
     this.roads(x);
@@ -222,35 +263,51 @@ export class WorldMap {
     this.sites(x);
     if (this.layer !== 'civ') this.beasts(x);
     if (this.over) this.over(x, C);
-    if (this.layer !== 'civ' && !this.snap && (this.zoom >= 2 || this.more)) this.names(x);
+    if (this.layer !== 'civ' && !this.snap && (this.near >= 2 || this.more)) this.names(x);
     if (this.sel >= 0) { x.strokeStyle = '#fff0a0'; x.lineWidth = 2; x.strokeRect(wx(this.sel) * C - 1, wy(this.sel) * C - 1, C + 2, C + 2); }
+  }
+  land(x, s) {
+    const { w } = this;
+    if (!isVast()) { x.drawImage(paintBase(w, this.layer, this.ascii), 0, 0); return; }
+    fresh(w, this.layer, this.ascii);
+    const step = PART * C, vw = this.cv.width / s, vh = this.cv.height / s;
+    if (s * C < 6.5) { x.imageSmoothingEnabled = s * C < FAR; x.drawImage(paintFar(w, this.layer, this.ascii), 0, 0, WW * C, WH * C); return; }
+    for (let Y = Math.max(0, Math.floor(this.y / step)); Y * step < Math.min(WH * C, this.y + vh); Y++) for (let X = Math.max(0, Math.floor(this.x / step)); X * step < Math.min(WW * C, this.x + vw); X++) x.drawImage(paintPart(w, this.layer, this.ascii, X, Y), X * step, Y * step);
+  }
+  seen(i, more = 1) { // is this square in view, or close to it?
+    const X = wx(i) * C, Y = wy(i) * C, m = more * C, s = this.scale;
+    return X > this.x - m && Y > this.y - m && X < this.x + this.cv.clientWidth / s + m && Y < this.y + this.cv.clientHeight / s + m;
   }
   list() { // sites as [site, civ, pop], now or at a replayed moment
     const { w } = this;
     if (this.snap) return this.snap.s.map(([s, c, p]) => [w.sites[s], c, p]);
     return w.sites.map(s => [s, s.civ, s.pop]);
   }
-  territory(x) {
-    const { w } = this, L = this.list().filter(q => q[2] > 0);
-    for (const [s, c, p] of L) {
-      const r = 2 + Math.sqrt(p) / 4.4, X = wx(s.at), Y = wy(s.at);
-      x.fillStyle = `${w.civs[c].col}60`;
-      for (let dy = -Math.ceil(r); dy <= r; dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) {
-        const a = X + dx, b = Y + dy, d = Math.hypot(dx, dy);
-        if (d > r || a < 0 || b < 0 || a >= WW || b >= WH) continue;
-        const i = a + b * WW;
-        if (WET.has(w.biome[i]) || L.some(q => q[0] !== s && wdist(q[0].at, i) < d)) continue;
-        x.fillRect(a * C, b * C, C, C);
+  territory(x) { // each square belongs to the nearest town that reaches it. The picture has one point for each square
+    const { w } = this, key = this.snap || w;
+    if (this.owned !== key) {
+      const best = new Float32Array(WN).fill(1e9), [c, y] = board(WW, WH), of = new Int32Array(WN).fill(-1);
+      for (const [s, civ, p] of this.list()) {
+        if (p <= 0) continue;
+        const r = 2 + Math.sqrt(p) / 4.4, X = wx(s.at), Y = wy(s.at), n = Math.ceil(r);
+        for (let b = Math.max(0, Y - n); b <= Math.min(WH - 1, Y + n); b++) for (let a = Math.max(0, X - n); a <= Math.min(WW - 1, X + n); a++) {
+          const i = a + b * WW, d = Math.hypot(a - X, b - Y);
+          if (d <= r && d < best[i] && !WET.has(w.biome[i])) { best[i] = d; of[i] = civ; }
+        }
       }
+      for (let i = 0; i < WN; i++) if (of[i] >= 0) px(y, `${w.civs[of[i]].col}70`, wx(i), wy(i), 1, 1);
+      this.owned = key; this.owners = c;
     }
+    const was = x.imageSmoothingEnabled;
+    x.imageSmoothingEnabled = false; x.drawImage(this.owners, 0, 0, WW * C, WH * C); x.imageSmoothingEnabled = was;
   }
   roads(x) {
     const { w } = this;
-    if (this.snap || !w.roads.length) return;
+    if (this.snap || !w.roads.length || this.near < .45) return;
     x.strokeStyle = this.layer === 'faith' ? '#ffd870' : 'rgba(214,180,120,.75)'; x.lineWidth = this.layer === 'faith' ? 3 : 1.6;
     x.setLineDash([4, 2]);
     for (const r of w.roads) {
-      if (w.sites[r.a].pop <= 0 || w.sites[r.b].pop <= 0) continue;
+      if (w.sites[r.a].pop <= 0 || w.sites[r.b].pop <= 0 || !(this.seen(w.sites[r.a].at, 12) || this.seen(w.sites[r.b].at, 12))) continue;
       x.beginPath();
       r.p.forEach((i, k) => (k ? x.lineTo(wx(i) * C + 6, wy(i) * C + 6) : x.moveTo(wx(i) * C + 6, wy(i) * C + 6)));
       x.stroke();
@@ -261,6 +318,7 @@ export class WorldMap {
     const { w } = this;
     x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = 'bold 13px "DejaVu Sans Mono", Menlo, monospace';
     for (const [s, c, p] of this.list()) {
+      if (!this.seen(s.at)) continue;
       const X = wx(s.at) * C, Y = wy(s.at) * C;
       if (s.kind === 'spire' && s.ruin === null) { px(x, '#0c0814', X + 3, Y, 6, 12); px(x, '#a070f0', X + 5, Y + 2, 2, 8); px(x, '#e0c0ff', X + 5, Y + 2, 2, 2); continue; }
       if (p > 0) {
@@ -276,10 +334,12 @@ export class WorldMap {
     for (const m of w.marks || []) L.push([m.k === 'river' ? this.midway(m) : m.at, m.n.replace(/^the /, ''), m.k === 'river' ? m.len * .7 : 7, m.k === 'river' || m.k === 'lake' ? '#a8d8ff' : '#e8d8f0']);
     if (this.more) L.push(...this.more());
     x.font = `600 ${f}px system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = f * .28; x.lineJoin = 'round'; x.strokeStyle = 'rgba(10,8,16,.85)';
-    const least = 26 / this.zoom ** 1.5;
+    const least = Math.min(29, 26 / this.near ** 1.5);
     for (const [i, n, v, c] of L.sort((a, b) => b[2] - a[2])) {
+      if (v < least) break;
+      if (!this.seen(i, 8)) continue;
       const X = (wx(i) + .5) * C, Y = wy(i) * C - 1.5 - f * .6, h = x.measureText(n).width / 2 + f * .3;
-      if (v < least || X - h < this.x || X + h > this.x + vw || Y < this.y + f || Y > this.y + vh || box.some(b => Math.abs(b[0] - X) < b[2] + h && Math.abs(b[1] - Y) < f * 1.25)) continue;
+      if (X - h < this.x || X + h > this.x + vw || Y < this.y + f || Y > this.y + vh || box.some(b => Math.abs(b[0] - X) < b[2] + h && Math.abs(b[1] - Y) < f * 1.25)) continue;
       box.push([X, Y, h]);
       x.strokeText(n, X, Y); x.fillStyle = c; x.fillText(n, X, Y);
     }

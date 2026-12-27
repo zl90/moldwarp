@@ -33,7 +33,7 @@ const cpu = async () => { const c = spawn('ps', ['-o', 'time=,rss=', '-p', child
 const all = [], seats = [], cache = { m: new Map(), get(k) { return Promise.resolve(this.m.get(k)); }, set(k, v) { this.m.set(k, v); return Promise.resolve(); } }, bytes = { n: 0 };
 const count = w => { if (w.ws && !w.ws.counted) { w.ws.counted = 1; w.ws.addEventListener('message', e => { bytes.n += typeof e.data === 'string' ? e.data.length : e.data.byteLength; }); } };
 async function come(d, still) { for (;;) { const v = await visit(d, 'free', { cache, still }); if (v.why && /Too many tries/.test(v.why)) { await wait(3000); continue; } return v; } }
-const spots = w => { useWorld(w); const l = []; for (let i = 0; i < w.ww * w.wh; i++) { const s = siteInfo(w, i % w.ww, Math.floor(i / w.ww)); if (s.ok) l.push(i); } return l.sort((a, b) => (a * 7919) % 1009 - (b * 7919) % 1009); };
+const spots = w => { useWorld(w); const l = []; for (let i = 0, step = Math.ceil(w.ww * w.wh / 4001); i < w.ww * w.wh; i += step) { const s = siteInfo(w, i % w.ww, Math.floor(i / w.ww)); if (s.ok) l.push(i); } return l.sort((a, b) => (a * 7919) % 1009 - (b * 7919) % 1009); };
 let land = null;
 const t0 = performance.now();
 for (let k = 0; k < many; k++) {

@@ -2,12 +2,12 @@
 import { UNITS, ITEMS, M } from '../data.js';
 import { rnd, ri, pick } from '../rng.js';
 import { TRAITS, PEO } from '../sim/warlord.js';
-import { hordeName } from '../world/peoples.js';
+import { hordeName, fresh } from '../world/peoples.js';
 
 const ARMS = ['sword', 'axe', 'spear', 'maul', 'dagger'];
 const CAPTAINS = ['Rusktooth', 'Splitear', 'Vane', 'Mags', 'Dregg', 'Sallow', 'Nettleback', 'Hobb', 'Skewer', 'Marl'];
-const LORDS = ['Skarn', 'Vorgle', 'Mirka', 'Drusk', 'Sable', 'Ragna', 'Hexley', 'Grimma', 'Korrow', 'Vashti', 'Snell', 'Ulric', 'Brannoc', 'Tesk', 'Yarrow'];
-const BY = ['Halfgrin', 'of the Nine Knives', 'Candlesnuff', 'the Unbidden', 'Greytooth', 'Coldbroth', 'the Second-Worst', 'Doorbreaker', 'Never-Full', 'Sootmantle', 'the Patient', 'Three-Crows'];
+const LORDS = ['Skarn', 'Vorgle', 'Mirka', 'Drusk', 'Sable', 'Ragna', 'Hexley', 'Grimma', 'Korrow', 'Vashti', 'Snell', 'Ulric', 'Brannoc', 'Tesk', 'Yarrow', 'Gorsk', 'Hagga', 'Lothar', 'Morwen', 'Pike', 'Quillon', 'Rusk', 'Shale', 'Thane', 'Urda', 'Varg', 'Wrenna', 'Zoltan', 'Bracken', 'Cinder', 'Dagna', 'Eskil', 'Fenrick', 'Ivor', 'Jorund'];
+const BY = ['Halfgrin', 'of the Nine Knives', 'Candlesnuff', 'the Unbidden', 'Greytooth', 'Coldbroth', 'the Second-Worst', 'Doorbreaker', 'Never-Full', 'Sootmantle', 'the Patient', 'Three-Crows', 'Long-Shadow', 'the Hammer', 'Red-Eye', 'of the Black Ford', 'Ironbelly', 'the Quiet'];
 const KIND = { weasel: 'weasel', fox: 'foxguard', rat: 'rat', stoat: 'weasel', wildcat: 'rat' };
 function metalOf(y) {
   if (y > 2) return 'iron';
@@ -33,10 +33,10 @@ export function hordeMen(R, nid, n, p, y, o = {}) {
   }
   return l;
 }
-export function newLord(R, taken = []) {
+export function newLord(R, taken = [], hordes = []) {
   let n = '';
   for (let k = 0; k < 40; k++) { n = `${pick(R, LORDS)} ${pick(R, BY)}`; if (!taken.some(t => t.split(' ')[0] === n.split(' ')[0])) break; }
-  return { n, sp: pick(R, Object.keys(PEO)), horde: hordeName(R), trait: pick(R, Object.keys(TRAITS)), scars: [] };
+  return { n, sp: pick(R, Object.keys(PEO)), horde: fresh(() => hordeName(R), t => hordes.includes(t)), trait: pick(R, Object.keys(TRAITS)), scars: [] };
 }
 export function lordRecord(R, nid, lord, y, power) {
   const metal = y > 1 ? 'iron' : 'bronze';
