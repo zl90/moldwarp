@@ -14,6 +14,7 @@ import { makeCaravan, trade, priceOf, migrants } from '../src/sim/visitors.js';
 import { startHum } from '../src/sim/folk.js';
 import { newSquad, enlist } from '../src/sim/squads.js';
 import { retire } from '../src/sim/sim.js';
+import { obey } from '../src/sim/orders.js';
 import { Bot, start } from './bot.js';
 import { cellKey } from '../src/render/cell.js';
 import { game, run, give, rect, yard, build, comfort, check } from './helpers.js';
@@ -337,4 +338,42 @@ test('a parent with a name of one word has children with a whole name', () => {
   assert.ok(a.kids.length);
   check(G);
   for (const k of a.kids) assert.match(G.unitById.get(k).name, /^\S+ \S+$/);
+});
+test('a squad takes up its earlier order when its target is gone', () => {
+  const G = game(), y = yard(G), sq = newSquad(G), men = C.folk(G).filter(u => !u.child).slice(0, 2);
+  for (const u of men) enlist(G, u, sq);
+  const at = y.x0 + 5 + (y.y0 + 5) * W + y.z * L, foe = () => addUnit(G, 'fox', y.x0 + 30 + (y.y0 + 20) * W + y.z * L, {});
+  for (const o of [{ k: 'off' }, { k: 'station', at }, { k: 'patrol', pts: [at, at + 3] }, { k: 'train' }]) {
+    obey(G, 'sqorder', { s: sq.id, o });
+    const a = foe(), b = foe();
+    obey(G, 'sqorder', { s: sq.id, o: { k: 'kill', who: a.id } });
+    obey(G, 'sqorder', { s: sq.id, o: { k: 'kill', who: b.id } }); // another target does not make them forget
+    assert.equal(sq.order.who, b.id);
+    for (const f of [a, b]) { f.gone = true; G.unitById.delete(f.id); }
+    for (let k = 0; k < 90 && sq.order.k === 'kill'; k++) { live(G, 10, 10); }
+    assert.deepEqual(sq.order, o);
+  }
+});
+test('urgent marks come before everyday work, and a second stroke changes the priority', () => {
+  const set = prio => { // loose rocks and ripe work beside the moles, and the marks far away
+    const G = game(), y = yard(G), far = rect(y.x0 + 30, y.y0 + 18, y.x0 + 33, y.y0 + 20);
+    give(G, 'boulder', 'granite', 60, {}, at(y.x0 + 6, y.y0 + 6, y.z));
+    addZone(G, 'stock', rect(y.x0 + 8, y.y0 + 4, y.x0 + 17, y.y0 + 9), y.z, { cats: { stone: 1 } });
+    for (let x = far.x0; x <= far.x1; x++) for (let k = far.y0; k <= far.y1; k++) C.setTile(G, at(x, k, y.z), T.WALL, M.granite);
+    for (const [n, u] of C.folk(G).entries()) u.i = u.from = at(y.x0 + 5 + n, y.y0 + 5, y.z); // beside the rocks
+    designate(G, 'dig', far, y.z, 1, prio);
+    return { G, y, far };
+  };
+  const spent = prio => { const { G } = set(prio); let t = 0; while (G.desig.size && t < 6000) { live(G, 25, 25); t += 25; } check(G); return t; };
+  const first = spent(-1), usual = spent(0);
+  assert.ok(first < 900 && first < usual, `urgent ${first}, normal ${usual}`);
+  const { G, y, far } = set(0);
+  assert.equal(designate(G, 'dig', far, y.z, 1, 0), 0);
+  assert.equal(designate(G, 'dig', far, y.z, 1, -1), 12);
+  assert.ok([...G.desig.values()].every(d => d.p === -1));
+  const p = C.folk(G)[0]; // the hurt do not wait for the digging
+  addWound(G, p, 12, 3, 'cut'); p.abed = 1;
+  let tended = false;
+  for (let k = 0; k < 40 && !tended; k++) { live(G, 5, 5); tended = C.folk(G).some(u => u.job && u.job.type === 'tend'); }
+  assert.ok(tended, 'nobody helped');
 });

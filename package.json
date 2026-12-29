@@ -1,6 +1,6 @@
 {
   "name": "moldwarp",
-  "version": "4.4.1",
+  "version": "4.4.2",
   "private": true,
   "type": "module",
   "description": "An original woodland colony simulation for mobile browsers",
@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "test": "node --test --test-timeout=300000 test/*.test.js",
     "e2e": "node scripts/touch-check.cjs",
+    "notices": "node scripts/notices-check.cjs",
     "player": "node scripts/player-check.cjs",
     "desk": "node scripts/desk-check.cjs",
     "war": "node scripts/war-check.cjs",

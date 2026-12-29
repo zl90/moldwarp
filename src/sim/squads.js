@@ -89,7 +89,7 @@ SPECIAL.quiver = (G, u, j) => {
 const GUARD = 14;
 export const nearPost = (at, i, more = 0) => dist(at, i) <= (Z(at) === Z(i) ? GUARD : 3) + more;
 function target(G, u, s) {
-  if (s.order.k === 'kill') { const f = G.unitById.get(s.order.who); if (f && !f.gone) return f; s.order = { k: 'train' }; say(G, `${s.n}: their target is gone, so they went back to training.`, 1); }
+  if (s.order.k === 'kill') { const f = G.unitById.get(s.order.who); if (f && !f.gone) return f; s.order = s.order.then || { k: 'train' }; say(G, `${s.n}: their target is gone. Their order is again: ${ORDERS[s.order.k]}.`, 1); }
   const at = s.order.k === 'station' ? s.order.at : -1, reach = G.alarm || G.raid ? 70 : 24, c = comps(G);
   let b = null, bd = reach;
   for (const f of G.foes) { if (f.gone || !hostile(f) || f === u) continue; const d = dist(u.i, f.i); if (d < bd && (at < 0 || d < 3 || nearPost(at, f.i)) && (c[f.i] === c[u.i] || sees(G, u.i, f.i))) { bd = d; b = f; } }

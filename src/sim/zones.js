@@ -20,7 +20,7 @@ function unmark(G, i) {
 }
 function one(G, tool, i, prio) {
   const t = G.tile[i], hid = !G.seen[i], m = MATS[G.mat[i]], fl = G.flag[i], rock = hid || (t === T.WALL && m.k !== 'bedrock'), bare = (t === T.FLOOR || t === T.SHRUB || t === T.RAMP) && !G.bAt[i] && G.water[i] < 4 && !(fl & (F.SOURCE | F.ICE));
-  const put = k => { const o = G.desig.get(i); if (o && o.t === k) return false; unmark(G, i); G.desig.set(i, { t: k, w: 0, fail: 0, p: prio }); return true; };
+  const put = k => { const o = G.desig.get(i); if (o && o.t === k) { if (o.p === prio) return false; o.p = prio; return true; } unmark(G, i); G.desig.set(i, { t: k, w: 0, fail: 0, p: prio }); return true; };
   const o = G.desig.get(i);
   switch (tool) {
     case 'cancel': return unmark(G, i);

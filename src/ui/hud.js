@@ -17,13 +17,14 @@ import { drawPeers } from './guild.js';
 import { partiesOut } from './war.js';
 import { drawSky, drawCore, coreTouch, coreSize } from './gauge.js';
 import { wearSeason, acorn, face } from './skin.js';
+import { drawNotices } from './notices.js';
 
 const NAV = [['dig', 'Dig', 'i:pick:#c0a080'], ['build', 'Build', 'b:mason'], ['areas', 'Zones', 'i:bin:#a87c48'], ['folk', 'Folk', 'f:mole'], ['stores', 'Goods', 'i:barrel:#a87c48'], ['more', 'More', 'i:gear:#c0b080']];
 const away = () => !ours(); // on a battlefield, or in the burrow of somebody else
 export function drawHud() {
   const G = app.G;
   $('#hud').innerHTML = `<div id="top"><canvas id="sky" width="22" height="22"></canvas><div class="info"><div class="nm" id="hname"></div><div class="st" id="hstat"></div></div></div>
-  <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" tabindex="0" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Show pictures or letters' })}${away() ? '' : btn(ic('areas'), 'overlay', { aria: 'Show zones' }) + btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="peers" hidden></div><div id="ways"></div><div id="dock"></div>`;
+  <div id="side"><div class="rail deep">${btn(ic('up'), 'zup', { aria: 'Up one level' })}<div id="core" tabindex="0" role="slider" aria-label="Level" aria-orientation="vertical" aria-valuemin="${-BASE}" aria-valuemax="${D - 1 - BASE}"><canvas width="${coreSize[0]}" height="${coreSize[1]}"></canvas><span id="hz"></span></div>${btn(ic('down'), 'zdown', { aria: 'Down one level' })}</div><div class="rail">${btn('', 'look', { aria: 'Show pictures or letters' })}${away() ? '' : btn(ic('areas'), 'overlay', { aria: 'Show zones' }) + btn(ic('bell'), 'alarm', { cls: 'al', aria: 'Alarm: everyone inside' })}</div></div><div id="peers" hidden></div><div id="notes"></div><div id="ways"></div><div id="dock"></div>`;
   coreTouch($('#core canvas'), z => { if (z !== V.z) app.level(z - V.z); });
   new ResizeObserver(() => { const d = $('#dock'); if (d) document.documentElement.style.setProperty('--dock', `${d.offsetHeight}px`); }).observe($('#dock'));
   new ResizeObserver(([e]) => { e.target.classList.toggle('tight', e.contentRect.height < 290); }).observe($('#side')); // no room for one column
@@ -54,6 +55,7 @@ export function tickHud(force) {
   const G = app.G;
   if (!G || !$('#hname')) return;
   drawWays();
+  drawNotices(!away(), force);
   if (away()) { tickBattle(G, force); return; }
   const ms = folk(G), food = countFood(G), drink = countDrink(G), low = ms.length * 4, mood = ms.length ? ms.reduce((a, u) => a + u.mood, 0) / ms.length : 0;
   const h = Math.floor(hour(G)), z = V.z - BASE, lev = z > 0 ? `+${z}` : `${z}`;

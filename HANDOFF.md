@@ -103,6 +103,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm run years`, `soak`, `lands`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
+- `npm run notices` checks the notices at the left edge in four sizes of screen.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
 - To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`. Add `war` after the size to audit only the shared war. With `ALL=1`, it keeps a picture and the words of every screen, which helps a review of the text.
 
@@ -113,6 +114,13 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - The game plays in the WebKit engine on a computer. Nobody has tested it on a real iPhone.
 - The scripted player tests balance for about three game years.
 - A floor or a roof reaches only a few tiles from its wall or pillar, so wide halls need pillars above the ground too.
+
+## Notices
+
+- A toast goes away by itself. A notice stays until the player opens it or closes it.
+- `src/ui/matters.js` decides what is important enough for a notice. It reads the state of the burrow, the guild and the news.
+- `EVENTS` in that file matches the text of the news. If you change such a text in `src/sim/`, change the pattern too. `test/notices.test.js` finds a text that is gone.
+- `src/ui/notices.js` draws the notices. The browser remembers what the player closed, for each burrow.
 
 ## Mouse and keyboard
 

@@ -8,6 +8,7 @@ import { $, on, fire, toast, holdToasts, freeToasts, sweepToasts, setToastTap, s
 import { wearAll } from './ui/skin.js';
 import { V, app } from './ui/state.js';
 import { paint } from './ui/icons.js';
+import { drawNotices } from './ui/notices.js';
 import { drawHud, tickHud, drawDock, setTool, applyTool, previewRect } from './ui/hud.js';
 import { inspect } from './ui/look.js';
 import './ui/manage.js';
@@ -276,7 +277,8 @@ app.tell = n => {
   sound(n.lvl > 1 ? 'warn' : 'note');
 };
 function alert_(lvl, txt, i) {
-  if (lvl) { toast(txt, lvl, i); sound(lvl > 1 ? 'warn' : 'note'); }
+  const asked = ours() && drawNotices(true).some(k => k[0] === 'p'); // the notice says it already
+  if (lvl) { if (!asked || lvl > 1) toast(txt, lvl, i); sound(lvl > 1 ? 'warn' : 'note'); }
 }
 app.start = (world, site, plan, name) => app.found(site, plan, name);
 app.leaveGame = () => {

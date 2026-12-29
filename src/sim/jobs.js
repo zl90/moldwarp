@@ -65,7 +65,7 @@ const DLAB = { dig: 'dig', stair: 'dig', ramp: 'dig', pit: 'dig', chop: 'chop', 
 
 // ---- choosing work ----
 // Each offer has a cost. The cheapest offer that can be started wins.
-// Urgent dumping (RUSH) comes before everyday work at any cost, but not before levers and siege engines (HOLD) or the care of the hurt.
+// Urgent marks and urgent dumping (RUSH) come before everyday work at any cost, but not before levers and siege engines (HOLD) or the care of the hurt.
 const RUSH = 1, HOLD = 2;
 class Hunt {
   constructor(G, u) { this.G = G; this.u = u; this.c = comps(G); this.me = this.c[u.i]; this.cost = 1e9; this.go = null; this.top = 0; }
@@ -86,8 +86,12 @@ function tryWork(G, u) {
   if (lab.dig || lab.chop || lab.gather || lab.engrave || lab.build) seekMarks(h, lab);
   seekBuildings(h, lab);
   if (lab.farm) seekFarms(h);
+  if (lab.dig || lab.chop || lab.gather || lab.engrave || lab.build) seekMarks(h, lab, true);
   if (lab.haul) seekHauls(h);
+  const cost = h.cost;
+  if (h.top === RUSH) h.cost = 1e9; // the hurt do not wait, however far away they are
   seekCare(h, lab);
+  if (h.top === RUSH) h.cost = cost;
   seekRiddle(h);
   if (h.top !== RUSH && (lab.herd || lab.butcher || lab.cheese || lab.train)) seekHerds(h, lab);
   if (h.top !== RUSH && h.cost > 60) seekSpare(h, lab);
@@ -96,14 +100,15 @@ function tryWork(G, u) {
   if (ok === false && !u.job) return 'fell through';
   return !!u.job;
 }
-function seekMarks(h, lab) {
+function seekMarks(h, lab, rush = false) { // the urgent marks have a turn of their own, after everyday work
   const { G, u } = h;
   for (const [i, d] of G.desig) {
     const l = DLAB[d.t];
-    if (d.w || d.fail > G.tick || !lab[l]) continue;
+    if (d.w || d.fail > G.tick || !lab[l] || rush !== d.p < 0) continue;
     const cost = dist(u.i, i) + 8 - Math.min(8, skill(u, l)) + (d.p || 0) * 12;
-    if (cost >= h.cost || !allowed(G, u, i) || !h.reach(spots(G, i, d.t))) continue;
-    h.bid(cost, () => { d.w = u.id; assign(G, u, { type: 'desig', d: i, at: i, lab: l }); });
+    const first = rush && h.top === 0; // it takes the place of any everyday work
+    if ((!first && cost >= h.cost) || !allowed(G, u, i) || !h.reach(spots(G, i, d.t))) continue;
+    h.bid(cost, () => { d.w = u.id; assign(G, u, { type: 'desig', d: i, at: i, lab: l }); }, rush ? RUSH : 0);
   }
 }
 function buildSel(b) {

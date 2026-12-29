@@ -85,7 +85,7 @@ function squadOrder(s, { o }, G) {
   if (k === 'train' || k === 'off') s.order = { k };
   else if (k === 'station' && walk(o.at)) s.order = { k, at: o.at };
   else if (k === 'patrol' && Array.isArray(o.pts) && o.pts.length && o.pts.length < 60 && o.pts.every(walk)) s.order = { k, pts: [...o.pts] };
-  else if (k === 'kill' && whole(o.who)) s.order = { k, who: o.who };
+  else if (k === 'kill' && whole(o.who)) s.order = { k, who: o.who, then: s.order.k === 'kill' ? s.order.then : s.order };
   else return false;
   return true;
 }

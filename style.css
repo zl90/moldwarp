@@ -171,13 +171,23 @@ canvas.big.model{display:block;width:100%;height:190px;object-fit:contain;backgr
 #ending[hidden]{display:none}#ending.soon{background:#8f2230}
 #late{position:fixed;z-index:1;top:42%;left:50%;transform:translateX(-50%);padding:8px 18px;font-weight:800;clip-path:var(--nick);pointer-events:none}#late[hidden]{display:none}
 #noline{position:fixed;z-index:1;top:calc(var(--st) + 8px);right:8px;padding:4px 10px;background:#8f2230;color:#fff;font-weight:800;clip-path:var(--nick)}
-#toasts{position:fixed;left:8px;right:62px;top:calc(var(--st) + 82px);display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:460px}
+#toasts{position:fixed;left:8px;right:62px;top:calc(var(--st) + 82px + var(--notes,0px));display:flex;flex-direction:column;gap:6px;pointer-events:none;max-width:460px}
 .toast{display:flex;gap:9px;align-items:flex-start;background:#1c1613;color:#efe8d8;border:2px solid #5c4a3b;clip-path:var(--nick);padding:8px 11px;line-height:1.25;animation:slip .18s ease-out}
 .toast .ic{margin-top:2px;color:#a5cf6a}.toast.l1 .ic{color:#ffc94d}.toast.l2{background:#8e2030;border-color:#e0705c;color:#fff;font-weight:800}.toast.l2 .ic{color:#ffd9a0}
 .toast.go{pointer-events:auto;cursor:pointer}
 @keyframes slip{from{opacity:0;transform:translateX(-14px)}}
 body:has(#sheet:not([hidden])) #toasts{top:calc(var(--st) + 6px);right:8px}body:has(#sheet:not([hidden])) .toast:not(:last-child){display:none}
 body:has(#screen>*):not(:has(#sheet:not([hidden]))) #toasts{top:auto;bottom:calc(var(--sb) + 14px);right:8px}
+
+/* ---------- notices: they stay until the player closes them ---------- */
+#notes{position:fixed;left:8px;right:62px;top:calc(var(--st) + 82px);display:flex;flex-direction:column;align-items:flex-start;gap:5px;pointer-events:none}
+#notes button{pointer-events:auto;min-height:38px;padding:4px 10px;font-size:15px;font-weight:800;text-align:left}
+.note{display:flex;max-width:min(100%,340px)}.note button{text-align:left;display:flex;align-items:center;gap:8px}
+.note button:first-child{flex:1;min-width:0}.note button:last-child{flex:none;width:40px;padding:0;justify-content:center;margin-left:-2px}
+.note span{min-width:0;overflow-wrap:anywhere}.note.l1 button:first-child .ic{color:var(--gold)}
+#notes .l2 button{background:#8e2030;border-color:#e0705c;color:#fff}#notes .l2 .ic{color:#ffd9a0}
+.note.inpage{max-width:none;margin-top:7px}.note.inpage.l2 button:first-child .ic{color:var(--red)}
+body:has(#sheet:not([hidden])) #notes,body:has(#screen>*) #notes{display:none}
 
 /* ---------- small phones ---------- */
 @media(max-width:380px){#sky{display:none}#nav button{font-size:13px}#nav canvas{width:28px;height:28px}h2{font-size:24px}header{gap:7px;padding:8px 10px}.opt>span{width:84px}.grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}.card.pic{gap:7px;padding:8px}}
@@ -188,7 +198,8 @@ body:has(#screen>*):not(:has(#sheet:not([hidden]))) #toasts{top:auto;bottom:calc
 @media(max-height:520px) and (min-width:560px){
   #side{top:calc(var(--st) + 72px)}
   .rail:not(.deep) button{height:38px}
-  #toasts{top:calc(var(--st) + 72px);right:118px}
+  #toasts{top:calc(var(--st) + 72px + var(--notes,0px));right:118px}
+  #notes{top:calc(var(--st) + 72px);right:118px}
   #nav button{min-height:44px;flex-direction:row;gap:6px;font-size:15px}#nav canvas{width:26px;height:26px}
   #tool .hint{margin-bottom:5px;white-space:nowrap;overflow-x:auto;touch-action:pan-x;scrollbar-width:none}#tool .gap{margin-top:6px}#tool{padding-top:4px}.kit button{flex-direction:row;height:42px;gap:6px}
   .planned canvas{display:none}#tool:has(.planned){display:flex;flex-wrap:wrap;gap:4px 12px}#tool>.planned{flex:0 0 100%}#tool:has(.planned)>.row{flex:1 1 auto;min-width:0;margin:0}
@@ -227,7 +238,8 @@ body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(-
 @media(min-width:1040px) and (min-height:521px){body:has(#screen>.warscr):not(:has(#sheet:not([hidden]))) #toasts{right:456px}}
 #peers{position:absolute;left:8px;right:62px;top:calc(var(--st) + 80px);display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;pointer-events:none}#peers[hidden]{display:none}
 #peers button{pointer-events:auto;min-height:34px;padding:3px 9px 4px 7px;font-size:15px;font-weight:800;display:flex;align-items:center;gap:6px;flex:none;white-space:nowrap}#peers .dot{width:12px;height:12px}#peers span{align-self:center;font-weight:800}
-body:has(#peers:not([hidden])):not(:has(#screen>*)):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(--st) + 124px)}
+body:has(#peers:not([hidden])):not(:has(#screen>*)):not(:has(#sheet:not([hidden]))) #toasts{top:calc(var(--st) + 124px + var(--notes,0px))}
+body:has(#peers:not([hidden])) #notes{top:calc(var(--st) + 124px)}
 .code{text-align:center}.code b{font:700 30px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.08em;user-select:all;-webkit-user-select:all}.link{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 
 /* ---------- the list of servers ---------- */
