@@ -35,15 +35,15 @@ function one(G, tool, i, prio) {
       return put(fl & F.SMOOTH ? 'engrave' : 'smooth');
     }
     case 'unmake': return !hid && !!(fl & F.BUILT) && put('unmake');
-    case 'dump': case 'forbid': case 'claim': case 'melt': return markItems(G, tool, i);
+    case 'dump': case 'forbid': case 'claim': case 'melt': return markItems(G, tool, i, prio);
     default: return false;
   }
 }
-function markItems(G, tool, i) {
+function markItems(G, tool, i, prio) {
   let n = 0;
   for (const id of G.itemsAt.get(i) || []) {
     const it = G.items.get(id);
-    if (tool === 'dump') { it.mark = 'dump'; it.forbid = 0; } else if (tool === 'forbid') it.forbid = 1; else if (tool === 'claim') { it.forbid = 0; it.mark = 0; it.melt = 0; } else if (MATS[it.m].k === 'metal' && it.t !== 'bar') it.melt = 1; else continue;
+    if (tool === 'dump') { it.mark = 'dump'; it.dp = prio; it.forbid = 0; } else if (tool === 'forbid') it.forbid = 1; else if (tool === 'claim') { it.forbid = 0; it.mark = 0; it.melt = 0; } else if (MATS[it.m].k === 'metal' && it.t !== 'bar') it.melt = 1; else continue;
     n++;
   }
   return n > 0;

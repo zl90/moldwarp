@@ -87,7 +87,8 @@ export const bRow = b => btn(`${pic(`b:${b.type}`)}<span class="grow"><b>${esc(B
 export const zName = z => z.n || ZONES[z.type].n;
 export const zRow = z => btn(`<i class="dot" style="background:rgb(${ZONES[z.type].c})"></i><span class="grow"><b>${esc(zName(z))}</b><small>${z.tiles.length} tiles, level ${lev(z.tiles[0])}</small></span>`, 'zone', { k: z.id, cls: 'li' });
 export const lev = i => { const n = Z(i) - 23; return n > 0 ? `+${n}` : `${n}`; };
-const flagsOf = it => [it.forbid && 'forbidden', it.mark && 'to be dumped', it.melt && 'to be melted', it.res && it.i >= 0 && 'about to be used'].filter(Boolean).join(', ');
+const DUMPED = { '-1': 'to be dumped first', 0: 'to be dumped', 1: 'to be dumped later' };
+const flagsOf = it => [it.forbid && 'forbidden', it.mark && DUMPED[it.dp || 0], it.melt && 'to be melted', it.res && it.i >= 0 && 'about to be used'].filter(Boolean).join(', ');
 export const iRow = it => btn(`${itemPic(it)}<span class="grow"><b>${esc(cap(itemName(it)))}</b><small>${esc(flagsOf(it)) || `worth ${coins(itemValue(it))}`}</small></span>`, 'item', { k: it.id, cls: 'li' });
 
 // ---------- one thing ----------

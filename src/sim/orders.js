@@ -123,8 +123,8 @@ export const ORDERS = {
   worder: [{ t: 'text', n: 'int' }, (G, a) => orderFor(G, a.t, near(a.n, 1, 500, 1))], wname: [{ k: 'int', n: 'text' }, K((w, a) => { w.name = clean(a.n); })], wdrop: [{ k: 'int' }, K((w, a, G) => dropWork(G, w))],
   alarm: [{}, G => { G.alarm = !G.alarm; return G.alarm; }], peace: [{}, G => { if (!G.realm) G.peace = !G.peace; }],
   // goods
-  iforbid: [{ k: 'int' }, I(it => flip(it, 'forbid'))], idump: [{ k: 'int' }, I(it => { it.mark = it.mark ? 0 : 'dump'; it.forbid = 0; })], imelt: [{ k: 'int' }, I(it => flip(it, 'melt'))],
-  sall: [{ ids: 'ints', w: 'text' }, (G, a) => { for (const id of a.ids) { const it = G.items.get(id); if (!it || it.i < 0) continue; if (a.w === 'dump') it.mark = 'dump'; else { it.forbid = a.w === 'forbid' ? 1 : 0; it.mark = 0; } } }],
+  iforbid: [{ k: 'int' }, I(it => flip(it, 'forbid'))], idump: [{ k: 'int' }, I(it => { it.mark = it.mark ? 0 : 'dump'; it.dp = 0; it.forbid = 0; })], imelt: [{ k: 'int' }, I(it => flip(it, 'melt'))],
+  sall: [{ ids: 'ints', w: 'text' }, (G, a) => { for (const id of a.ids) { const it = G.items.get(id); if (!it || it.i < 0) continue; if (a.w === 'dump') { it.mark = 'dump'; it.dp = 0; } else { it.forbid = a.w === 'forbid' ? 1 : 0; it.mark = 0; } } }],
   // buildings
   bcancel: [{ k: 'int' }, B((b, a, G) => { if (b.built) return; leaveOut(G, b.tiles[0]); if (G.buildings.has(b.id)) removeBuilding(G, b, false); })],
   bundo: [{ k: 'int' }, B((b, a, G) => { if (BUILD[b.type].old) return; b.undo = !b.undo; b.w = 0; if (b.undo) leaveOut(G, b.tiles[0], true); })],

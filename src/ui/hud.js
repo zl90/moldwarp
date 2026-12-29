@@ -107,7 +107,7 @@ const TOOLS = [['dig', 'Dig', 'i:pick:#c8d0dc'], ['stair', 'Stairs', 'b:stair'],
 const signOf = s => (s.includes(':') ? pic(s) : ic(s));
 const HINT = {
   dig: 'Drag over rock to dig tunnels and rooms.', stair: 'Digs stairs down. Depth is how many levels they go down.', ramp: 'Digs a slope up to the next level.', pit: 'Digs a hole through the floor to the level below.', chop: 'Cuts down trees and giant mushrooms for logs.', pick: 'Collects wild plants to eat or brew.',
-  smooth: 'Makes rough stone smooth, which also stops leaks. Mark it again to carve pictures into it.', unmake: 'Takes down walls and floors that you built.', cancel: 'Removes your marks, so nobody works there.', dump: 'Drag over goods. Moles carry them to a dump zone.', forbid: 'Drag over goods that your moles must not touch.', claim: 'Drag over forbidden or dumped goods, so that moles use them again.', melt: 'Drag over metal goods. Moles melt them into bars at a smelter.',
+  smooth: 'Makes rough stone smooth, which also stops leaks. Mark it again to carve pictures into it.', unmake: 'Takes down walls and floors that you built.', cancel: 'Removes your marks, so nobody works there.', dump: 'Drag over goods. Moles carry them to a dump zone. Choose Urgent to make it their first job.', forbid: 'Drag over goods that your moles must not touch.', claim: 'Drag over forbidden or dumped goods, so that moles use them again.', melt: 'Drag over metal goods. Moles melt them into bars at a smelter.',
 };
 const PRIO = [[-1, 'Urgent'], [0, 'Normal'], [1, 'Later']];
 const PRESET = {

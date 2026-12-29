@@ -1,6 +1,6 @@
 {
   "name": "moldwarp",
-  "version": "4.4.0",
+  "version": "4.4.1",
   "private": true,
   "type": "module",
   "description": "An original woodland colony simulation for mobile browsers",

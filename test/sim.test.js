@@ -33,6 +33,49 @@ test('digs a shaft and a room, and hauls stone to a stockpile', () => {
   assert.ok(s.tiles.reduce((a, i) => a + C.itemsOn(G, i).filter(o => o.t === 'boulder').length, 0) >= 12);
   check(G);
 });
+test('the priority of the Dump tool decides when goods are thrown away', () => {
+  const set = (prio, where = {}) => { // rocks far from the zone, and a lot of digging close to the moles
+    const G = game(), y = yard(G), x = y.x0 + 2, rocks = [];
+    for (let k = 0; k < 6; k++) rocks.push(...give(G, 'boulder', 'granite', 1, {}, at(y.x0 + 30 + k, y.y0 + 20, y.z)));
+    if (!where.none) addZone(G, 'dump', rect(x, y.y0 + 2, x + 2, y.y0 + 4), y.z);
+    designate(G, 'dig', rect(y.x0 + 10, y.y0 + 8, y.x0 + 24, y.y0 + 16), y.z - 1);
+    designate(G, 'stair', rect(y.x0 + 15, y.y0 + 12, y.x0 + 15, y.y0 + 12), y.z, 2);
+    designate(G, 'dump', rect(y.x0 + 30, y.y0 + 20, y.x0 + 35, y.y0 + 20), y.z, 1, prio);
+    return { G, y, left: () => rocks.filter(r => r.mark).length };
+  };
+  const spent = prio => { const q = set(prio); let t = 0; while (q.left() && t < 9000) { live(q.G, 50); t += 50; } check(q.G); return [t, q.G.desig.size]; };
+  const [first, marks] = spent(-1), [usual] = spent(0), later = set(1);
+  assert.ok(first < 1200, `urgent rocks took ${first} ticks`);
+  assert.ok(first < usual, `urgent ${first}, normal ${usual}`);
+  assert.ok(marks > 60, 'the moles went digging first');
+  live(later.G, 1200);
+  assert.ok(later.left() > 0 && later.G.stats.dug > 5, 'the rocks came before the digging');
+  designate(later.G, 'dump', rect(later.y.x0 + 30, later.y.y0 + 20, later.y.x0 + 35, later.y.y0 + 20), later.y.z, 1, -1); // a second stroke changes the priority
+  live(later.G, 1200);
+  assert.equal(later.left(), 0);
+});
+test('urgent dumping stops nobody from work when there is no way to the dump, and never delays the care of the hurt', () => {
+  const G = game(), y = yard(G), [x, sy, z] = [y.x0 + 5, y.y0 + 5, y.z];
+  give(G, 'boulder', 'granite', 200, {}, at(x + 20, sy + 12, z));
+  const D = addZone(G, 'dump', rect(x + 10, sy, x + 10, sy), z), wall = [];
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) wall.push(at(x + 10 + a, sy + b, z));
+  for (const i of wall) C.setTile(G, i, T.WALL, M.granite);
+  designate(G, 'dump', rect(x + 20, sy + 12, x + 20, sy + 12), z, 1, -1);
+  designate(G, 'stair', rect(x, sy, x, sy), z, 2);
+  designate(G, 'dig', rect(x + 1, sy, x + 4, sy + 4), z - 1);
+  live(G, 3000);
+  assert.ok(G.stats.dug > 10, `dug ${G.stats.dug}`);
+  assert.equal([...G.items.values()].filter(q => q.mark && q.t === 'boulder').length, 200);
+  C.setTile(G, at(x + 9, sy, z), T.FLOOR, M.granite); // now there is a way
+  const p = C.folk(G)[0];
+  addWound(G, p, 12, 3, 'cut');
+  p.abed = 1;
+  let tended = false;
+  for (let k = 0; k < 300 && !tended; k++) { live(G, 5, 5); tended = C.folk(G).some(u => u.job && u.job.type === 'tend'); }
+  assert.ok(tended, 'nobody helped');
+  live(G, 1500);
+  assert.ok(D.tiles.some(i => C.itemsOn(G, i).length > 5), 'nothing was dumped');
+});
 test('a pit opens to the level below, and a ramp climbs back', () => {
   const G = game(), y = yard(G), [x, sy, z] = [y.x0 + 5, y.y0 + 5, y.z];
   designate(G, 'pit', rect(x, sy, x + 1, sy), z);

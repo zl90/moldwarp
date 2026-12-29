@@ -65,10 +65,12 @@ const DLAB = { dig: 'dig', stair: 'dig', ramp: 'dig', pit: 'dig', chop: 'chop', 
 
 // ---- choosing work ----
 // Each offer has a cost. The cheapest offer that can be started wins.
+// Urgent dumping (RUSH) comes before everyday work at any cost, but not before levers and siege engines (HOLD) or the care of the hurt.
+const RUSH = 1, HOLD = 2;
 class Hunt {
-  constructor(G, u) { this.G = G; this.u = u; this.c = comps(G); this.me = this.c[u.i]; this.cost = 1e9; this.go = null; }
+  constructor(G, u) { this.G = G; this.u = u; this.c = comps(G); this.me = this.c[u.i]; this.cost = 1e9; this.go = null; this.top = 0; }
   reach(list) { for (const j of list) if (this.c[j] === this.me) return true; return false; }
-  bid(cost, fn) { this.cost = cost; this.go = fn; }
+  bid(cost, fn, top = 0) { this.cost = cost; this.go = fn; this.top = top; }
 }
 // An offer can fall through, for example when a part is missing. Then the next best offer gets its chance at once.
 // After four of those, there is still fishing and the like.
@@ -87,8 +89,8 @@ function tryWork(G, u) {
   if (lab.haul) seekHauls(h);
   seekCare(h, lab);
   seekRiddle(h);
-  if (lab.herd || lab.butcher || lab.cheese || lab.train) seekHerds(h, lab);
-  if (h.cost > 60) seekSpare(h, lab);
+  if (h.top !== RUSH && (lab.herd || lab.butcher || lab.cheese || lab.train)) seekHerds(h, lab);
+  if (h.top !== RUSH && h.cost > 60) seekSpare(h, lab);
   if (!h.go) return false;
   const ok = h.go();
   if (ok === false && !u.job) return 'fell through';
@@ -146,9 +148,9 @@ function seekBuildings(h, lab) {
     if (b.type === 'trap' && b.sprung && (lab.mechanic || lab.build) && base + 9 < h.cost && h.reach([at])) h.bid(base + 9, () => fetchTo(G, u, b, [['boulder']], { type: 'reload', b: b.id, at, lab: 'mechanic' }));
     if ((b.type === 'wtrap' || b.type === 'ctrap') && b.sprung && lab.mechanic && base + 9 < h.cost && h.reach([at])) h.bid(base + 9, () => (b.type === 'ctrap' ? fetchTo(G, u, b, [['cage']], { type: 'reload', b: b.id, at, lab: 'mechanic' }) : takeB(G, u, b, { type: 'reload', b: b.id, at, lab: 'mechanic' })));
     if (b.want && lab.haul && base + 6 < h.cost && h.reach([at])) { const it = G.items.get(b.want); if (!it || !free(it)) { if (!it || it.forbid) b.want = 0; } else if (h.c[it.i] === h.me) h.bid(base + 6, () => { b.w = u.id; assign(G, u, { type: 'show', b: b.id, at, lab: 'haul' }, [it]); }); }
-    if (b.pull && base - 20 < h.cost && h.reach(spots(G, at, 'any'))) h.bid(base - 20, () => takeB(G, u, b, { type: 'pull', b: b.id, at, lab: 'lever' }));
+    if (b.pull && base - 20 < h.cost && h.reach(spots(G, at, 'any'))) h.bid(base - 20, () => takeB(G, u, b, { type: 'pull', b: b.id, at, lab: 'lever' }), HOLD);
     if (b.type === 'pump' && b.crank && lab.pump && !b.on && base + 20 < h.cost && h.reach(spots(G, at, 'any'))) h.bid(base + 20, () => takeB(G, u, b, { type: 'crank', b: b.id, at, lab: 'pump' }));
-    if (B.engine && lab.siege && G.foes.length && base < h.cost && h.reach([at])) h.bid(base - 15, () => fetchTo(G, u, b, [[b.type === 'ballista' ? 'dart' : 'boulder']], { type: 'fire', b: b.id, at, lab: 'siege' }));
+    if (B.engine && lab.siege && G.foes.length && base < h.cost && h.reach([at])) h.bid(base - 15, () => fetchTo(G, u, b, [[b.type === 'ballista' ? 'dart' : 'boulder']], { type: 'fire', b: b.id, at, lab: 'siege' }), HOLD);
     if (b.holds && b.tame && lab.train && base + 8 < h.cost && h.reach(spots(G, at, 'any'))) h.bid(base + 8, () => takeB(G, u, b, { type: 'tame', b: b.id, at, lab: 'train' }));
     if (B.shop && b.orders.length && !b.hum) seekOrders(h, lab, b, at, base);
   }
@@ -242,21 +244,28 @@ export function computeLoose(G) {
 }
 const wantsBinHere = z => Object.keys(z.cats).some(c => z.cats[c] && BINNED.has(c));
 const URGENT = { food: 6, corpse: 6, drink: 8, refuse: 9 };
+const canDrop = (G, u, c, i) => c[i] === c[u.i] && (!G.bAt[i] || G.walk[i] === 1) && allowed(G, u, i);
+const LATER = 200; // this much more than everyday work, so it comes last
 function seekHauls(h) {
   const { G, u, c, me } = h;
+  let way; // whether this mole can get to a dump at all, or urgent goods would use up all their tries
   for (const id of G.loose) {
     const it = G.items.get(id);
     if (!it || !free(it) || it.hw > G.tick) continue;
-    const cost = dist(u.i, it.i) + (it.mole ? 2 : URGENT[ITEMS[it.t].cat] || 15);
-    if (cost >= h.cost || c[it.i] !== me || !allowed(G, u, it.i)) continue;
-    h.bid(cost, () => haul(G, u, it));
+    const dump = it.mark === 'dump', rush = dump && it.dp < 0;
+    if (h.top === RUSH && !rush) continue;
+    const cost = dist(u.i, it.i) + (it.mole ? 2 : URGENT[ITEMS[it.t].cat] || 15) + (dump && it.dp > 0 ? LATER : 0);
+    const first = rush && h.top === 0; // it takes the place of any everyday work
+    if ((!first && cost >= h.cost) || c[it.i] !== me || !allowed(G, u, it.i)) continue;
+    if (rush) { way ??= zonesOf(G, 'dump').some(z => z.tiles.some(i => canDrop(G, u, c, i))); if (!way) continue; }
+    h.bid(cost, () => haul(G, u, it), rush ? RUSH : 0);
   }
 }
 function haul(G, u, it) {
   if (it.mole) return bury(G, u, it);
-  const c = comps(G), me = c[u.i], cat = ITEMS[it.t].cat;
+  const c = comps(G), cat = ITEMS[it.t].cat;
   let bt = -1, bd = 1e9;
-  const look = (i, extra) => { if (c[i] !== me || (G.bAt[i] && G.walk[i] !== 1) || !allowed(G, u, i)) return; const d = dist(it.i, i) + extra; if (d < bd) { bd = d; bt = i; } };
+  const look = (i, extra) => { if (!canDrop(G, u, c, i)) return; const d = dist(it.i, i) + extra; if (d < bd) { bd = d; bt = i; } };
   if (it.mark === 'dump') for (const z of zonesOf(G, 'dump')) for (const i of z.tiles) look(i, 0);
   else if (it.t === 'bin') { for (const z of zonesOf(G, 'stock')) { const i = wantsBin(G, z); if (i !== undefined) look(i, 0); } }
   if (bt < 0 && it.mark !== 'dump') for (const z of zonesOf(G, 'stock')) if (accepts(z, it)) for (const i of z.tiles) { const n = room(G, z, i, cat); if (n > 0) look(i, (3 - Math.min(3, n)) * 2 + (z.prio ? -40 : 0)); }
