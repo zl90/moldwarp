@@ -222,7 +222,7 @@ const ALSO = { Castle: ['wall', 'floor', 'stair', 'support'] }; // a few parts a
 function partsOf(g) {
   return Object.entries(BUILD).filter(([k, b]) => b.grp === g || (ALSO[g] || []).includes(k)).map(([k, b]) => btn(`${pic(`b:${k}`)}<span class="grow"><b>${esc(b.n)}</b><small>${esc(b.d)}</small></span>`, 'place', { k, cls: 'li' })).join('');
 }
-const AREA = { stock: 'i:bin:#a87c48', farm: 'p:crop2:#e0c060', hall: 'b:table', hospital: 'i:splint:#d8c8a0', tavern: 'i:mug:#c0a070', temple: 'b:altar', library: 'b:bookcase', barracks: 'b:dummy', range: 'b:target', pasture: 'p:bush', pond: 'i:bucket:#a87c48', dump: 'i:bone', jail: 'i:cage:#a0a0ac', fishing: 'i:fish:#80a8c0', tomb: 'b:coffin', museum: 'b:pedestal', guild: 'i:idol:#d8a840', burrow: 'b:door' };
+const AREA = { stock: 'i:bin:#a87c48', farm: 'p:crop2:#e0c060', hall: 'b:table', hospital: 'i:splint:#d8c8a0', tavern: 'i:mug:#c0a070', temple: 'b:altar', library: 'b:bookcase', barracks: 'b:dummy', range: 'b:target', pasture: 'p:bush', pond: 'i:bucket:#a87c48', dump: 'i:bone', jail: 'i:cage:#a0a0ac', fishing: 'i:fish:#80a8c0', tomb: 'b:coffin', crypt: 'b:coffin', museum: 'b:pedestal', guild: 'i:idol:#d8a840', burrow: 'b:door' };
 function areaMenu() {
   sheet('Zones', () => `<div class="grid">${Object.entries(ZONES).filter(([k]) => !['range', 'tomb'].includes(k)).map(([k, z]) => picCard('area', `<i class="tint" style="background:rgb(${z.c})">${pic(AREA[k])}</i>`, z.n, z.d, { k })).join('')}</div><div class="row gap">${btn('Erase zones', 'erase')}${btn('Show all zones', 'zonelist')}</div>`, { tall: 1 });
 }

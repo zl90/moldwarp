@@ -1,6 +1,7 @@
 // Fighting, wounds and death. Every blow lands on one body part, and must get through armour, coat, muscle and bone.
 import { allyFalls, askBell } from './bell.js';
 import { lordFalls } from './warlord.js';
+import { fade, legacy } from './crypt.js';
 import { W, N, T, F, UNITS, ITEMS, MATS, TPD, COMBAT, COAT } from '../data.js';
 import { rnd, pick, cbrt, log2 } from '../rng.js';
 import { say, fx, addItem, release, moveItem, delItem, folk, hostile, sound, chronicle, ofType, near8, Z } from './core.js';
@@ -388,6 +389,7 @@ export const crush = (G, u, n) => harm(G, u, n, 'was crushed by falling rock');
 
 export function die(G, u, how, by) {
   if (u.gone) return;
+  if (u.shade) { fade(G, u); return; }
   u.gone = true;
   u.hold = null;
   if (u.host) deed(G, { k: 'dead', host: u.host, uid: u.uid, n: u.name, how, by: by ? by.name : '', byHost: by && by.host ? by.host : 0 });
@@ -400,7 +402,7 @@ export function die(G, u, how, by) {
 }
 function folkDies(G, u, how, by) {
   say(G, `${u.name} ${how}.`, 2, u.i, 'death');
-  G.dead.push({ id: u.id, n: u.name, how, t: G.tick, col: u.col, hat: u.hat, peo: u.peo, came: u.came, rest: 0 });
+  G.dead.push({ id: u.id, n: u.name, how, t: G.tick, col: u.col, hat: u.hat, peo: u.peo, came: u.came, rest: 0, ...legacy(u) });
   G.stats.deaths++;
   askBell(G, 'toll');
   chronicle(G, `${u.name} of {s${G.home}} ${how}.`, 0);

@@ -14,6 +14,7 @@ import { sellable, migrants } from './visitors.js';
 import { askBell } from './bell.js';
 import { recordOf, enterMan, mergeMan, deed } from './men.js';
 import { labour, yardOf, wallOf, isUp } from './posts.js';
+import { legacy } from './crypt.js';
 
 export const WILD = 'wild';
 const fighters = n => `${n} ${n === 1 ? 'fighter' : 'fighters'}`;
@@ -269,7 +270,7 @@ function muster(G, { host, squads }) {
 }
 function mourn(G, u, how) {
   u.gone = true;
-  G.dead.push({ id: u.id, n: u.name, how, t: G.tick, col: u.col, hat: u.hat, peo: u.peo, came: u.came, rest: 1 });
+  G.dead.push({ id: u.id, n: u.name, how, t: G.tick, col: u.col, hat: u.hat, peo: u.peo, came: u.came, rest: 1, ...legacy(u) });
   G.stats.deaths++;
   say(G, `${u.name} ${how}.`, 2, -1, 'death');
   chronicle(G, `${u.name} of {s${G.home}} ${how}.`, 0);

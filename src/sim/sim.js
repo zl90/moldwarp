@@ -20,6 +20,7 @@ import * as Life from './life.js';
 import { squadDay } from './squads.js';
 import { feastDay, feastTick } from './feast.js';
 import { helpWatch, allyTick } from './bell.js';
+import { cryptDay, cryptWatch, shadeTick } from './crypt.js';
 import { riddleDay, riddleTick } from './riddle.js';
 import { lordDay, siegeWatch } from './warlord.js';
 import { tapestryWatch } from './tapestry.js';
@@ -116,6 +117,7 @@ function unitTick(G, u, t) {
   if (u.band) hostTick(G, u); else if (u.k === 'mole' && !u.berserk) { folkTick(G, u); if (u.path && u.i !== u.lastI && G.bAt[u.i]) plateStep(G, u); u.lastI = u.i; } else if (hostile(u) || UNITS[u.k].ghost) Foe.foeTick(G, u);
   else if (u.k === 'trader') Vis.traderTick(G, u);
   else if (u.k === 'guest') Vis.guestTick(G, u);
+  else if (u.shade) shadeTick(G, u);
   else if (u.k === 'ally') allyTick(G, u);
   else if (u.tamed) Life.beastTick(G, u);
   else Foe.wildTick(G, u);
@@ -175,7 +177,7 @@ function slow(G) {
     if (!G.units.some(u => u.k === 'trader')) G.caravan = null;
   }
   if (G.raid) Foe.raidWatch(G);
-  helpWatch(G); riddleTick(G); tapestryWatch(G);
+  cryptWatch(G); helpWatch(G); riddleTick(G); tapestryWatch(G);
   Life.stewardTick(G, RECIPES, stockOf);
   Life.carts(G);
   Vis.missions(G);
@@ -226,7 +228,7 @@ function newDay(G) {
   if (d === 0) newSeason(G, s, ms);
   Life.newWeather(G);
   G.wealth = Life.wealthOf(G);
-  Life.healDay(G); Life.officeDay(G); Life.mandateDay(G); Life.lawDay(G); Life.familyDay(G); Life.herdDay(G); Life.landDay(G); Life.guildDay(G); Life.ghostDay(G); feastDay(G);
+  Life.healDay(G); Life.officeDay(G); Life.mandateDay(G); Life.lawDay(G); Life.familyDay(G); Life.herdDay(G); Life.landDay(G); Life.guildDay(G); Life.ghostDay(G); cryptDay(G); feastDay(G);
   libraryDay(G); squadDay(G); Vis.askFor(G); Vis.promises(G); Vis.guests(G); riddleDay(G); if (!G.realm) lordDay(G);
   if (d === 2 && s < 3 && !(y === 0 && s === 0)) Vis.makeCaravan(G);
   if (d === 4 && s < 3) newcomers(G, ms, R);

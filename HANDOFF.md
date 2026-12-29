@@ -20,6 +20,8 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - Five long stories live in `src/sim/feast.js`, `riddle.js`, `warlord.js`, `bell.js` and `tapestry.js`. Their pages are in `src/ui/tales.js`. `newTales()` in `src/sim/core.js` lists their saved fields, and `revive` adds the fields to older saves.
 - Drawing code must never use `G.rng`, because the same save must always continue in the same way.
 - Put handlers for special jobs into `SPECIAL` from `src/sim/core.js`. The simulation modules import each other, so a handler table elsewhere can load too late.
+- `src/sim/crypt.js` holds the crypt: vigils, lanterns and the dead who rise. `legacy(u)` stores the best skills of a dead mole in `G.dead`. Add it to each new place that writes to `G.dead`.
+- The dead rise only against `G.raid`, and not in an attack by another player (`G.assault`).
 - `sceneOf` in `src/sim/tapestry.js` chooses a picture from the words of an event. When you add a kind of event, add a rule there and a picture in `src/art/panels.js`.
 - `src/sim/plans.js` draws whole buildings, one grid for each storey. `src/sim/works.js` turns a plan into a great work, `G.works`, and hands it to the builders one stage at a time.
 - The cells of a work are `[tile, part, stage, left out]`. The first stage cuts away higher ground, and the last stage holds the furniture.
@@ -103,6 +105,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - `npm run years`, `soak`, `lands`, `storm`, `together`, `weather`, `squares`, `engines` and `upgrade` are long checks for rare faults. Run them before a release that changes the simulation, the realm or the server.
 - `check(G)` in `test/helpers.js` finds leaked reservations, lost items and broken numbers.
 - `npm run e2e` plays through real touches on an emulated phone.
+- `npm run crypt` compares raids with and without the risen dead. Run it when you change the crypt or the raiders.
 - `npm run notices` checks the notices at the left edge in four sizes of screen.
 - `npm run audit` presses each kind of control in ten layouts. It reports covered, small or cut-off controls, spilled text, faint text and odd words.
 - To audit one size, give its name last: `node scripts/ui-audit.cjs http://localhost:8080/ /tmp/audit tiny`. Add `war` after the size to audit only the shared war. With `ALL=1`, it keeps a picture and the words of every screen, which helps a review of the text.

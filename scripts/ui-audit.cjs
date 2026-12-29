@@ -216,6 +216,12 @@ async function warScreens({ p, tap, check }) {
       if (!G.caravan) V.makeCaravan(G);
       for (let k = 0; k < 4000 && !(G.caravan && G.caravan.here); k++) S.tick(G);
       T.tell(G); T.works(G);
+      const C = await import('/src/sim/core.js'), { addZone } = await import('/src/sim/zones.js'), { canPlace, placeBuilding, complete } = await import('/src/sim/build.js'), x0 = C.X(G.start), y0 = C.Y(G.start), z0 = C.Z(G.start);
+      let grave = null; // a crypt with somebody in it, and half of its lanterns
+      for (let r = 2; r < 25 && !grave; r++) for (let a = -r; a <= r && !grave; a++) if (canPlace(G, 'coffin', x0 + a, y0 + r, z0).tiles) { grave = placeBuilding(G, 'coffin', x0 + a, y0 + r, z0); complete(G, grave); addZone(G, 'crypt', { x0: x0 + a, y0: y0 + r, x1: x0 + a, y1: y0 + r }, z0).lit = 3; }
+      if (!grave) throw new Error('no room for a crypt');
+      G.dead.push({ id: 999999, n: 'Bramble Underhedge', how: 'was old', t: G.tick, col: 1, hat: 0, peo: 'mole', rest: 1, knew: ['brew', 9000], arms: ['axe', 5000], fought: 5000 });
+      grave.who = 'Bramble Underhedge'; grave.uid = 999999;
       G.looking = 1; window.sync();
       for (let k = 0; k < 200 && window.moldwarp.G === was; k++) await new Promise(r => { setTimeout(r, 50); });
       if (window.moldwarp.G === was) throw new Error('the lived-in burrow never came');

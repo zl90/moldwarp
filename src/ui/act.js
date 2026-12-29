@@ -14,7 +14,7 @@ export function act(name, a = {}, then = redraw) {
 }
 // In the burrow of somebody else every page can be read, but the buttons that change something are switched off.
 const CHANGES = new Set(('unmark iforbid idump imelt bcancel bundo block bpull bring bstill bchan bplate bcrank bstop btame bfree bslab bunshow bshow bwant bowner bgive oadd odel oup oedit omode onum omat opause omaster omast '
-  + 'zcat zcats zqual zprio zcrop zgod zpen zherd zward zdel zgrow uname unamed ulab uall ubest usquad usq uward uwd ukill upen ucull udrill whold wskip wmend whands worder wname wdrop').split(' '));
+  + 'zcat zcats zqual zprio zcrop zgod zpen zherd zward zwake zstill zdel zgrow uname unamed ulab uall ubest usquad usq uward uwd ukill upen ucull udrill whold wskip wmend whands worder wname wdrop').split(' '));
 sheetState.guard = body => {
   if (!app.G || !app.link || !app.link.room || ours()) return;
   const l = [...body.querySelectorAll('[data-a]')].filter(e => CHANGES.has(e.dataset.a));

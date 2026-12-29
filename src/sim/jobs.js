@@ -14,6 +14,7 @@ import { plain } from '../world/history.js';
 import { ringBell } from './bell.js';
 import { seekRiddle } from './riddle.js';
 import { hang } from './tapestry.js';
+import { inCrypt } from './crypt.js';
 
 // ---- travel ----
 export function go(G, u, goals, lvl = 1) { // 1 arrived, 0 moving, -1 impossible
@@ -288,7 +289,7 @@ function haul(G, u, it) {
   return true;
 }
 function bury(G, u, it) {
-  const c = comps(G), b = builts(G, 'coffin').find(q => !q.who && !q.w && c[q.tiles[0]] === c[u.i]);
+  const c = comps(G), l = builts(G, 'coffin').filter(q => !q.who && !q.w && c[q.tiles[0]] === c[u.i]), b = l.find(q => inCrypt(G, q)) || l[0];
   if (!b) { it.hw = G.tick + 200; return false; }
   b.w = u.id;
   assign(G, u, { type: 'bury', b: b.id, at: b.tiles[0], lab: 'haul' }, [it]);

@@ -1,6 +1,7 @@
 // Marks and areas the player paints on the map.
 import { W, H, L, T, F, MATS, CATS, CROPS, ZONES } from '../data.js';
 import { release, setTile, indexZone } from './core.js';
+import { cryptName } from './crypt.js';
 import { computeLoose } from './jobs.js';
 
 const at = (x, y, z) => x + y * W + z * L;
@@ -71,6 +72,7 @@ export function addZone(G, type, r, z, opt = {}) {
   if (type === 'stock') { zn.cats = {}; for (const c in CATS) zn.cats[c] = opt.cats ? !!opt.cats[c] : DEFAULT_CATS(c); }
   if (type === 'farm') { zn.crop = G.flag[tiles[0]] & F.OUTSIDE ? 'hedgeberry' : 'gloomcap'; zn.plan = null; }
   if (type === 'burrow' || type === 'temple') zn.n = `${ZONES[type].n} ${G.zones.filter(q => q.type === type).length + 1}`;
+  if (type === 'crypt') zn.n = cryptName(G.zones.filter(q => q.type === type).length);
   G.zones.push(zn);
   grow(G, zn, tiles);
   return zn;

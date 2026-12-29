@@ -3,6 +3,8 @@ import { L, T, F, MATS, ITEMS, UNITS, BUILD, ZONES, CATS, CHANNELS, RECIPES, CRO
 import { itemsOn, folk, ofType, free, season, X, Y, Z } from '../sim/core.js';
 import { roomValue, roomWord, recipesFor, unrested, mid } from '../sim/build.js';
 import { cropsFor } from '../sim/zones.js';
+import { LANTERNS, restersOf, guardsOf, whyAsleep } from '../sim/crypt.js';
+import { levelOf } from '../data/skills.js';
 import { skill, tradeOf } from '../sim/units.js';
 import { KINDS, matches } from '../sim/match.js';
 import { sink } from '../render/cell.js';
@@ -232,7 +234,7 @@ export function zoneSheet(id) {
     const G = G_(), z = Z_(id);
     if (!z) return '<p>This zone is gone.</p>';
     const room = roomValue(G, z.tiles[0]);
-    return `<p>${ZONES[z.type].d}</p>${ZB[z.type] ? ZB[z.type](G, z) : ''}${['hall', 'tavern', 'temple', 'library', 'museum', 'guild', 'hospital', 'barracks'].includes(z.type) ? kv([['Room', `${roomWord(room)} (worth ${num(room)})`]]) : ''}
+    return `<p>${ZONES[z.type].d}</p>${ZB[z.type] ? ZB[z.type](G, z) : ''}${['hall', 'tavern', 'temple', 'library', 'museum', 'guild', 'hospital', 'barracks', 'crypt'].includes(z.type) ? kv([['Room', `${roomWord(room)} (worth ${num(room)})`]]) : ''}
     <div class="row wrap gap">${btn('Show on map', 'goto', { k: z.tiles[0] })}${btn('Make it bigger', 'zgrow', { k: z.id })}${btn('Remove zone', 'zdel', { k: z.id, cls: 'bad' })}</div>`;
   }, { live: 1 });
 }
@@ -244,6 +246,15 @@ const ZB = {
     return `<p class="dim">${under ? 'This plot is underground, so it grows cave crops.' : 'This plot is in the open, so it grows sun crops.'} ${f.filter(q => q.crop && !q.ripe).length} growing, ${f.filter(q => q.ripe).length} ripe.${z.lack && G.tick - z.lack < TPD ? ' <span class="ill">You have no seeds for this crop.</span>' : ''}</p>${SEASONS.map((s, k) => `<h3>${s}${k === season(G) ? ' (now)' : ''}</h3>${chips([['', 'Nothing'], ...c.filter(q => CROPS[q].seasons.includes(k)).map(q => [q, `${q} (${seeds(q)} ${seeds(q) === 1 ? 'seed' : 'seeds'})`])], 'zcrop', plan[k] || '', { z: z.id, s: k })}`).join('')}`;
   },
   temple: (G, z) => `<h3>Which god is it for?</h3>${chips([['', 'All gods'], ...G.world.gods.filter(g => !g.dead && folk(G).some(u => u.god === g.id)).map(g => [g.id, esc(g.n)])], 'zgod', z.god ?? '', { z: z.id })}`,
+  crypt: (G, z) => {
+    const l = restersOf(G, z), n = z.lit || 0, bar = whyAsleep(G, z), sea = [...G.buildings.values()].filter(b => b.type === 'coffin' && b.built && !b.who && z.tiles.includes(b.tiles[0])).length;
+    return `<p>Put coffins and memorial slabs in this zone. Each day a free mole keeps a vigil here. A vigil eases grief, teaches what the dead mole knew, and lights a lantern.</p>
+    <h3>Lanterns</h3><p class="lamps" aria-label="${n} of ${LANTERNS} lanterns burn">${Array.from({ length: LANTERNS }, (_, k) => ic('candle', k < n ? 'lit' : '')).join('')}</p>
+    <p>${n < LANTERNS ? `${n} of ${LANTERNS} burn.` : 'All lanterns burn.'} ${l.length ? `When all burn and raiders attack, up to ${guardsOf(G, z, l)} of the dead rise and fight for you. Then the lanterns go out.` : 'Bury somebody here first.'}</p>
+    <div class="row wrap gap">${btn('Wake the dead now', 'zwake', { k: z.id, cls: bar ? '' : 'pri', off: !!bar })}${btn(z.still ? 'They wait for your call' : 'They rise by themselves', 'zstill', { k: z.id, cls: z.still ? '' : 'on' })}</div>${bar ? `<p class="dim">${bar}</p>` : ''}
+    <h3>Who rests here (${l.length})</h3>${l.map(({ b, d }) => btn(`${pic(`b:${b.type}`)}<span class="grow"><b>${esc(d.n)}</b><small>${d.knew && levelOf(d.knew[1]) ? `Teaches: ${SKILLS[d.knew[0]].toLowerCase()} (up to level ${levelOf(d.knew[1])})` : 'Gives comfort to visitors'}</small></span>`, 'bld', { k: b.id, cls: 'li' })).join('') || '<p class="dim">Nobody yet.</p>'}
+    <p class="dim">Empty coffins: ${sea}. Moles bury the dead here first. A finer room wakes more of the dead, and they fight better.</p>`;
+  },
   pasture: (G, z) => { const l = G.units.filter(u => u.tamed && !u.gone); return `<h3>Which animals live here?</h3>${l.map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(cap(u.name))}</b><small>${penWord(G, u, z)}</small></span>${u.pen === z.id ? ic('check') : ''}`, 'zpen', { k: u.id, z: z.id, cls: 'li' })).join('') || '<p class="dim">You have no animals. Buy some from traders, or catch and tame one.</p>'}<div class="row gap">${btn('Put all grass-eaters here', 'zherd', { k: z.id })}</div>`; },
   burrow: (G, z) => `<h3>Who must stay inside</h3>${folk(G).map(u => btn(`${pic(`u:${u.id}`)}<span class="grow"><b>${esc(u.name)}</b><small>${esc(tradeOf(u))}</small></span>${u.ward === z.id ? ic('check') : ''}`, 'zward', { k: u.id, z: z.id, cls: 'li' })).join('')}`,
 };
@@ -268,7 +279,7 @@ on({
   omast: d => act('omast', { k: +d.k, u: +d.u }, () => buildingSheet(+d.k)),
   zcat: d => act('zcat', { z: +d.k, c: d.c }), zcats: d => act('zcats', { z: +d.k, v: +d.v }), zqual: d => act('zqual', { z: +d.z, q: +d.k }), zprio: d => act('zprio', { z: +d.k }),
   zcrop: d => act('zcrop', { z: +d.z, s: +d.s, c: d.k || null }), zgod: d => act('zgod', d.k === '' ? { z: +d.z } : { z: +d.z, g: +d.k }),
-  zpen: d => act('zpen', { u: +d.k, z: +d.z }), zherd: d => act('zherd', { z: +d.k }), zward: d => act('zward', { u: +d.k, z: +d.z }), zdel: d => { hideSheet(); act('zdel', { z: +d.k }); },
+  zpen: d => act('zpen', { u: +d.k, z: +d.z }), zherd: d => act('zherd', { z: +d.k }), zward: d => act('zward', { u: +d.k, z: +d.z }), zwake: d => act('zwake', { z: +d.k }, ok => { if (!ok) toast('The dead cannot rise now.'); redraw(); }), zstill: d => act('zstill', { z: +d.k }), zdel: d => { hideSheet(); act('zdel', { z: +d.k }); },
   zgrow: d => { const z = Z_(d.k); if (!z) return; app.goto(z.tiles[0]); app.setTool({ k: 'zone', type: z.type, into: z.id, fixed: 1, pre: 'mixed' }); V.zone = z.id; },
   zonelist: () => sheet('Your zones', () => G_().zones.map(zRow).join('') || '<p class="dim">You have no zones yet. Open Zones and choose one.</p>', { tall: 1, live: 1 }),
 });

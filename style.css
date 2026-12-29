@@ -189,6 +189,8 @@ body:has(#screen>*):not(:has(#sheet:not([hidden]))) #toasts{top:auto;bottom:calc
 .note.inpage{max-width:none;margin-top:7px}.note.inpage.l2 button:first-child .ic{color:var(--red)}
 body:has(#sheet:not([hidden])) #notes,body:has(#screen>*) #notes{display:none}
 
+.lamps{display:flex;gap:9px;margin:4px 0 8px}.lamps .ic{width:26px;height:26px;opacity:.3}.lamps .lit{opacity:1;color:var(--gold)}
+
 /* ---------- small phones ---------- */
 @media(max-width:380px){#sky{display:none}#nav button{font-size:13px}#nav canvas{width:28px;height:28px}h2{font-size:24px}header{gap:7px;padding:8px 10px}.opt>span{width:84px}.grid{grid-template-columns:repeat(auto-fill,minmax(138px,1fr))}.card.pic{gap:7px;padding:8px}}
 @media(max-width:350px){#ways{gap:5px}#ways button{padding:5px 8px;font-size:14px;gap:5px}#ways b{display:none}#top .st{gap:0 7px}.kit button{min-width:56px}#tool .row button{padding-left:8px;padding-right:8px}#tool .row button[data-a=tdepth]{min-width:38px}#tool .row [data-a=tprio]{padding:0 7px}.full header button:not([aria-label]){padding:5px 8px}}

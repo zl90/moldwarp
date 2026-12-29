@@ -65,7 +65,7 @@ export function lookOf(G, u) {
   const vermin = u.k === 'warlord' ? u.sp : VERMIN[u.k], peo = u.peo || (u.k === 'trader' ? 'toad' : 'mole'), mail = G.items.get(u.eq.mail) || G.items.get(u.eq.plate), w = G.items.get(u.eq.weapon);
   let tool = w ? w.t : '';
   if (!w && u.job && u.job.lab && u.job.type !== 'haul') tool = TOOL[u.job.lab] || '';
-  return { sp: vermin || peo, vermin: !!vermin, husk: u.k === 'husk', ghost: u.k === 'ghost', col: u.col || 0, hat: u.child || vermin ? 0 : u.hat || 0, cap: u.k === 'stoat', fem: u.fem && u.k !== 'guest' && u.k !== 'ally', child: !!u.child, mail: !!mail, helm: !!u.eq.helm, shield: !!u.eq.shield, tool, asleep: !!u.asleep, mad: !!u.berserk, hum: !!u.hum, tint: u.k === 'trader' ? 4 : 0, wmat: w ? 1 : 0, lord: u.k === 'warlord' ? 1 : 0 };
+  return { sp: vermin || peo, vermin: !!vermin, husk: u.k === 'husk', ghost: u.k === 'ghost' || !!u.shade, col: u.col || 0, hat: u.child || vermin ? 0 : u.hat || 0, cap: u.k === 'stoat', fem: u.fem && u.k !== 'guest' && u.k !== 'ally', child: !!u.child, mail: !!mail, helm: !!u.eq.helm, shield: !!u.eq.shield, tool, asleep: !!u.asleep, mad: !!u.berserk, hum: !!u.hum, tint: u.k === 'trader' ? 4 : 0, wmat: w ? 1 : 0, lord: u.k === 'warlord' ? 1 : 0 };
 }
 export function folkSprite(o, flip) {
   const key = `F${Object.values(o).join()}${flip ? 'f' : ''}`;

@@ -112,10 +112,10 @@ function spriteUnit(ctx, G, V, { u, X, Y, ux, uy, p, low }, now) {
   if (p < 1) dy = -Math.abs(Math.sin(p * Math.PI)) * ts * .09;
   if (u.lunge > G.tick - 4 && u.face !== undefined) { X += Math.sign(u.face % W - ux) * ts * .22; Y += Math.sign(((u.face / W) | 0) % H - uy) * ts * .22; } else if (u.job && ['make', 'build', 'desig', 'relic'].includes(u.job.type) && p >= 1 && !u.path) dy -= (Math.floor(now / 160 + u.id) % 2) * ts / 16;
   if (UNITS[u.k].fly && !u.asleep) dy -= ts * .1;
-  if (u.k === 'ghost') dy -= ts * (.15 + Math.sin(now / 400 + u.id) * .08);
+  if (u.k === 'ghost' || u.shade) dy -= ts * (.15 + Math.sin(now / 400 + u.id) * .08);
   const deep = G.water[u.i] > 3, col = sideCol(G, u);
   ctx.fillStyle = 'rgba(0,0,0,.28)';
-  if (u.k !== 'ghost' && !deep) { ctx.beginPath(); ctx.ellipse(X + ts / 2, Y + ts * .93, w * .33, ts * .09, 0, 0, 7); ctx.fill(); }
+  if (u.k !== 'ghost' && !u.shade && !deep) { ctx.beginPath(); ctx.ellipse(X + ts / 2, Y + ts * .93, w * .33, ts * .09, 0, 0, 7); ctx.fill(); }
   if (col) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, ts * .07); ctx.beginPath(); ctx.ellipse(X + ts / 2, Y + ts * .9, ts * .42, ts * .15, 0, 0, 7); ctx.stroke(); }
   const art = two ? folkSprite(lookOf(G, u), u.flip) : beastSprite(u, u.flip), img = low ? dimmed(art) : art, out = (u.out > G.tick || u.prone > G.tick) && !u.asleep;
   if (out) { ctx.save(); ctx.translate(X + ts / 2, Y + ts * .7); ctx.rotate(u.flip ? -1.45 : 1.45); ctx.drawImage(img, -w / 2, -h * .6, w, h); ctx.restore(); } else if (deep) ctx.drawImage(img, 0, 0, img.width, img.height * .6, X + ts / 2 - w / 2, Y + ts * .95 - h * .6, w, h * .6); else ctx.drawImage(img, X + ts / 2 - w / 2, Y + ts - h + dy, w, h);

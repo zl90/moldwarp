@@ -12,6 +12,7 @@ import { attack, die, brawl } from './combat.js';
 import { needsCare, downed, canUse } from './body.js';
 import { soldierTick, onDuty, equip, squadOf, nearPost } from './squads.js';
 import { partake } from './feast.js';
+import { vigilCall, vigilEnds } from './crypt.js';
 import { admirePanel } from './tapestry.js';
 
 export function folkTick(G, u) {
@@ -352,6 +353,7 @@ export function wander(G, u, p) {
 const PLACES = { friends: ['tavern', 'hall'], family: ['hall', 'tavern'], drink: ['tavern'], pray: ['temple'], learn: ['library', 'guild'], art: ['museum'], music: ['tavern', 'temple'], rest: ['hall'], roam: [], fight: ['barracks'], help: ['hospital'], shop: ['museum'] };
 function leisureCalls(G, u) {
   if (G.feast && G.feast.end > G.tick && G.feast.at.length && !G.alarm) { u.job = { type: 'act', k: 'party', at: pick(G.rng, G.feast.at), end: G.tick + 260, items: [], f: 0 }; return true; }
+  if (u.vigil && !G.alarm && !G.raid && vigilCall(G, u)) return true;
   if (rnd(G.rng) > .05 || G.alarm) return false;
   return leisure(G, u, 12);
 }
@@ -388,6 +390,7 @@ const ACT = {
   fight(G, u) { train(G, u, 'fight', 20); think(G, u, 'bout', 'enjoyed a practice fight', 3, 2); },
   help(G, u) { think(G, u, 'help', 'visited the sick', 5, 3); },
   shop(G, u) { think(G, u, 'fine', 'looked at beautiful things', 4, 2); },
+  vigil(G, u, j) { vigilEnds(G, u, j); },
   party(G, u) { partake(G, u); for (const k of ['friends', 'feast', 'music', 'drink', 'rest']) meet(u, k); const o = mate(G, u, 5); if (o) { bond(G, u, o, 20); courting(G, u, o); } },
 };
 const mate = (G, u, d) => { const l = folk(G).filter(o => o !== u && !o.child && !o.asleep && dist(o.i, u.i) <= d); return l.length ? pick(G.rng, l) : null; };
@@ -399,7 +402,7 @@ SPECIAL.act = (G, u, j) => {
   if (j.k === 'music' || j.k === 'party') { if (G.tick % 24 === u.id % 24) { u.lunge = G.tick; if (rnd(G.rng) < .3) fx(G, u.i, '♪', '#ffd880', 14); } if (rnd(G.rng) < .01) perform(G, u); }
   if (u.hu > 85 || u.th2 > 85) return release(G, u);
   if (G.tick < j.end) return undefined;
-  ACT[j.k](G, u);
+  ACT[j.k](G, u, j);
   meet(u, j.k);
   u.acting = null;
   return release(G, u);

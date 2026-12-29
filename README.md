@@ -28,6 +28,7 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 - Three rhymed verses lead to a hero's tomb and a famous blade. Each burrow has its own trail, and you can solve it from the verses alone.
 - A named warlord sends letters, asks for tribute, marches with drums, keeps their scars and returns.
 - A great bell calls four sworn companies of otters, squirrels, hares and a badger to fight beside you.
+- A crypt keeps the dead useful. Moles keep vigils there, learn what the dead knew and light lanterns, and then the dead rise against raiders.
 - Weavers sew the real history of your burrow into a tapestry, one picture at a time.
 - Water and emberflow move, and loose stone falls. Levers, pumps, mills and minecarts work.
 - You can switch between pixel art and ASCII at any time.
@@ -76,6 +77,7 @@ These longer checks look for rare faults. Each one names its arguments at the to
 | `npm run years` | Plays long games of one burrow, with odd orders, and compares each save with the game that made it |
 | `npm run soak` | Plays long wars between four players, with lost connections and server crashes |
 | `npm run lands` | Plays whole games in which several players build real burrows and claim land, and prints how each country grew |
+| `npm run crypt` | Plays crypts on several maps, and prints how long six vigils take and what the risen dead change in a raid |
 | `npm run storm` | Sends nonsense and false tickets to a real server and directory, and kills them at random moments |
 | `npm run together` | Plays allies and rivals in the open, under the ground and in castles, and looks for friendly fire |
 | `npm run weather` | Plays one burrow and one battle over bad lines: slow, late, cut and dead without a word |

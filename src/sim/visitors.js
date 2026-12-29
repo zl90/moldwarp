@@ -15,6 +15,7 @@ import { befriend } from './bell.js';
 import { reply, welcome } from './warlord.js';
 import { PEOPLES } from '../world/peoples.js';
 import { wdist, useWorld } from '../world/dims.js';
+import { legacy } from './crypt.js';
 
 // ---- caravans ----
 const SPECIAL_STOCK = {
@@ -235,7 +236,7 @@ function comeHome(G, m) {
   const lost = [];
   for (const u of m.men) {
     const risk = { raid: .3, relic: .16, rescue: .24, scout: .04, treaty: .01 }[m.k] * (win ? .35 : 1.2) * Math.min(1.4, theirs / Math.max(1, ours) + .3);
-    if (rnd(R) < risk) { lost.push(u); u.gone = true; G.unitById.delete(u.id); G.dead.push({ id: u.id, n: u.name, how: `fell at ${s.n}`, t: G.tick, col: u.col, hat: u.hat, peo: u.peo, came: u.came, rest: 1 }); G.stats.deaths++; for (const f of folk(G)) if (f.fr.includes(u.id) || f.spouse === u.id) think(G, f, `death${u.id}`, `is grieving for ${first(u)}`, -24, 10); if (sq) sq.men = sq.men.filter(i => i !== u.id); for (const k in u.eq) { const it = G.items.get(u.eq[k]); if (it) delItem(G, it); } continue; }
+    if (rnd(R) < risk) { lost.push(u); u.gone = true; G.unitById.delete(u.id); G.dead.push({ id: u.id, n: u.name, how: `fell at ${s.n}`, t: G.tick, col: u.col, hat: u.hat, peo: u.peo, came: u.came, rest: 1, ...legacy(u) }); G.stats.deaths++; for (const f of folk(G)) if (f.fr.includes(u.id) || f.spouse === u.id) think(G, f, `death${u.id}`, `is grieving for ${first(u)}`, -24, 10); if (sq) sq.men = sq.men.filter(i => i !== u.id); for (const k in u.eq) { const it = G.items.get(u.eq[k]); if (it) delItem(G, it); } continue; }
     u.i = u.from = e; u.hu = 40; u.th2 = 40; u.ti = 60; u.job = null; u.path = null;
     G.units.push(u);
     train(G, u, 'fight', m.k === 'raid' ? 250 : 60);

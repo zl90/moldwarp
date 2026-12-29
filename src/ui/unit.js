@@ -24,7 +24,7 @@ const DOES = {
   fish: () => 'Fishing', clean: () => 'Cleaning', slaughter: () => 'Slaughtering an animal', milk: () => 'Milking', shear: () => 'Shearing', pasture: () => 'Fetching an animal', lead: j => `Leading ${target(j)}`, drill: () => 'Training a war animal', fill: () => 'Filling a pond', hunt: j => `Hunting ${target(j)}`, show: () => 'Setting up a display',
   eat: () => 'Eating', drink: () => 'Drinking', sleep: () => 'Sleeping', wear: () => 'Getting dressed', quiver: () => 'Fetching bolts', fight: j => `Fighting ${target(j)}`, flee: () => 'Running away', rescue: j => `Carrying ${target(j)} to bed`, relic: () => 'Making a legendary treasure', post: () => 'Practising fighting', butts: () => 'Practising with a crossbow', spar: j => `Sparring with ${target(j)}`,
 };
-const ACT = { friends: 'Visiting a friend', family: 'With family', drink: 'At the tavern', pray: 'Praying', learn: 'Reading', art: 'Admiring fine things', music: 'Listening to music', rest: 'Resting', roam: 'Taking a walk', fight: 'Practising fighting', help: 'Sitting with the sick', shop: 'Admiring fine things', party: 'At the feast' };
+const ACT = { friends: 'Visiting a friend', family: 'With family', drink: 'At the tavern', pray: 'Praying', learn: 'Reading', art: 'Admiring fine things', music: 'Listening to music', rest: 'Resting', roam: 'Taking a walk', fight: 'Practising fighting', help: 'Sitting with the sick', shop: 'Admiring fine things', party: 'At the feast', vigil: 'Keeping a vigil in the crypt' };
 const ON_DUTY = { train: 'Training', station: 'Guarding a spot', patrol: 'On patrol', kill: 'Going to attack an enemy' };
 export function doing(G, u) {
   if (u.berserk) return 'In a wild rage';
@@ -102,7 +102,7 @@ export const list = a => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a
 function other(G, u) {
   const d = UNITS[u.k], foe = foeOf(G, V, u), caged = G.held.includes(u), st = [];
   const under = u.side && G.sides[u.side];
-  if (under) st.push(`${foe ? 'An enemy' : 'A friend'} from ${under.n}`); else if (foe) st.push('An enemy'); else if (u.tamed) st.push(u.owner && find(u.owner) ? `Belongs to ${find(u.owner).name}` : 'Tame'); else if (u.k === 'guest') st.push('A visitor'); else if (u.k === 'ally') st.push('An ally'); else if (u.k === 'trader') st.push('A visiting trader'); else st.push('Wild');
+  if (under) st.push(`${foe ? 'An enemy' : 'A friend'} from ${under.n}`); else if (foe) st.push('An enemy'); else if (u.tamed) st.push(u.owner && find(u.owner) ? `Belongs to ${find(u.owner).name}` : 'Tame'); else if (u.k === 'guest') st.push('A visitor'); else if (u.shade) st.push('A guardian from the crypt'); else if (u.k === 'ally') st.push('An ally'); else if (u.k === 'trader') st.push('A visiting trader'); else st.push('Wild');
   if (caged) st.push('caged'); else if (downed(G, u)) st.push('cannot stand');
   if (u.job) st.push(doing(G, u).toLowerCase());
   const own = u.tamed && !caged;

@@ -14,6 +14,7 @@ import { callFeast } from './feast.js';
 import { ponder, markSearch, giveBlade } from './riddle.js';
 import { reply } from './warlord.js';
 import { sendHamper, COMPANY } from './bell.js';
+import { rise } from './crypt.js';
 import { untold, wantNext } from './tapestry.js';
 import { builts } from './match.js';
 import { WAR, SYSTEM } from './host.js';
@@ -145,6 +146,7 @@ export const ORDERS = {
   zcat: [{ z: 'int', c: 'cat' }, Z((z, a) => { if (z.cats) flip(z.cats, a.c); })], zcats: [{ z: 'int', v: 'flag' }, Z((z, a) => { if (z.cats) for (const c in CATS) z.cats[c] = a.v ? 1 : 0; })], zqual: [{ z: 'int', q: 'int' }, Z((z, a) => { z.minQ = near(a.q, 0, 5, 0); })], zprio: [{ z: 'int' }, Z(z => flip(z, 'prio'))],
   zcrop: [{ z: 'int', s: 'int', c: 'word' }, Z((z, a, G) => { if (z.type !== 'farm' || (a.c && !own(CROPS, a.c))) return; z.plan = z.plan || [0, 1, 2, 3].map(() => z.crop); z.plan[near(a.s, 0, 3, 0)] = a.c || null; for (const i of z.tiles) { const f = G.farm.get(i); if (f) f.wait = 0; } })],
   zgod: [{ z: 'int' }, Z((z, a, G) => { if (whole(a.g) && G.world.gods[a.g]) z.god = a.g; else delete z.god; })], zpen: [{ u: 'int', z: 'int' }, U((u, a) => { u.pen = u.pen === a.z ? 0 : a.z; u.penWait = 0; })], zherd: [{ z: 'int' }, Z((z, a, G) => { for (const u of G.units) if (u.tamed && UNITS[u.k].graze) { u.pen = z.id; u.penWait = 0; } })],
+  zwake: [{ z: 'int' }, Z((z, a, G) => z.type === 'crypt' && rise(G, z))], zstill: [{ z: 'int' }, Z(z => { if (z.type === 'crypt') flip(z, 'still'); })],
   zward: [{ u: 'int', z: 'int' }, U((u, a) => { u.ward = u.ward === a.z ? 0 : a.z; })], zdel: [{ z: 'int' }, Z((z, a, G) => delZone(G, z))],
   // folk and beasts
   ulab: [{ u: 'int', l: 'labor' }, U((u, a) => { if (u.lab) flip(u.lab, a.l); })], uall: [{ u: 'int', v: 'flag' }, U((u, a) => { if (u.lab) for (const k in LABORS) u.lab[k] = a.v ? 1 : 0; })],
