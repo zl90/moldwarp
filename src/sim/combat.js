@@ -2,6 +2,7 @@
 import { allyFalls, askBell } from './bell.js';
 import { lordFalls } from './warlord.js';
 import { fade, legacy } from './crypt.js';
+import { leave } from './spoils.js';
 import { W, N, T, F, UNITS, ITEMS, MATS, TPD, COMBAT, COAT } from '../data.js';
 import { rnd, pick, cbrt, log2 } from '../rng.js';
 import { say, fx, addItem, release, moveItem, delItem, folk, hostile, sound, chronicle, ofType, near8, Z } from './core.js';
@@ -439,6 +440,7 @@ function otherDies(G, u, how, by) {
     say(G, `The monster ${u.name} is dead! You won.`, 2, u.i, 'fight');
     if (hero) dreamed(G, hero, 'hero');
   }
+  leave(G, u, by);
   if (by && by.k === 'mole' && by.kills && by.kills.filter(k => UNITS[k.k].hostile).length >= 5) dreamed(G, by, 'hero');
 }
 export const bestBolts = (G, u) => { let b = null, v = 0; for (const it of ofType(G, 'bolt')) if ((!it.res || it.res === u.id) && it.n > 0) { const q = MATS[it.m].edge || .5; if (q > v) { v = q; b = it; } } return b; };

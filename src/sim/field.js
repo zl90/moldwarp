@@ -5,7 +5,7 @@ import { genSite } from './site.js';
 import { blank, initRuntime, sound } from './core.js';
 import { spawnWild } from './foes.js';
 import { WILD, arrive, teamOf, standing, menIn, tidyBands } from './host.js';
-import { deed } from './men.js';
+import { deed, gear } from './men.js';
 import { raisePost, gateOut, isUp, bar, broken } from './posts.js';
 import { siteInfo } from '../world/site.js';
 import { PEOPLES } from '../world/peoples.js';
@@ -78,7 +78,7 @@ function watch(G) {
 }
 function settle(G, team) {
   G.field.over = { team, t: G.tick };
-  const loot = [...G.items.values()].filter(it => it.i >= 0 && ITEMS[it.t].cat === 'gear').slice(0, 60).map(it => ({ t: it.t, m: it.m, q: it.q, ...(it.name ? { name: it.name } : {}), ...(it.hero ? { hero: it.hero } : {}) }));
+  const loot = [...G.items.values()].filter(it => it.i >= 0 && ITEMS[it.t].cat === 'gear').sort((a, b) => (b.hero ? 4 : b.rare || 0) - (a.hero ? 4 : a.rare || 0) || a.id - b.id).slice(0, 60).map(gear);
   deed(G, { k: 'over', team, loot });
 }
 export function join(G, a) { // a host walks onto the field

@@ -6,6 +6,7 @@ import { cropsFor } from '../sim/zones.js';
 import { spots } from '../sim/jobs.js';
 import { LANTERNS, restersOf, guardsOf, whyAsleep } from '../sim/crypt.js';
 import { levelOf } from '../data/skills.js';
+import { RARITY } from '../sim/spoils.js';
 import { skill, tradeOf } from '../sim/units.js';
 import { KINDS, matches } from '../sim/match.js';
 import { sink } from '../render/cell.js';
@@ -95,7 +96,8 @@ export const zRow = z => btn(`<i class="dot" style="background:rgb(${ZONES[z.typ
 export const lev = i => { const n = Z(i) - 23; return n > 0 ? `+${n}` : `${n}`; };
 const DUMPED = { '-1': 'to be dumped first', 0: 'to be dumped', 1: 'to be dumped later' };
 const flagsOf = it => [it.forbid && 'forbidden', it.mark && DUMPED[it.dp || 0], it.melt && 'to be melted', it.res && it.i >= 0 && 'about to be used'].filter(Boolean).join(', ');
-export const iRow = it => btn(`${itemPic(it)}<span class="grow"><b>${esc(cap(itemName(it)))}</b><small>${esc(flagsOf(it)) || `worth ${coins(itemValue(it))}`}</small></span>`, 'item', { k: it.id, cls: 'li' });
+const rarity = it => (it.rare > 1 ? `<b class="rare${it.rare}">${RARITY[it.rare]}</b>, ` : '');
+export const iRow = it => btn(`${itemPic(it)}<span class="grow"><b>${esc(cap(itemName(it)))}</b><small>${rarity(it)}${esc(flagsOf(it)) || `worth ${coins(itemValue(it))}`}</small></span>`, 'item', { k: it.id, cls: 'li' });
 
 // ---------- one thing ----------
 export function itemSheet(id) {
@@ -107,7 +109,7 @@ export function itemSheet(id) {
     const d = ITEMS[it.t], m = MATS[it.m], own = it.held && (G.unitById.get(it.held) || G.buildings.get(it.held)), book = it.t === 'book' && G.world.books.find(k => k.n === it.title);
     const rel = it.rid !== undefined && G.world.relics[it.rid], text = it.desc || (book && `A ${book.kind} on ${book.topic}.`) || (it.dish && `A helping of ${it.dish}.`);
     const act = it.i >= 0 && !own;
-    return `<div class="who">${itemPic(it)}<div class="grow">${it.panel ? pic(`t:item:${it.id}`, 'pan') : ''}${text ? `<p>${esc(text)}</p>` : ''}${kv([['Kind', CATS[d.cat]], !d.nomat && m && m.id && ['Made of', esc(m.n)], it.q && ['Quality', QUAL[it.q]], ['Value', coins(itemValue(it))], it.by && ['Made by', esc(it.by)], it.worn && ['Wear', it.worn > 2 ? 'falling apart' : 'a little worn'], own && ['Held by', esc(own.name || BUILD[own.type].n)], flagsOf(it) && ['Status', flagsOf(it)]])}</div></div>
+    return `<div class="who">${itemPic(it)}<div class="grow">${it.panel ? pic(`t:item:${it.id}`, 'pan') : ''}${text ? `<p>${esc(text)}</p>` : ''}${kv([['Kind', CATS[d.cat]], !d.nomat && m && m.id && ['Made of', esc(m.n)], it.rare && ['Rarity', RARITY[it.rare], `rare${it.rare}`], it.q && ['Quality', QUAL[it.q]], ['Value', coins(itemValue(it))], it.by && ['Made by', esc(it.by)], it.worn && ['Wear', it.worn > 2 ? 'falling apart' : 'a little worn'], own && ['Held by', esc(own.name || BUILD[own.type].n)], flagsOf(it) && ['Status', flagsOf(it)]])}</div></div>
     <div class="row wrap gap">${act ? btn('Show on map', 'goto', { k: it.i }) : ''}${act ? btn(it.forbid ? 'Allow' : 'Forbid', 'iforbid', { k: it.id }) : ''}${act ? btn(it.mark ? 'Do not dump' : 'Dump', 'idump', { k: it.id }) : ''}${act && m && m.k === 'metal' && it.t !== 'bar' ? btn(it.melt ? 'Do not melt' : 'Melt', 'imelt', { k: it.id }) : ''}${rel ? btn('Read its history', 'openref', { k: `a${it.rid}` }) : ''}</div>`;
   }, { live: 1 });
 }

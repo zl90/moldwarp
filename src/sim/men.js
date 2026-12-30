@@ -14,9 +14,9 @@ export function deed(G, d) {
   G.deeds.push({ ...d, q: G.deedN = (G.deedN || 0) + 1, t: G.tick });
   while (!G.field && G.deeds.length && G.tick - G.deeds[0].t > 6000) G.deeds.shift();
 }
-const gear = it => {
+export const gear = it => {
   const o = { t: it.t, m: it.m };
-  for (const k of ['q', 'boon', 'name', 'hero', 'deco', 'rid', 'val', 'desc']) if (it[k]) o[k] = it[k];
+  for (const k of ['q', 'boon', 'name', 'hero', 'deco', 'rid', 'val', 'desc', 'rare']) if (it[k]) o[k] = it[k];
   if (it.n > 1) o.n = it.n;
   return o;
 };

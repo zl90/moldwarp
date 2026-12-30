@@ -21,6 +21,7 @@ Moldwarp is a mobile-first colony simulation with the depth of the classics of t
 - Drawing code must never use `G.rng`, because the same save must always continue in the same way.
 - Put handlers for special jobs into `SPECIAL` from `src/sim/core.js`. The simulation modules import each other, so a handler table elsewhere can load too late.
 - `src/sim/crypt.js` holds the crypt: vigils, lanterns and the dead who rise. `legacy(u)` stores the best skills of a dead mole in `G.dead`. Add it to each new place that writes to `G.dead`.
+- `src/sim/spoils.js` holds the loot of captains, monsters and warlords. `LEAVES` has the odds for each kind. On the war map, the loot of a lair comes from `prize` in `src/realm/claim.js`.
 - The dead rise only against `G.raid`, and not in an attack by another player (`G.assault`).
 - `sceneOf` in `src/sim/tapestry.js` chooses a picture from the words of an event. When you add a kind of event, add a rule there and a picture in `src/art/panels.js`.
 - `src/sim/plans.js` draws whole buildings, one grid for each storey. `src/sim/works.js` turns a plan into a great work, `G.works`, and hands it to the builders one stage at a time.

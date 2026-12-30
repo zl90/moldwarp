@@ -4,6 +4,7 @@ import { DAY, WILD_SIDE, addHost, dropHost, hostsAt, hostile, siteOn, seatOf, co
 import { lotAt, dareOf, harvest, cart, shares, guardsWord, titleOf, needWord, rankFor, RANKS, RES, POSTS, CREW, TAME, BOON, VARIETY } from './lots.js';
 import { truceBetween, shielded, startFight, fightAt, placeOf } from './war.js';
 import { hordeMen } from './men.js';
+import { LEGEND, lootName } from '../sim/spoils.js';
 import { NAMES } from '../data/names.js';
 import { UNITS, M } from '../data.js';
 
@@ -178,12 +179,11 @@ export function win(C, h, pals, l = lotOf(C, h.at)) {
   C.to(h.side, { k: 'note', txt: `You own ${name} now! Every 7 days, you get ${res} from there.${l.mark ? ` ${BOON[l.mark.k]}` : ''}${first ? ` ${h.n} found treasure there. Bring them home to get it.` : ''}`, lvl: 1, at: sq, map: 1 });
   C.refresh(me);
 }
-const A = ['Thorn', 'Ember', 'Moss', 'Rime', 'Bramble', 'Dusk', 'Hazel', 'Storm', 'Lantern', 'Otter', 'Barrow', 'Harrow'], B = ['wake', 'song', 'bite', 'guard', 'light', 'fall', 'root', 'whisper', 'heart', 'helm', 'brand', 'ward'];
 function treasure(R, l) { // a thing with a name, from the hoard of those who are gone
   const t = pick(R.rng, l.t > 3 ? ['sword', 'axe', 'maul', 'mail', 'shield', 'helm', 'bow', 'jewel'] : ['mug', 'jewel', 'dagger', 'cloak', 'pipes', 'helm']), wood = t === 'shield' || t === 'bow' || t === 'pipes';
   let m = l.t > 4 ? 'heartsilver' : 'steel';
   if (wood) m = 'ash'; else if (t === 'cloak') m = 'web silk'; else if (t === 'jewel' || t === 'mug') m = l.t > 3 ? 'gold' : 'silver';
-  return [t, m, 1, { q: Math.min(5, l.t), name: `the ${pick(R.rng, A)}${pick(R.rng, B)}` }];
+  return [t, m, 1, { q: Math.min(5, l.t), name: lootName(R.rng), rare: l.t > 4 ? 3 : 2, ...(l.t > 4 ? { val: LEGEND } : {}) }];
 }
 const FINDS = [R => ['bar', pick(R.rng, ['iron', 'copper', 'silver', 'bronze']), 1], R => ['gem', pick(R.rng, ['garnet', 'amber', 'amethyst']), 1], () => ['cloth', 'linen', 1], () => ['hide', 'hide', 1], () => ['trinket', 'silver', 1], () => ['drink', 'gloomcap', 6, { drink: 'old mead' }], () => ['honey', 'honey', 4]];
 // Only the first who ever takes a square finds what was hidden there.

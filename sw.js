@@ -1,6 +1,6 @@
 // Network first, cache as a fallback, so the page opens without a network and is never stale online.
 // When you add or remove a file under src/, change this list. `npm test` compares it with the folder.
-const C = 'moldwarp-v23';
+const C = 'moldwarp-v24';
 const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/alegreya-sans-500.woff2', 'fonts/alegreya-sans-800.woff2', 'fonts/grenze-gotisch.woff2',
   'src/art/beasts.js',
@@ -51,6 +51,7 @@ const FILES = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icons/i
   'src/sim/core.js',
   'src/sim/craft.js',
   'src/sim/crypt.js',
+  'src/sim/spoils.js',
   'src/sim/embark.js',
   'src/sim/feast.js',
   'src/sim/field.js',

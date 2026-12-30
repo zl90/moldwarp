@@ -57,6 +57,7 @@ export function itemName(it) {
 }
 export function itemValue(it) {
   if (it.t === 'relic' || it.hero) return it.val || 400;
+  if (it.rare > 2 && it.val) return it.val;
   const m = MATS[it.m] || MATS[0], d = ITEMS[it.t];
   let v = d.v * Math.max(1, d.nomat ? 1 : m.v || 1) * QMUL[it.q || 0] * (it.n || 1);
   if (it.dyed) v *= 1.4;

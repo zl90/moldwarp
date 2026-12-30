@@ -60,5 +60,5 @@ test('a wound that waits for goods, and an infected one', () => {
 });
 test('every event that makes a notice is still written in the game', () => {
   const src = readdirSync(new URL('../src/sim/', import.meta.url)).map(f => readFileSync(new URL(`../src/sim/${f}`, import.meta.url), 'utf8')).join('\n');
-  for (const t of ['The monster ${b.n} is attacking!', 'is climbing up from the caves!', "'A moon-beast is attacking!", 'turned into a moon-beast', 'got up and is attacking!', "'You dug too much heartsilver", "'You broke into a huge cave", 'and got away!', 'The ghost of ', 'lost control and is attacking', 'could not make their treasure, and', 'cannot reach the others', "'Food is almost gone", 'Part of the burrow collapsed']) assert.ok(src.includes(t), t);
+  for (const t of ['The monster ${b.n} is attacking!', 'is climbing up from the caves!', "'A moon-beast is attacking!", 'turned into a moon-beast', 'got up and is attacking!', "'You dug too much heartsilver", "'You broke into a huge cave", 'and got away!', 'The ghost of ', 'lost control and is attacking', 'could not make their treasure, and', 'cannot reach the others', "'Food is almost gone", 'Part of the burrow collapsed', "left behind ${rare === 3 ? 'legendary'", 'a relic that was lost long ago']) assert.ok(src.includes(t), t);
 });

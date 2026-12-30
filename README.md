@@ -28,6 +28,7 @@ This is an original game in the colony-simulation genre. The depth of *Dwarf For
 - Three rhymed verses lead to a hero's tomb and a famous blade. Each burrow has its own trail, and you can solve it from the verses alone.
 - A named warlord sends letters, asks for tribute, marches with drums, keeps their scars and returns.
 - A great bell calls four sworn companies of otters, squirrels, hares and a badger to fight beside you.
+- Captains, monsters and warlords leave good, rare or legendary loot, and a monster can carry a relic that it stole long ago.
 - A crypt keeps the dead useful. Moles keep vigils there, learn what the dead knew and light lanterns, and then the dead rise against raiders.
 - Weavers sew the real history of your burrow into a tapestry, one picture at a time.
 - Water and emberflow move, and loose stone falls. Levers, pumps, mills and minecarts work.

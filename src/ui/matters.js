@@ -9,6 +9,7 @@ import { needsCare } from '../sim/body.js';
 const EVENTS = [
   [/^The monster .* is (attacking|climbing up)/, 'claw'], [/^A moon-beast is attacking/, 'claw'], [/turned into a moon-beast/, 'claw'], [/got up and is attacking/, 'claw'], [/^You dug too much heartsilver/, 'claw'], [/^You broke into a huge cave/, 'claw'],
   [/kidnapped .* and got away/, 'boot'], [/^The ghost of/, 'mask'], [/lost control and is attacking/, 'fist'], [/could not make their treasure, and/, 'candle'],
+  [/left behind legendary loot/, 'crown'], [/a relic that was lost long ago/, 'crown'],
   [/cannot reach the others/, 'boot'], [/^Food is almost gone/, 'leaf'], [/^Part of the burrow collapsed/, 'ruin'],
 ];
 const signFor = e => { const q = e.lvl > 1 && EVENTS.find(([re]) => re.test(e.txt)); return q ? q[1] : ''; };
@@ -48,7 +49,7 @@ function fromGuild(L) {
 // What happened once: it is noted when it happens, and it stays after the news has forgotten it.
 function fromNews(G, since) {
   const l = [];
-  for (const e of G.log) { const sign = e.t >= since && signFor(e); if (sign) l.push({ k: `e${e.t}.${e.txt}`, sign, lvl: 2, txt: firstPart(e.txt), go: e.i >= 0 ? ['goto', { k: e.i }] : ['news'], once: 1 }); }
+  for (const e of G.log) { const sign = e.t >= since && signFor(e); if (sign) l.push({ k: `e${e.t}.${e.txt}`, sign, lvl: sign === 'crown' ? 1 : 2, txt: firstPart(e.txt), go: e.i >= 0 ? ['goto', { k: e.i }] : ['news'], once: 1 }); }
   for (const d of G.dead) if (d.t >= since) l.push({ k: `d${d.id}`, sign: 'grave', lvl: 2, txt: `${d.n} ${d.how}`, group: 'd', go: ['fopen', { k: 'dead' }], once: 1 });
   return l;
 }
