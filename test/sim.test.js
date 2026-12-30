@@ -77,6 +77,23 @@ test('urgent dumping stops nobody from work when there is no way to the dump, an
   live(G, 1500);
   assert.ok(D.tiles.some(i => C.itemsOn(G, i).length > 5), 'nothing was dumped');
 });
+test('rock under stairs that lead nowhere is dug from above, and the stairs go on', () => {
+  const G = game(), y = yard(G), [x, sy, z] = [y.x0 + 5, y.y0 + 5, y.z], me = C.folk(G)[0];
+  designate(G, 'stair', rect(x, sy, x, sy), z, 1);
+  live(G, 600);
+  assert.equal(G.tile[at(x, sy, z)], T.STAIR);
+  designate(G, 'dig', rect(x - 1, sy, x + 2, sy + 2), z - 1);
+  live(G, 3000);
+  assert.equal(G.desig.size, 0, 'rock is left');
+  assert.equal(G.tile[at(x, sy, z - 1)], T.STAIR);
+  assert.equal(G.tile[at(x + 1, sy, z - 1)], T.FLOOR);
+  assert.equal(C.comps(G)[at(x + 2, sy + 2, z - 1)], C.comps(G)[me.i]);
+  // rock beside a room that moles can already walk to stays a floor, although stairs end above it
+  C.setTile(G, at(x + 3, sy, z), T.STAIR, M.granite);
+  designate(G, 'dig', rect(x + 3, sy, x + 3, sy), z - 1);
+  live(G, 600);
+  assert.equal(G.tile[at(x + 3, sy, z - 1)], T.FLOOR);
+});
 test('a pit opens to the level below, and a ramp climbs back', () => {
   const G = game(), y = yard(G), [x, sy, z] = [y.x0 + 5, y.y0 + 5, y.z];
   designate(G, 'pit', rect(x, sy, x + 1, sy), z);

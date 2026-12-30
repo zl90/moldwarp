@@ -108,7 +108,7 @@ export const moodWord = m => { if (m > 72) return 'joyful'; if (m > 58) return '
 const TOOLS = [['dig', 'Dig', 'i:pick:#c8d0dc'], ['stair', 'Stairs', 'b:stair'], ['ramp', 'Ramp', 'b:ramp'], ['pit', 'Pit', 'b:trap'], ['chop', 'Chop', 'i:axe:#c8d0dc'], ['pick', 'Gather', 'p:bush'], ['smooth', 'Smooth', 'i:block:#b0acb8'], ['unmake', 'Demolish', 'i:maul:#a0a0ac'], ['cancel', 'Erase', 'rub'], ['dump', 'Dump', 'i:barrow:#a87c48'], ['forbid', 'Forbid', 'bar'], ['claim', 'Allow', 'hand'], ['melt', 'Melt', 'melt']];
 const signOf = s => (s.includes(':') ? pic(s) : ic(s));
 const HINT = {
-  dig: 'Drag over rock to dig tunnels and rooms.', stair: 'Digs stairs down. Depth is how many levels they go down.', ramp: 'Digs a slope up to the next level.', pit: 'Digs a hole through the floor to the level below.', chop: 'Cuts down trees and giant mushrooms for logs.', pick: 'Collects wild plants to eat or brew.',
+  dig: 'Drag over rock to dig tunnels and rooms.', stair: 'Joins this level to the levels below. Depth counts this level too, so 2 goes one level down.', ramp: 'Digs a slope up to the next level.', pit: 'Digs a hole through the floor to the level below.', chop: 'Cuts down trees and giant mushrooms for logs.', pick: 'Collects wild plants to eat or brew.',
   smooth: 'Makes rough stone smooth, which also stops leaks. Mark it again to carve pictures into it.', unmake: 'Takes down walls and floors that you built.', cancel: 'Removes your marks, so nobody works there.', dump: 'Drag over goods. Moles carry them to a dump zone. Choose Urgent to make it their first job.', forbid: 'Drag over goods that your moles must not touch.', claim: 'Drag over forbidden or dumped goods, so that moles use them again.', melt: 'Drag over metal goods. Moles melt them into bars at a smelter.',
 };
 const PRIO = [[-1, 'Urgent'], [0, 'Normal'], [1, 'Later']];
@@ -233,13 +233,14 @@ function matMenu() {
   sheet('Choose a material', () => `<div class="chips">${opts.map(([k, n]) => btn(esc(n), 'setmat', { k, cls: (V.tool && V.tool.mat || '') === k ? 'on' : '' })).join('')}</div>`);
 }
 const place = k => setTool({ k: 'build', type: k, turn: 0, mat: null, ch: 0 });
-const desig = t => setTool({ k: 'desig', t, depth: 1, prio: 0 });
+const depthOf = t => (t === 'stair' ? 2 : 1); // stairs on one level lead nowhere
+const desig = t => setTool({ k: 'desig', t, depth: depthOf(t), prio: 0 });
 const edit = fn => () => { if (V.tool) { fn(V.tool); drawDock(); } };
 on({
   dig: () => desig('dig'), build: () => { if (V.tool) setTool(null); buildMenu(); }, areas: () => { if (V.tool) setTool(null); areaMenu(); },
   plans: () => { if (V.tool) setTool(null); grp = 'Plans'; buildMenu(); }, bgrp: d => { grp = d.k; buildMenu(); }, place: d => place(d.k),
   area: d => setTool({ k: 'zone', type: d.k, pre: 'mixed', into: 0 }), erase: () => setTool({ k: 'erase' }),
-  tpick: d => { V.tool.t = d.k; if (!['stair', 'dig', 'pit'].includes(d.k)) V.tool.depth = 1; drawDock(); },
+  tpick: d => { if (V.tool.t !== d.k) V.tool.depth = depthOf(d.k); V.tool.t = d.k; drawDock(); },
   tdepth: d => { V.tool.depth = Math.max(1, Math.min(20, V.tool.depth + +d.k)); drawDock(); },
   tprio: edit(t => { t.prio = t.prio === 1 ? -1 : t.prio + 1; }), tturn: edit(t => { t.turn = t.turn ? 0 : 1; }), tchan: d => { V.tool.ch = +d.k; drawDock(); },
   tpre: d => { V.tool.pre = d.k; V.tool.into = 0; drawDock(); }, tnew: edit(t => { t.into = 0; V.zone = 0; }), tmat: matMenu, setmat: d => { if (V.tool) V.tool.mat = d.k || null; hideSheet(); drawDock(); },

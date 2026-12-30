@@ -3,6 +3,7 @@ import { L, T, F, MATS, ITEMS, UNITS, BUILD, ZONES, CATS, CHANNELS, RECIPES, CRO
 import { itemsOn, folk, ofType, free, season, X, Y, Z } from '../sim/core.js';
 import { roomValue, roomWord, recipesFor, unrested, mid } from '../sim/build.js';
 import { cropsFor } from '../sim/zones.js';
+import { spots } from '../sim/jobs.js';
 import { LANTERNS, restersOf, guardsOf, whyAsleep } from '../sim/crypt.js';
 import { levelOf } from '../data/skills.js';
 import { skill, tradeOf } from '../sim/units.js';
@@ -78,11 +79,14 @@ function searching(G, i) { // an open riddle lets the player search any tile
   const here = G.riddle.mark === i;
   return `<h3>The old riddle</h3><p class="dim">${esc(pacesFrom(G, i))}.</p><div class="row">${here ? btn('Stop the search here', 'tunmark') : btn('Search here', 'tsearch', { k: i })}</div>`;
 }
+const inReach = (G, i, d) => { const at = new Set(folk(G).map(u => G.comp[u.i])); return spots(G, i, d.t).some(j => at.has(G.comp[j])); };
 function marked(G, i) {
   const d = G.desig.get(i);
   if (!d) return '';
   const who = d.w && G.unitById.get(d.w);
-  return `<h3>Marked for work</h3><p>This tile is marked ${DES[d.t]}. ${who ? `${esc(who.name)} is on the way.` : 'Nobody has started yet.'}</p><div class="row">${btn('Erase this mark', 'unmark', { k: i })}</div>`;
+  let now = 'Nobody has started yet.';
+  if (who) now = `${esc(who.name)} is on the way.`; else if (!inReach(G, i, d)) now = 'Nobody can reach it yet. Dig a way to it, or dig stairs to this level.';
+  return `<h3>Marked for work</h3><p>This tile is marked ${DES[d.t]}. ${now}</p><div class="row">${btn('Erase this mark', 'unmark', { k: i })}</div>`;
 }
 const DES = { dig: 'for digging', stair: 'for stairs', ramp: 'for a ramp', pit: 'for a pit', chop: 'for chopping', pick: 'for gathering', smooth: 'for smoothing', engrave: 'for engraving, which carves a picture in the stone', unmake: 'to be demolished' };
 export const bRow = b => btn(`${pic(`b:${b.type}`)}<span class="grow"><b>${esc(BUILD[b.type].n)}</b><small>${esc(bState(b))}</small></span>`, 'bld', { k: b.id, cls: 'li' });

@@ -46,6 +46,13 @@ function ladders(G, i, o) {
     nb = nb.filter(bare);
   }
 }
+// Stairs that end on solid rock: the rock under them can be dug from above, if nobody on those stairs can walk to its side.
+function stairOver(G, i, sides) {
+  const up = i + L;
+  if (up >= N || G.tile[up] !== T.STAIR || G.walk[up] !== 1) return false;
+  const c = comps(G);
+  return !sides.some(j => c[j] === c[up]);
+}
 // Where can a worker stand to work on tile i?
 export function spots(G, i, kind) {
   const w = G.walk, t = G.tile, o = near8(i).filter(j => w[j] === 1);
@@ -56,6 +63,7 @@ export function spots(G, i, kind) {
   if ((kind === 'ramp' || kind === 'wall') && i + L < N && t[i + L] === T.AIR) for (const j of near8(i)) if (w[j + L] === 1) o.push(j + L); // from the rim of a hollow
   if (kind === 'chop' && i >= L) for (const j of near8(i - L)) if (t[j] === T.RAMP && w[j] === 1) o.push(j); // a tree on a knoll
   if (kind === 'wall' || kind === 'unmake') ladders(G, i, o);
+  if (kind === 'dig' && stairOver(G, i, o)) o.push(i + L);
   const onTop = w[i] === 1 && kind !== 'wall' && (kind !== 'pit' || !o.length);
   if (onTop) o.push(i);
   return o;
@@ -682,7 +690,7 @@ function spoil(G, u, i, t, m) {
   else if (m.k === 'ore' && !G.found[m.n]) { G.found[m.n] = 1; say(G, `${u.name} found ${m.n}! You can smelt it into metal.`, 1, i); }
 }
 const DONE = {
-  dig(G, u, i, t, m) { if (t !== T.WALL) return; setTile(G, i, T.FLOOR); spoil(G, u, i, t, m); if (i + L < N && G.tile[i + L] === T.WALL) settle(G, i, crush); },
+  dig(G, u, i, t, m) { if (t !== T.WALL) return; setTile(G, i, u.i === i + L ? T.STAIR : T.FLOOR); spoil(G, u, i, t, m); if (i + L < N && G.tile[i + L] === T.WALL) settle(G, i, crush); },
   stair(G, u, i, t, m) { setTile(G, i, T.STAIR); spoil(G, u, i, t, m); },
   ramp(G, u, i, t, m) {
     if (t !== T.WALL) return;
